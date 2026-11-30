@@ -85,10 +85,11 @@ class AuthorizationPolicyTest {
             AuthorizationPolicy.evaluate(limited.copy(requiredLevel = PermissionLevel.ADMINISTER), primaryId)
         )
 
-        val attemptedEscalation = limited.copy(
-            requiredLevel = PermissionLevel.ADMINISTER,
-            overrides = listOf(PermissionOverride(PermissionArea.USERS, OverrideMode.LIMIT, PermissionLevel.ADMINISTER))
-        )
+        val attemptedEscalation = request(
+            AdministrativeRole.VIEWER,
+            PermissionArea.USERS,
+            PermissionLevel.ADMINISTER
+        ).copy(overrides = listOf(PermissionOverride(PermissionArea.USERS, OverrideMode.LIMIT, PermissionLevel.ADMINISTER)))
         assertEquals(
             AuthorizationDecision.Denied(AuthorizationDenial.NO_PERMISSION),
             AuthorizationPolicy.evaluate(attemptedEscalation, primaryId)
