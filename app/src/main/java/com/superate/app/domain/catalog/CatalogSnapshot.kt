@@ -39,7 +39,7 @@ object CatalogSnapshotValidator {
             if (!codePattern.matches(item.code)) errors += "Código inválido: ${item.code}"
             if (item.name.isBlank()) errors += "Hay una especialidad sin nombre."
             if (item.category.isBlank()) errors += "Hay una especialidad sin categoría."
-            if (item.level !in officialLevels) errors += "Nivel inválido en ${item.code}."
+            if (item.level == null || item.level !in officialLevels) errors += "Nivel inválido en ${item.code}."
             if (item.prerequisiteCodes.distinct().size != item.prerequisiteCodes.size) {
                 errors += "Prerrequisito repetido en ${item.code}."
             }
