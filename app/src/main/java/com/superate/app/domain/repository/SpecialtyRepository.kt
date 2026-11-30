@@ -5,7 +5,12 @@ import com.superate.app.domain.model.Specialty
 import kotlinx.coroutines.flow.Flow
 
 interface SpecialtyRepository {
-    fun observeCatalog(): Flow<List<Specialty>>
+    fun observeCatalog(
+        query: String = "",
+        category: String? = null,
+        level: String? = null
+    ): Flow<List<Specialty>>
+    fun observeCategories(): Flow<List<String>>
     suspend fun getByCode(code: String): Specialty?
     suspend fun replaceCatalog(snapshot: CatalogSnapshot)
 }
