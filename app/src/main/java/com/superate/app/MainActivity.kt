@@ -24,6 +24,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -54,7 +55,7 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun AuthenticationFlow() {
-    var screen by remember { mutableStateOf(AuthScreen.WELCOME) }
+    var screen by rememberSaveable { mutableStateOf(AuthScreen.WELCOME) }
 
     BackHandler(enabled = screen != AuthScreen.WELCOME) {
         screen = when (screen) {
