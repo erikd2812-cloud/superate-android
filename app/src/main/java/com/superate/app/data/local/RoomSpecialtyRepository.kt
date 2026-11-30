@@ -14,7 +14,7 @@ class RoomSpecialtyRepository(
     private val dao = database.specialtyDao()
 
     override fun observeCatalog(): Flow<List<Specialty>> =
-        dao.observeAll().map { rows -> rows.map(SpecialtyEntity::toDomain) }
+        dao.observeAll().map { rows -> rows.map { it.toDomain() } }
 
     override suspend fun getByCode(code: String): Specialty? =
         dao.findByCode(code)?.toDomain()
