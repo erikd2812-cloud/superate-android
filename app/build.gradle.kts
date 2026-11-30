@@ -78,3 +78,10 @@ dependencies {
     implementation(libs.sqlcipher.android)
     kapt(libs.androidx.room.compiler)
 }
+
+kapt {
+    correctErrorTypes = true
+    arguments {
+        arg("room.schemaLocation", "$projectDir/schemas")
+    }
+}
