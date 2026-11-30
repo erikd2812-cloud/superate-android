@@ -53,7 +53,7 @@ class ReviewSpecialtyRequestTest {
         val advanced = a.copy(code = "ADV", prerequisiteCodes = listOf("BASIC"))
         assertEquals(
             ReviewRequestResult.BlockedByPrerequisites(listOf("BASIC")),
-            review(ReviewDecision.APPROVE, specialty = advanced)
+            review(ReviewDecision.APPROVE, request = pending.copy(specialtyCode = "ADV"), specialty = advanced)
         )
         assertEquals(
             ReviewRequestResult.AlreadyAccredited("A"),
