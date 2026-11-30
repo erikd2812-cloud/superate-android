@@ -54,7 +54,7 @@ data class OfflineLease(
     fun canonicalPayload(): String {
         require(userId.none { it.isISOControl() } && deviceId.none { it.isISOControl() })
         return listOf(userId, deviceId, issuedAtEpochMillis.toString(), expiresAtEpochMillis.toString(), authorizationVersion.toString())
-            .joinToString(separator = "") { "\${it.length}:$it" }
+            .joinToString(separator = "") { "${it.length}:$it" }
     }
 }
 
