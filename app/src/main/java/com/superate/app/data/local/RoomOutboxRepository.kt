@@ -11,7 +11,7 @@ class RoomOutboxRepository(
     private val dao: com.superate.app.data.local.dao.OutboxDao
 ) : OutboxRepository {
     override fun observePending(): Flow<List<PendingOperation>> =
-        dao.observePending().map { rows -> rows.map(PendingOperationEntity::toDomain) }
+        dao.observePending().map { rows -> rows.map { it.toDomain() } }
 
     override suspend fun enqueue(operation: PendingOperation) {
         UUID.fromString(operation.operationId)
@@ -37,7 +37,7 @@ class RoomOutboxRepository(
 
     override suspend fun getNextBatch(limit: Int): List<PendingOperation> {
         require(limit in 1..100) { "El tamaño del lote debe estar entre 1 y 100." }
-        return dao.getPendingBatch(limit).map(PendingOperationEntity::toDomain)
+        return dao.getPendingBatch(limit).map { it.toDomain() }
     }
 
     override suspend fun markCompleted(operationId: String) {
