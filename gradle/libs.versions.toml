@@ -21,3 +21,7 @@ androidx-compose-ui-tooling = { module = "androidx.compose.ui:ui-tooling" }
 android-application = { id = "com.android.application", version.ref = "agp" }
 kotlin-android = { id = "org.jetbrains.kotlin.android", version.ref = "kotlin" }
 kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
+
+room = "2.7.2"
+sqlcipher = "4.5.4"
+sqlite = "2.4.0"
