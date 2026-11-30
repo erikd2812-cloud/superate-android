@@ -5,6 +5,7 @@ import com.superate.app.domain.model.PendingOperation
 import com.superate.app.domain.repository.OutboxRepository
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import java.util.UUID
 
 class RoomOutboxRepository(
     private val dao: com.superate.app.data.local.dao.OutboxDao
@@ -13,7 +14,10 @@ class RoomOutboxRepository(
         dao.observePending().map { rows -> rows.map(PendingOperationEntity::toDomain) }
 
     override suspend fun enqueue(operation: PendingOperation) {
-        require(operation.operationId.isNotBlank()) { "La operación requiere un UUID idempotente." }
+        UUID.fromString(operation.operationId)
+        require(operation.operationType.isNotBlank()) { "La operación requiere un tipo." }
+        require(operation.payloadJson.isNotBlank()) { "La operación requiere un payload." }
+        require(operation.createdAtEpochMillis > 0) { "La operación requiere una fecha válida." }
         require(operation.userId.isNotBlank()) { "La operación requiere un usuario." }
         require(operation.deviceId.isNotBlank()) { "La operación requiere un dispositivo." }
         dao.upsert(
@@ -45,6 +49,7 @@ class RoomOutboxRepository(
         attemptCount: Int,
         errorCode: String?
     ) {
+        require(attemptCount >= 0) { "El contador de intentos no puede ser negativo." }
         dao.updateStatus(operationId, STATUS_PENDING, attemptCount, errorCode)
     }
 
