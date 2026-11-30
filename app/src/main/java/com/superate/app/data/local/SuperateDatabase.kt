@@ -4,11 +4,15 @@ import android.content.Context
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import com.superate.app.core.security.DatabaseKeyProvider
 import com.superate.app.data.local.dao.CachedMessageDao
 import com.superate.app.data.local.dao.OutboxDao
 import com.superate.app.data.local.dao.SpecialtyDao
 import com.superate.app.data.local.entity.CachedMessageEntity
+import com.superate.app.data.local.entity.AccountEntity
+import com.superate.app.data.local.entity.DeviceSessionEntity
 import com.superate.app.data.local.entity.PendingOperationEntity
 import com.superate.app.data.local.entity.SpecialtyEntity
 import net.sqlcipher.database.SupportFactory
@@ -17,9 +21,11 @@ import net.sqlcipher.database.SupportFactory
     entities = [
         SpecialtyEntity::class,
         PendingOperationEntity::class,
-        CachedMessageEntity::class
+        CachedMessageEntity::class,
+        AccountEntity::class,
+        DeviceSessionEntity::class
     ],
-    version = 1,
+    version = 2,
     exportSchema = true
 )
 abstract class SuperateDatabase : RoomDatabase() {
@@ -29,6 +35,18 @@ abstract class SuperateDatabase : RoomDatabase() {
 
     companion object {
         private const val DATABASE_NAME = "superate_local.db"
+
+        private val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                database.execSQL("CREATE TABLE IF NOT EXISTS accounts (userId TEXT NOT NULL PRIMARY KEY, username TEXT NOT NULL, email TEXT NOT NULL, displayName TEXT NOT NULL, role TEXT NOT NULL, accountStatus TEXT NOT NULL, profilePhotoLocalPath TEXT, profilePhotoRemoteKey TEXT, updatedAtEpochMillis INTEGER NOT NULL)")
+                database.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_accounts_username ON accounts(username)")
+                database.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_accounts_email ON accounts(email)")
+                database.execSQL("CREATE TABLE IF NOT EXISTS device_sessions (sessionId TEXT NOT NULL PRIMARY KEY, userId TEXT NOT NULL, deviceId TEXT NOT NULL, role TEXT NOT NULL, createdAtEpochMillis INTEGER NOT NULL, lastSeenAtEpochMillis INTEGER NOT NULL, revokedAtEpochMillis INTEGER, leaseIssuedAtEpochMillis INTEGER NOT NULL, leaseExpiresAtEpochMillis INTEGER NOT NULL, authorizationVersion INTEGER NOT NULL, signedLeasePayload TEXT, leaseSignature TEXT)")
+                database.execSQL("CREATE INDEX IF NOT EXISTS index_device_sessions_userId_revokedAtEpochMillis ON device_sessions(userId, revokedAtEpochMillis)")
+                database.execSQL("CREATE INDEX IF NOT EXISTS index_device_sessions_deviceId ON device_sessions(deviceId)")
+            }
+        }
+
 
         @Volatile
         private var instance: SuperateDatabase? = null
@@ -47,6 +65,7 @@ abstract class SuperateDatabase : RoomDatabase() {
                 DATABASE_NAME
             )
                 .openHelperFactory(factory)
+                .addMigrations(MIGRATION_1_2)
                 .build()
         }
     }
