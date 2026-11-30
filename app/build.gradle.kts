@@ -15,8 +15,8 @@ android {
         targetSdk = 36
         // Android requires an integer versionCode; this encodes 2.0.0.700.01 as 200070001.
         // Only the final two-digit revision increments for ordinary updates.
-        versionCode = 200070002
-        versionName = "2.0.0.700.02"
+        versionCode = 200070003
+        versionName = "2.0.0.700.03"
 
         ndk {
             abiFilters += listOf("arm64-v8a", "armeabi-v7a")
