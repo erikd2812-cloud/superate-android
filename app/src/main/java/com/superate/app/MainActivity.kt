@@ -156,6 +156,7 @@ private fun LoginScreen(
     var username by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var message by remember { mutableStateOf<String?>(null) }
+    var messageIsError by remember { mutableStateOf(true) }
 
     AuthPage(
         title = "Bienvenido",
@@ -186,11 +187,10 @@ private fun LoginScreen(
         }
         Button(
             onClick = {
-                message = if (username.isBlank() || password.isBlank()) {
-                    "Introduce tu nombre de usuario y contraseña."
-                } else {
-                    "La pantalla está preparada, pero el servicio de autenticación aún no está conectado. No se ha iniciado ninguna sesión."
-                }
+                val validationError = AuthValidation.validateLogin(username, password)
+                messageIsError = validationError != null
+                message = validationError
+                    ?: "Los datos están completos, pero el servicio de autenticación aún no está conectado. No se ha iniciado ninguna sesión."
             },
             modifier = Modifier.fillMaxWidth()
         ) {
@@ -199,7 +199,7 @@ private fun LoginScreen(
         message?.let {
             Text(
                 text = it,
-                color = MaterialTheme.colorScheme.error,
+                color = if (messageIsError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
                 style = MaterialTheme.typography.bodySmall,
                 modifier = Modifier.padding(top = 16.dp)
             )
@@ -215,6 +215,7 @@ private fun RegisterScreen(onBack: () -> Unit) {
     var password by remember { mutableStateOf("") }
     var confirmation by remember { mutableStateOf("") }
     var message by remember { mutableStateOf<String?>(null) }
+    var messageIsError by remember { mutableStateOf(true) }
 
     AuthPage(
         title = "Crear cuenta",
@@ -265,21 +266,12 @@ private fun RegisterScreen(onBack: () -> Unit) {
         Spacer(modifier = Modifier.height(18.dp))
         Button(
             onClick = {
-                message = when {
-                    fullName.isBlank() || username.isBlank() || email.isBlank() ||
-                        password.isBlank() || confirmation.isBlank() ->
-                        "Completa todos los campos."
-                    username.trim().length < 3 ->
-                        "El nombre de usuario debe tener al menos 3 caracteres."
-                    !email.contains("@") || !email.substringAfter("@", "").contains(".") ->
-                        "Introduce un correo electrónico válido."
-                    password.length < 8 ->
-                        "La contraseña debe tener al menos 8 caracteres."
-                    password != confirmation ->
-                        "Las contraseñas no coinciden."
-                    else ->
-                        "Los datos cumplen la validación básica. El registro real y el envío para aprobación estarán disponibles al conectar el backend. No se ha creado ninguna cuenta."
-                }
+                val validationError = AuthValidation.validateRegistration(
+                    fullName, username, email, password, confirmation
+                )
+                messageIsError = validationError != null
+                message = validationError
+                    ?: "Los datos son válidos. El registro y su envío para aprobación estarán disponibles al conectar el backend. No se ha creado ninguna cuenta."
             },
             modifier = Modifier.fillMaxWidth()
         ) {
@@ -288,7 +280,7 @@ private fun RegisterScreen(onBack: () -> Unit) {
         message?.let {
             Text(
                 text = it,
-                color = MaterialTheme.colorScheme.error,
+                color = if (messageIsError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
                 style = MaterialTheme.typography.bodySmall,
                 modifier = Modifier.padding(top = 16.dp)
             )
@@ -300,6 +292,7 @@ private fun RegisterScreen(onBack: () -> Unit) {
 private fun RecoveryScreen(onBack: () -> Unit) {
     var account by remember { mutableStateOf("") }
     var message by remember { mutableStateOf<String?>(null) }
+    var messageIsError by remember { mutableStateOf(true) }
 
     AuthPage(
         title = "Recuperar acceso",
@@ -316,11 +309,10 @@ private fun RecoveryScreen(onBack: () -> Unit) {
         Spacer(modifier = Modifier.height(18.dp))
         Button(
             onClick = {
-                message = if (account.isBlank()) {
-                    "Introduce tu usuario o correo electrónico."
-                } else {
-                    "La solicitud de recuperación estará disponible cuando se conecte el servicio de cuentas. No se ha enviado ninguna solicitud."
-                }
+                val validationError = AuthValidation.validateRecovery(account)
+                messageIsError = validationError != null
+                message = validationError
+                    ?: "El servicio de recuperación aún no está conectado. No se ha enviado ninguna solicitud."
             },
             modifier = Modifier.fillMaxWidth()
         ) {
@@ -329,7 +321,7 @@ private fun RecoveryScreen(onBack: () -> Unit) {
         message?.let {
             Text(
                 text = it,
-                color = MaterialTheme.colorScheme.error,
+                color = if (messageIsError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
                 style = MaterialTheme.typography.bodySmall,
                 modifier = Modifier.padding(top = 16.dp)
             )
