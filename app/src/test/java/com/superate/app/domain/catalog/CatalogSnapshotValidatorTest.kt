@@ -32,16 +32,21 @@ class CatalogSnapshotValidatorTest {
         assertTrue(report.errors.joinToString(), report.isValid)
     }
 
-    @Test fun rejectsIncompleteCatalogAndBadgeSet() {
-        val snapshot = validSnapshot().let {
-            it.copy(
-                specialties = it.specialties.dropLast(1),
-                availableBadgeFiles = it.availableBadgeFiles - "AA519.jpg"
-            )
-        }
-        val report = CatalogSnapshotValidator.validate(snapshot)
+    @Test fun rejectsIncompleteCatalog() {
+        val snapshot = validSnapshot()
+        val report = CatalogSnapshotValidator.validate(
+            snapshot.copy(specialties = snapshot.specialties.dropLast(1))
+        )
         assertFalse(report.isValid)
         assertTrue(report.errors.any { it.contains("519 especialidades") })
+    }
+
+    @Test fun rejectsMissingBadgeFile() {
+        val snapshot = validSnapshot()
+        val report = CatalogSnapshotValidator.validate(
+            snapshot.copy(availableBadgeFiles = snapshot.availableBadgeFiles - "AA519.jpg")
+        )
+        assertFalse(report.isValid)
         assertTrue(report.errors.any { it.contains("Faltan") })
     }
 
