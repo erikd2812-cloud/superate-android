@@ -23,7 +23,7 @@ class CatalogSyncCoordinatorTest {
         val levels = listOf("I", "II", "III", "IV", "V")
         val specialties = (1..519).map { index ->
             val code = "AA%03d".format(index)
-            Specialty(code, code, "Especialidad $code", "Categoría ${'$'}{(index - 1) % 11 + 1}",
+            Specialty(code, code, "Especialidad $code", "Categoría ${(index - 1) % 11 + 1}",
                 levels[(index - 1) % 5], emptyList(), "$code.jpg")
         }
         val remote = FakeRemote(
