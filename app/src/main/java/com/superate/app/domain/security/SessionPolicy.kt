@@ -50,7 +50,13 @@ data class OfflineLease(
     val authorizationVersion: Long,
     val signedPayload: String,
     val signature: String
-)
+) {
+    fun canonicalPayload(): String {
+        require(userId.none { it.isISOControl() } && deviceId.none { it.isISOControl() })
+        return listOf(userId, deviceId, issuedAtEpochMillis.toString(), expiresAtEpochMillis.toString(), authorizationVersion.toString())
+            .joinToString(separator = "") { "\${it.length}:$it" }
+    }
+}
 
 fun interface OfflineLeaseSignatureVerifier {
     /** Must verify a server signature using a pinned public key; there is intentionally no permissive default. */
@@ -72,7 +78,7 @@ object OfflineLeasePolicy {
         if (lease.expiresAtEpochMillis <= nowEpochMillis) return false
         if (lease.expiresAtEpochMillis <= lease.issuedAtEpochMillis) return false
         if (lease.expiresAtEpochMillis - lease.issuedAtEpochMillis > OFFLINE_LEASE_MAX_AGE_MILLIS) return false
-        if (lease.signedPayload.isBlank() || lease.signature.isBlank()) return false
+        if (lease.signedPayload != lease.canonicalPayload() || lease.signature.isBlank()) return false
         return signatureVerifier.verify(lease.signedPayload, lease.signature)
     }
 }
