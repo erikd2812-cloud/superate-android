@@ -2,6 +2,7 @@ package com.superate.app
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -54,6 +55,14 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun AuthenticationFlow() {
     var screen by remember { mutableStateOf(AuthScreen.WELCOME) }
+
+    BackHandler(enabled = screen != AuthScreen.WELCOME) {
+        screen = when (screen) {
+            AuthScreen.LOGIN, AuthScreen.REGISTER -> AuthScreen.WELCOME
+            AuthScreen.RECOVERY -> AuthScreen.LOGIN
+            AuthScreen.WELCOME -> AuthScreen.WELCOME
+        }
+    }
 
     when (screen) {
         AuthScreen.WELCOME -> WelcomeScreen(
