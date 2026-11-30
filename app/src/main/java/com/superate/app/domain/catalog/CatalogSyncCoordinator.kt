@@ -26,30 +26,34 @@ class CatalogSyncCoordinator(
     private val badgeCache: BadgeCache,
     private val repository: SpecialtyRepository
 ) {
-    suspend fun synchronize(): CatalogSyncResult {\n        return try {
-        val verified = manifestVerifier.verify(remote.fetchSignedBadgeManifest())
-            ?: return CatalogSyncResult.Failed("La firma o estructura del manifiesto no es válida.")
-        val snapshot = remote.fetchCatalogSnapshot()
-        if (snapshot.version != verified.catalogVersion) {
-            return CatalogSyncResult.Failed("La versión del catálogo y del manifiesto no coincide.")
+    suspend fun synchronize(): CatalogSyncResult {
+        return try {
+            val verified = manifestVerifier.verify(remote.fetchSignedBadgeManifest())
+                ?: return CatalogSyncResult.Failed("La firma o estructura del manifiesto no es válida.")
+            val snapshot = remote.fetchCatalogSnapshot()
+            if (snapshot.version != verified.catalogVersion) {
+                return CatalogSyncResult.Failed("La versión del catálogo y del manifiesto no coincide.")
+            }
+            val codes = snapshot.specialties.map { it.code }.toSet()
+            if (codes.size != snapshot.specialties.size || codes != verified.specialtyCodes()) {
+                return CatalogSyncResult.Failed("Los códigos del catálogo no coinciden exactamente con el manifiesto.")
+            }
+            val expectedFiles = codes.map { it + ".jpg" }.toSet()
+            val normalized = snapshot.copy(availableBadgeFiles = expectedFiles)
+            val validation = CatalogSnapshotValidator.validate(normalized)
+            if (!validation.isValid) return CatalogSyncResult.Failed(validation.errors.joinToString(" "))
+            var downloaded = 0
+            for (code in codes.sorted()) {
+                if (badgeCache.containsValidBadge(code, verified)) continue
+                badgeCache.installBadge(code, remote.downloadBadge(code), verified)
+                downloaded++
+            }
+            repository.replaceCatalog(normalized)
+            CatalogSyncResult.Updated(snapshot.version, downloaded)
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            CatalogSyncResult.Failed(error.message ?: "No se pudo sincronizar el catálogo.")
         }
-        val codes = snapshot.specialties.map { it.code }.toSet()
-        if (codes.size != snapshot.specialties.size || codes != verified.specialtyCodes()) {
-            return CatalogSyncResult.Failed("Los códigos del catálogo no coinciden exactamente con el manifiesto.")
-        }
-        val expectedFiles = codes.map { it + ".jpg" }.toSet()
-        val normalized = snapshot.copy(availableBadgeFiles = expectedFiles)
-        val validation = CatalogSnapshotValidator.validate(normalized)
-        if (!validation.isValid) return CatalogSyncResult.Failed(validation.errors.joinToString(" "))
-        var downloaded = 0
-        for (code in codes.sorted()) {
-            if (badgeCache.containsValidBadge(code, verified)) continue
-            badgeCache.installBadge(code, remote.downloadBadge(code), verified)
-            downloaded++
-        }
-        repository.replaceCatalog(normalized)
-        CatalogSyncResult.Updated(snapshot.version, downloaded)
-    } catch (error: Exception) {
-        CatalogSyncResult.Failed(error.message ?: "No se pudo sincronizar el catálogo.")
     }
 }
