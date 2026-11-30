@@ -1,7 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <application
+        android:name=".SuperateApplication"
         android:allowBackup="false"
+        android:usesCleartextTraffic="false"
         android:label="Supérate"
         android:supportsRtl="true"
         android:theme="@android:style/Theme.Material.Light.NoActionBar">
