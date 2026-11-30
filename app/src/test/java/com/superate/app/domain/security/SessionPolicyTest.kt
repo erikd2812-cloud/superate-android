@@ -32,8 +32,9 @@ class SessionPolicyTest {
 
     @Test fun offlineLeaseRequiresBoundedLifetimeAndValidSignature() {
         val now = 1_000_000L
-        val lease = OfflineLease(now - 100, now + OFFLINE_LEASE_MAX_AGE_MILLIS, "u1", "d1", 4, "payload", "signature")
-        val verifier = OfflineLeaseSignatureVerifier { payload, signature -> payload == "payload" && signature == "signature" }
+        val unsigned = OfflineLease(now - 100, now + OFFLINE_LEASE_MAX_AGE_MILLIS, "u1", "d1", 4, "", "signature")
+        val lease = unsigned.copy(signedPayload = unsigned.canonicalPayload())
+        val verifier = OfflineLeaseSignatureVerifier { payload, signature -> payload == lease.canonicalPayload() && signature == "signature" }
         assertTrue(OfflineLeasePolicy.isValid(lease, now, "u1", "d1", 4, verifier))
         assertFalse(OfflineLeasePolicy.isValid(lease.copy(deviceId = "d2"), now, "u1", "d1", 4, verifier))
         assertFalse(OfflineLeasePolicy.isValid(lease.copy(expiresAtEpochMillis = now + OFFLINE_LEASE_MAX_AGE_MILLIS + 1), now, "u1", "d1", 4, verifier))
