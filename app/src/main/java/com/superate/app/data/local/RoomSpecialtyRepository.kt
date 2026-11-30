@@ -2,6 +2,8 @@ package com.superate.app.data.local
 
 import androidx.room.withTransaction
 import com.superate.app.data.local.entity.SpecialtyEntity
+import com.superate.app.domain.catalog.CatalogSnapshot
+import com.superate.app.domain.catalog.CatalogSnapshotValidator
 import com.superate.app.domain.model.Specialty
 import com.superate.app.domain.repository.SpecialtyRepository
 import kotlinx.coroutines.flow.Flow
@@ -19,23 +21,19 @@ class RoomSpecialtyRepository(
     override suspend fun getByCode(code: String): Specialty? =
         dao.findByCode(code)?.toDomain()
 
-    override suspend fun replaceCatalog(items: List<Specialty>, catalogVersion: Long) {
-        require(catalogVersion > 0) { "La versión del catálogo debe ser positiva." }
-        require(items.isNotEmpty()) { "No se puede sustituir el catálogo por una lista vacía." }
-        require(items.map { it.code }.distinct().size == items.size) {
-            "El catálogo contiene códigos de especialidad duplicados."
+    override suspend fun replaceCatalog(snapshot: CatalogSnapshot) {
+        val report = CatalogSnapshotValidator.validate(snapshot)
+        require(report.isValid) {
+            "El catálogo no superó la validación y no se modificó el catálogo local: " +
+                report.errors.joinToString(" ")
         }
-        require(items.map { it.id }.distinct().size == items.size) {
-            "El catálogo contiene identificadores duplicados."
+
+        val currentVersion = dao.currentCatalogVersion() ?: 0L
+        require(snapshot.version > currentVersion) {
+            "La versión recibida no es más reciente que el catálogo local."
         }
-        val knownCodes = items.map { it.code }.toSet()
-        require(items.all { specialty ->
-            specialty.code.isNotBlank() && specialty.name.isNotBlank() &&
-                specialty.category.isNotBlank() &&
-                specialty.code !in specialty.prerequisiteCodes &&
-                specialty.prerequisiteCodes.all(knownCodes::contains)
-        }) { "El catálogo contiene datos incompletos o prerrequisitos desconocidos." }
-        val rows = items.map { specialty ->
+
+        val rows = snapshot.specialties.map { specialty ->
             SpecialtyEntity(
                 id = specialty.id,
                 code = specialty.code,
@@ -44,9 +42,10 @@ class RoomSpecialtyRepository(
                 level = specialty.level,
                 prerequisiteCodes = JSONArray(specialty.prerequisiteCodes).toString(),
                 badgeAssetName = specialty.badgeAssetName,
-                catalogVersion = catalogVersion
+                catalogVersion = snapshot.version
             )
         }
+
         database.withTransaction {
             dao.deleteAll()
             dao.upsertAll(rows)

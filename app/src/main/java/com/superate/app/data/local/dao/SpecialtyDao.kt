@@ -14,6 +14,9 @@ interface SpecialtyDao {
     @Query("SELECT * FROM specialties WHERE code = :code LIMIT 1")
     suspend fun findByCode(code: String): SpecialtyEntity?
 
+    @Query("SELECT MAX(catalogVersion) FROM specialties")
+    suspend fun currentCatalogVersion(): Long?
+
     @Upsert
     suspend fun upsertAll(items: List<SpecialtyEntity>)
 
