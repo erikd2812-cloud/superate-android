@@ -2,7 +2,6 @@ plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
-    alias(libs.plugins.kotlin.kapt)
 }
 
 android {
@@ -13,8 +12,10 @@ android {
         applicationId = "com.superate.app"
         minSdk = 28
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1.0-dev"
+        // Android requires an integer versionCode; this encodes 2.0.0.700.01 as 200070001.
+        // Only the final two-digit revision increments for ordinary updates.
+        versionCode = 200070001
+        versionName = "2.0.0.700.01"
 
         ndk {
             abiFilters += listOf("arm64-v8a", "armeabi-v7a")
@@ -76,14 +77,11 @@ dependencies {
     implementation(libs.androidx.room.ktx)
     implementation(libs.androidx.sqlite.ktx)
     implementation(libs.sqlcipher.android)
-    kapt(libs.androidx.room.compiler)
+    ksp(libs.androidx.room.compiler)
 
     testImplementation(libs.junit)
 }
 
-kapt {
-    correctErrorTypes = true
-    arguments {
-        arg("room.schemaLocation", "$projectDir/schemas")
-    }
+ksp {
+    arg("room.schemaLocation", "$projectDir/schemas")
 }
