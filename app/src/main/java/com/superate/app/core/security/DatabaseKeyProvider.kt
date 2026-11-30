@@ -52,8 +52,14 @@ class DatabaseKeyProvider(context: Context) {
         val iv = combined.copyOfRange(0, GCM_IV_SIZE)
         val ciphertext = combined.copyOfRange(GCM_IV_SIZE, combined.size)
         val cipher = Cipher.getInstance(TRANSFORMATION)
-        cipher.init(Cipher.DECRYPT_MODE, getOrCreateKeystoreKey(), GCMParameterSpec(GCM_TAG_BITS, iv))
+        cipher.init(Cipher.DECRYPT_MODE, getExistingKeystoreKey(), GCMParameterSpec(GCM_TAG_BITS, iv))
         return cipher.doFinal(ciphertext)
+    }
+
+    private fun getExistingKeystoreKey(): SecretKey {
+        val keyStore = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
+        return keyStore.getKey(KEY_ALIAS, null) as? SecretKey
+            ?: error("No se encuentra la clave protegida de Supérate. Se bloqueó el acceso para proteger los datos locales.")
     }
 
     private fun getOrCreateKeystoreKey(): SecretKey {
