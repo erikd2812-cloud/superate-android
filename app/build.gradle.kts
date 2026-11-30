@@ -77,6 +77,8 @@ dependencies {
     implementation(libs.androidx.sqlite.ktx)
     implementation(libs.sqlcipher.android)
     kapt(libs.androidx.room.compiler)
+
+    testImplementation(libs.junit)
 }
 
 kapt {
