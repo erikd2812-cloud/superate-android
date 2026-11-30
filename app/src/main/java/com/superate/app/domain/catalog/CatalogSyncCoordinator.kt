@@ -26,7 +26,7 @@ class CatalogSyncCoordinator(
     private val badgeCache: BadgeCache,
     private val repository: SpecialtyRepository
 ) {
-    suspend fun synchronize(): CatalogSyncResult = try {
+    suspend fun synchronize(): CatalogSyncResult {\n        return try {
         val verified = manifestVerifier.verify(remote.fetchSignedBadgeManifest())
             ?: return CatalogSyncResult.Failed("La firma o estructura del manifiesto no es válida.")
         val snapshot = remote.fetchCatalogSnapshot()
