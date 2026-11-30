@@ -1,0 +1,43 @@
+package com.superate.app.domain.security
+
+import org.junit.Assert.*
+import org.junit.Test
+
+class SessionPolicyTest {
+    private fun sessions(count: Int) = (1..count).map {
+        SessionCandidate("s$it", "d$it", it.toLong())
+    }
+
+    @Test fun standardUserLimitIsThree() {
+        assertEquals(3, SessionPolicy.maximumFor(AccountRole.USER))
+        assertEquals(SessionAdmission.Allowed, SessionPolicy.evaluate(AccountRole.USER, sessions(2)))
+        assertTrue(SessionPolicy.evaluate(AccountRole.USER, sessions(3)) is SessionAdmission.SelectionRequired)
+    }
+
+    @Test fun adminLimitIsFive() {
+        assertEquals(5, SessionPolicy.maximumFor(AccountRole.ADMIN))
+        assertEquals(SessionAdmission.Allowed, SessionPolicy.evaluate(AccountRole.ADMIN, sessions(4)))
+        assertTrue(SessionPolicy.evaluate(AccountRole.ADMIN, sessions(5)) is SessionAdmission.SelectionRequired)
+    }
+
+    @Test fun explicitSelectionIsRequiredAndValidated() {
+        assertTrue(SessionPolicy.evaluate(AccountRole.USER, sessions(3), "unknown") is SessionAdmission.InvalidSelection)
+        assertEquals(SessionAdmission.Allowed, SessionPolicy.evaluate(AccountRole.USER, sessions(3), "s2"))
+    }
+
+    @Test fun revokedSessionsDoNotConsumeSlots() {
+        val list = sessions(3).map { if (it.sessionId == "s1") it.copy(revoked = true) else it }
+        assertEquals(SessionAdmission.Allowed, SessionPolicy.evaluate(AccountRole.USER, list))
+    }
+
+    @Test fun offlineLeaseRequiresBoundedLifetimeAndValidSignature() {
+        val now = 1_000_000L
+        val lease = OfflineLease(now - 100, now + OFFLINE_LEASE_MAX_AGE_MILLIS, "u1", "d1", 4, "payload", "signature")
+        val verifier = OfflineLeaseSignatureVerifier { payload, signature -> payload == "payload" && signature == "signature" }
+        assertTrue(OfflineLeasePolicy.isValid(lease, now, "u1", "d1", 4, verifier))
+        assertFalse(OfflineLeasePolicy.isValid(lease.copy(deviceId = "d2"), now, "u1", "d1", 4, verifier))
+        assertFalse(OfflineLeasePolicy.isValid(lease.copy(expiresAtEpochMillis = now + OFFLINE_LEASE_MAX_AGE_MILLIS + 1), now, "u1", "d1", 4, verifier))
+        assertFalse(OfflineLeasePolicy.isValid(lease, now, "u1", "d1", 5, verifier))
+        assertFalse(OfflineLeasePolicy.isValid(lease, now, "u1", "d1", 4, OfflineLeaseSignatureVerifier { _, _ -> false }))
+    }
+}
