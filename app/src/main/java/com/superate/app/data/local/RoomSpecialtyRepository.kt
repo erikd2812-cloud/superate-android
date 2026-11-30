@@ -21,9 +21,20 @@ class RoomSpecialtyRepository(
 
     override suspend fun replaceCatalog(items: List<Specialty>, catalogVersion: Long) {
         require(catalogVersion > 0) { "La versión del catálogo debe ser positiva." }
+        require(items.isNotEmpty()) { "No se puede sustituir el catálogo por una lista vacía." }
         require(items.map { it.code }.distinct().size == items.size) {
             "El catálogo contiene códigos de especialidad duplicados."
         }
+        require(items.map { it.id }.distinct().size == items.size) {
+            "El catálogo contiene identificadores duplicados."
+        }
+        val knownCodes = items.map { it.code }.toSet()
+        require(items.all { specialty ->
+            specialty.code.isNotBlank() && specialty.name.isNotBlank() &&
+                specialty.category.isNotBlank() &&
+                specialty.code !in specialty.prerequisiteCodes &&
+                specialty.prerequisiteCodes.all(knownCodes::contains)
+        }) { "El catálogo contiene datos incompletos o prerrequisitos desconocidos." }
         val rows = items.map { specialty ->
             SpecialtyEntity(
                 id = specialty.id,
