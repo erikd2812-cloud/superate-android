@@ -1,0 +1,55 @@
+package com.superate.app.domain.catalog
+
+import com.superate.app.domain.repository.SpecialtyRepository
+
+/** Network boundary for the Supérate Web backend; production wiring is deferred to authorized backend integration. */
+interface CatalogRemoteDataSource {
+    suspend fun fetchSignedBadgeManifest(): SignedBadgeManifest
+    suspend fun fetchCatalogSnapshot(): CatalogSnapshot
+    suspend fun downloadBadge(specialtyCode: String): ByteArray
+}
+
+interface BadgeCache {
+    fun containsValidBadge(code: String, manifest: VerifiedBadgeManifest): Boolean
+    fun installBadge(code: String, bytes: ByteArray, manifest: VerifiedBadgeManifest)
+}
+
+sealed interface CatalogSyncResult {
+    data class Updated(val catalogVersion: Long, val downloadedBadges: Int) : CatalogSyncResult
+    data class Failed(val reason: String) : CatalogSyncResult
+}
+
+/** Keeps Room as the offline read source and validates all remote metadata before publishing a catalog. */
+class CatalogSyncCoordinator(
+    private val remote: CatalogRemoteDataSource,
+    private val manifestVerifier: BadgeManifestVerifier,
+    private val badgeCache: BadgeCache,
+    private val repository: SpecialtyRepository
+) {
+    suspend fun synchronize(): CatalogSyncResult = try {
+        val verified = manifestVerifier.verify(remote.fetchSignedBadgeManifest())
+            ?: return CatalogSyncResult.Failed("La firma o estructura del manifiesto no es válida.")
+        val snapshot = remote.fetchCatalogSnapshot()
+        if (snapshot.version != verified.catalogVersion) {
+            return CatalogSyncResult.Failed("La versión del catálogo y del manifiesto no coincide.")
+        }
+        val codes = snapshot.specialties.map { it.code }.toSet()
+        if (codes.size != snapshot.specialties.size || codes != verified.specialtyCodes()) {
+            return CatalogSyncResult.Failed("Los códigos del catálogo no coinciden exactamente con el manifiesto.")
+        }
+        val expectedFiles = codes.map { it + ".jpg" }.toSet()
+        val normalized = snapshot.copy(availableBadgeFiles = expectedFiles)
+        val validation = CatalogSnapshotValidator.validate(normalized)
+        if (!validation.isValid) return CatalogSyncResult.Failed(validation.errors.joinToString(" "))
+        var downloaded = 0
+        for (code in codes.sorted()) {
+            if (badgeCache.containsValidBadge(code, verified)) continue
+            badgeCache.installBadge(code, remote.downloadBadge(code), verified)
+            downloaded++
+        }
+        repository.replaceCatalog(normalized)
+        CatalogSyncResult.Updated(snapshot.version, downloaded)
+    } catch (error: Exception) {
+        CatalogSyncResult.Failed(error.message ?: "No se pudo sincronizar el catálogo.")
+    }
+}
