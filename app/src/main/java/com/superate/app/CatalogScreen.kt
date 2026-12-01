@@ -170,7 +170,7 @@ internal fun CatalogScreen(
             ) {
                 items(specialties, key = { it.code }) { specialty ->
                     val bitmap = remember(specialty.code, seeded) {
-                        application.badgeAssetStore.readBadge(specialty.code)?.let { bytes ->
+                        application.badgeAssetStore.readBadge(specialty.code, specialty.catalogVersion)?.let { bytes ->
                             BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
                         }
                     }
