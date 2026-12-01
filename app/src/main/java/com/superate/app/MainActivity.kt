@@ -22,6 +22,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -43,15 +44,18 @@ private enum class AuthScreen {
 }
 
 class MainActivity : ComponentActivity() {
+    private val recoveryCallback = mutableStateOf(false)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        recoveryCallback.value = intent?.data?.getQueryParameter("flow") == "recovery"
         setContent {
             SuperateTheme {
                 Surface(
                     modifier = Modifier.fillMaxSize(),
                     color = MaterialTheme.colorScheme.background
                 ) {
-                    AuthenticationFlow()
+                    AuthenticationFlow(startPasswordRecovery = recoveryCallback.value)
                 }
             }
         }
@@ -61,6 +65,7 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        recoveryCallback.value = intent.data?.getQueryParameter("flow") == "recovery"
         handleSupabaseDeepLink(intent)
     }
 
@@ -73,13 +78,19 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun AuthenticationFlow() {
-    var screen by rememberSaveable { mutableStateOf(AuthScreen.WELCOME) }
+private fun AuthenticationFlow(startPasswordRecovery: Boolean) {
+    var screen by rememberSaveable {
+        mutableStateOf(if (startPasswordRecovery) AuthScreen.PASSWORD_RECOVERY else AuthScreen.WELCOME)
+    }
+
+    LaunchedEffect(startPasswordRecovery) {
+        if (startPasswordRecovery) screen = AuthScreen.PASSWORD_RECOVERY
+    }
 
     BackHandler(enabled = screen != AuthScreen.WELCOME) {
         screen = when (screen) {
             AuthScreen.LOGIN, AuthScreen.REGISTER -> AuthScreen.WELCOME
-            AuthScreen.RECOVERY -> AuthScreen.LOGIN
+            AuthScreen.RECOVERY, AuthScreen.PASSWORD_RECOVERY -> AuthScreen.LOGIN
             AuthScreen.WELCOME -> AuthScreen.WELCOME
         }
     }
@@ -97,6 +108,9 @@ private fun AuthenticationFlow() {
             onBack = { screen = AuthScreen.WELCOME }
         )
         AuthScreen.RECOVERY -> RecoveryScreen(
+            onBack = { screen = AuthScreen.LOGIN }
+        )
+        AuthScreen.PASSWORD_RECOVERY -> PasswordRecoveryScreen(
             onBack = { screen = AuthScreen.LOGIN }
         )
     }
@@ -380,6 +394,10 @@ private fun RecoveryScreen(onBack: () -> Unit) {
     var account by remember { mutableStateOf("") }
     var message by remember { mutableStateOf<String?>(null) }
     var messageIsError by remember { mutableStateOf(true) }
+    var loading by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    val authRemote = (context.applicationContext as? SuperateApplication)?.usernameAuthRemote
 
     AuthPage(
         title = "Recuperar acceso",
@@ -391,19 +409,122 @@ private fun RecoveryScreen(onBack: () -> Unit) {
             onValueChange = { account = it; message = null },
             label = { Text("Usuario o correo electrónico") },
             singleLine = true,
+            enabled = !loading,
             modifier = Modifier.fillMaxWidth()
         )
         Spacer(modifier = Modifier.height(18.dp))
         Button(
+            enabled = !loading,
             onClick = {
                 val validationError = AuthValidation.validateRecovery(account)
-                messageIsError = validationError != null
-                message = validationError
-                    ?: "El servicio de recuperación aún no está conectado. No se ha enviado ninguna solicitud."
+                if (validationError != null) {
+                    messageIsError = true
+                    message = validationError
+                } else if (authRemote == null) {
+                    messageIsError = true
+                    message = "El servicio de recuperación no está configurado."
+                } else {
+                    loading = true
+                    message = null
+                    scope.launch {
+                        try {
+                            authRemote.requestPasswordRecovery(account)
+                            messageIsError = false
+                            message = "Si la cuenta existe y está habilitada, recibirás instrucciones para recuperar el acceso. Revisa tu correo."
+                        } catch (error: Exception) {
+                            messageIsError = true
+                            message = error.message ?: "No se pudo enviar la solicitud."
+                        } finally {
+                            loading = false
+                        }
+                    }
+                }
             },
             modifier = Modifier.fillMaxWidth()
         ) {
-            Text("Continuar")
+            Text(if (loading) "Enviando…" else "Enviar instrucciones")
+        }
+        message?.let {
+            Text(
+                text = it,
+                color = if (messageIsError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.padding(top = 16.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun PasswordRecoveryScreen(onBack: () -> Unit) {
+    var password by remember { mutableStateOf("") }
+    var confirmation by remember { mutableStateOf("") }
+    var message by remember { mutableStateOf<String?>(null) }
+    var messageIsError by remember { mutableStateOf(true) }
+    var loading by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    val authRemote = (context.applicationContext as? SuperateApplication)?.usernameAuthRemote
+
+    AuthPage(
+        title = "Nueva contraseña",
+        subtitle = "Elige una contraseña nueva para recuperar tu cuenta.",
+        onBack = onBack
+    ) {
+        OutlinedTextField(
+            value = password,
+            onValueChange = { password = it; message = null },
+            label = { Text("Nueva contraseña") },
+            singleLine = true,
+            enabled = !loading,
+            visualTransformation = PasswordVisualTransformation(),
+            modifier = Modifier.fillMaxWidth()
+        )
+        Spacer(modifier = Modifier.height(10.dp))
+        OutlinedTextField(
+            value = confirmation,
+            onValueChange = { confirmation = it; message = null },
+            label = { Text("Confirmar nueva contraseña") },
+            singleLine = true,
+            enabled = !loading,
+            visualTransformation = PasswordVisualTransformation(),
+            modifier = Modifier.fillMaxWidth()
+        )
+        Spacer(modifier = Modifier.height(18.dp))
+        Button(
+            enabled = !loading,
+            onClick = {
+                if (password.length < 8) {
+                    messageIsError = true
+                    message = "La contraseña debe tener al menos 8 caracteres."
+                } else if (password != confirmation) {
+                    messageIsError = true
+                    message = "Las contraseñas no coinciden."
+                } else if (authRemote == null) {
+                    messageIsError = true
+                    message = "El servicio de autenticación no está configurado."
+                } else {
+                    loading = true
+                    message = null
+                    scope.launch {
+                        try {
+                            authRemote.updatePassword(password)
+                            password = ""
+                            confirmation = ""
+                            messageIsError = false
+                            message = "Contraseña actualizada. Ya puedes iniciar sesión con tu nueva contraseña."
+                        } catch (error: Exception) {
+                            messageIsError = true
+                            message = error.message ?: "No se pudo actualizar la contraseña. Solicita un nuevo enlace."
+                        } finally {
+                            loading = false
+                        }
+                    }
+                }
+            },
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text(if (loading) "Actualizando…" else "Guardar nueva contraseña")
         }
         message?.let {
             Text(
