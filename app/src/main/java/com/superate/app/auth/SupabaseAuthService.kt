@@ -94,6 +94,19 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
         "Sesión cerrada."
     }
 
+    suspend fun updatePassword(accessToken: String, newPassword: String): String = withContext(Dispatchers.IO) {
+        val result = request(
+            "/auth/v1/user",
+            "PUT",
+            JSONObject().put("password", newPassword),
+            accessToken
+        )
+        if (result.code !in 200..299) {
+            throw IllegalStateException("No se pudo actualizar la contraseña. Solicita un nuevo enlace de recuperación e inténtalo otra vez.")
+        }
+        "Contraseña actualizada. Ya puedes iniciar sesión con tu nueva contraseña."
+    }
+
     suspend fun recover(identifier: String): String = withContext(Dispatchers.IO) {
         val result = request(
             "/functions/v1/username-recovery",
