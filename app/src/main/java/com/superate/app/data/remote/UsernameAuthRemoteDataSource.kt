@@ -3,6 +3,7 @@ package com.superate.app.data.remote
 import com.superate.app.BuildConfig
 import io.github.jan.supabase.SupabaseClient
 import io.github.jan.supabase.auth.auth
+import io.github.jan.supabase.auth.providers.builtin.Email
 import io.github.jan.supabase.auth.user.UserSession
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.android.Android
@@ -20,6 +21,8 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 
 /**
  * Resolves a username server-side and imports the returned Supabase session into Auth.
@@ -78,6 +81,33 @@ class UsernameAuthRemoteDataSource(
         } catch (error: Exception) {
             supabase.auth.clearSession()
             throw IllegalStateException("No se pudo establecer la sesión de forma segura.", error)
+        }
+    }
+
+    /** Creates an Auth account; the database trigger creates its user_access row as pending. */
+    suspend fun signUp(
+        fullName: String,
+        username: String,
+        email: String,
+        password: String
+    ) {
+        val normalizedUsername = username.trim().lowercase()
+        require(USERNAME_PATTERN.matches(normalizedUsername)) {
+            "El nombre de usuario no tiene un formato válido."
+        }
+        require(fullName.trim().length >= 2) { "Introduce tu nombre completo." }
+        require(email.isNotBlank() && password.isNotEmpty()) { "Completa los datos requeridos." }
+        require(BuildConfig.SUPABASE_URL == DEVELOPMENT_PROJECT_URL) {
+            "El registro está limitado al backend aislado de desarrollo."
+        }
+
+        supabase.auth.signUpWith(Email) {
+            this.email = email.trim().lowercase()
+            this.password = password
+            data = buildJsonObject {
+                put("name", fullName.trim())
+                put("username", normalizedUsername)
+            }
         }
     }
 
