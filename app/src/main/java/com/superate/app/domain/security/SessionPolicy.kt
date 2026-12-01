@@ -18,9 +18,10 @@ sealed interface SessionAdmission {
 }
 
 object SessionPolicy {
+    // Product rule: one active device for a standard account and up to three for the administrator.
     fun maximumFor(role: AccountRole): Int = when (role) {
-        AccountRole.USER -> 3
-        AccountRole.ADMIN -> 5
+        AccountRole.USER -> 1
+        AccountRole.ADMIN -> 3
     }
 
     /** Never evicts a device automatically: at capacity, the user must explicitly choose one. */
