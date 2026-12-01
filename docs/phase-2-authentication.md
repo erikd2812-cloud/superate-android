@@ -67,7 +67,7 @@ La validación física en el teléfono se hará cuando el flujo de cuentas esté
 ## Progreso de implementación — primera conexión de pantallas
 
 - Las pantallas de registro, inicio de sesión y solicitud de recuperación ya llaman al proyecto Supabase DEV exclusivo de la APK.
-- El registro usa Supabase Auth y envía `name`, `public_name` y `username` como metadatos; el trigger existente crea la fila `user_access` en estado `pending`. La APK no concede aprobación.
+- El registro usa Supabase Auth y envía `name`, `public_name` y `username` como metadatos; el trigger existente crea la fila `user_access` en estado `pending`. La solicitud de registro incluye una redirección explícita a `superate://auth?flow=confirmation`; la APK valida el token recibido contra Auth y muestra que el correo quedó confirmado, sin aprobar la cuenta.
 - El inicio de sesión usa la Edge Function `username-login`, que solo devuelve tokens cuando la cuenta está aprobada. A continuación, la APK llama a `register_device_session`; si el servidor no autoriza el dispositivo, la APK no conserva los tokens localmente.
 - Los tokens y el identificador de sesión se guardan cifrados con AES-GCM y una clave protegida por Android Keystore. La contraseña no se guarda.
 - El cierre de sesión exige que el servidor revoque primero la sesión del dispositivo; si la revocación falla, la APK conserva el estado local en lugar de fingir que cerró la sesión.
@@ -75,7 +75,7 @@ La validación física en el teléfono se hará cuando el flujo de cuentas esté
 
 ### Pendiente antes de considerar completa la conexión de cuentas
 
-1. Confirmar en Supabase Auth → URL Configuration que `superate://auth?flow=recovery` esté incluido en Redirect URLs; si falta, el proveedor no podrá redirigir el enlace a la APK.
+1. Confirmar en Supabase Auth → URL Configuration que estén incluidas ambas direcciones en Redirect URLs: `superate://auth?flow=recovery` y `superate://auth?flow=confirmation`. La primera se usa para recuperar contraseña y la segunda para confirmar el correo del registro.
 2. Implementar renovación del refresh token, restauración segura de sesión al reabrir la APK y revalidación de autorización.
 3. Añadir pruebas automatizadas de los contratos HTTP y pruebas de integración para registro pendiente, login aprobado/no aprobado, recuperación, límite de dispositivos y revocación.
 4. Ejecutar CI y después validar en el dispositivo físico. No se declara todavía que la integración esté probada de extremo a extremo ni que la Fase 2 esté cerrada.
