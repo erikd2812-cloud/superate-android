@@ -34,7 +34,7 @@ import androidx.compose.ui.unit.dp
 import com.superate.app.ui.theme.SuperateTheme
 
 private enum class AuthScreen {
-    WELCOME, LOGIN, REGISTER, RECOVERY
+    WELCOME, LOGIN, REGISTER, RECOVERY, CATALOG
 }
 
 class MainActivity : ComponentActivity() {
@@ -46,7 +46,7 @@ class MainActivity : ComponentActivity() {
                     modifier = Modifier.fillMaxSize(),
                     color = MaterialTheme.colorScheme.background
                 ) {
-                    AuthenticationFlow()
+                    AuthenticationFlow(application as SuperateApplication)
                 }
             }
         }
@@ -54,13 +54,14 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun AuthenticationFlow() {
+private fun AuthenticationFlow(application: SuperateApplication) {
     var screen by rememberSaveable { mutableStateOf(AuthScreen.WELCOME) }
 
     BackHandler(enabled = screen != AuthScreen.WELCOME) {
         screen = when (screen) {
             AuthScreen.LOGIN, AuthScreen.REGISTER -> AuthScreen.WELCOME
             AuthScreen.RECOVERY -> AuthScreen.LOGIN
+            AuthScreen.CATALOG -> AuthScreen.WELCOME
             AuthScreen.WELCOME -> AuthScreen.WELCOME
         }
     }
@@ -68,7 +69,8 @@ private fun AuthenticationFlow() {
     when (screen) {
         AuthScreen.WELCOME -> WelcomeScreen(
             onLogin = { screen = AuthScreen.LOGIN },
-            onRegister = { screen = AuthScreen.REGISTER }
+            onRegister = { screen = AuthScreen.REGISTER },
+            onCatalog = { screen = AuthScreen.CATALOG }
         )
         AuthScreen.LOGIN -> LoginScreen(
             onBack = { screen = AuthScreen.WELCOME },
@@ -79,6 +81,10 @@ private fun AuthenticationFlow() {
         )
         AuthScreen.RECOVERY -> RecoveryScreen(
             onBack = { screen = AuthScreen.LOGIN }
+        )
+        AuthScreen.CATALOG -> CatalogScreen(
+            application = application,
+            onBack = { screen = AuthScreen.WELCOME }
         )
     }
 }
@@ -120,7 +126,8 @@ private fun AuthPage(
 @Composable
 private fun WelcomeScreen(
     onLogin: () -> Unit,
-    onRegister: () -> Unit
+    onRegister: () -> Unit,
+    onCatalog: () -> Unit
 ) {
     Column(
         modifier = Modifier
@@ -139,6 +146,10 @@ private fun WelcomeScreen(
             style = MaterialTheme.typography.bodyLarge,
             modifier = Modifier.padding(top = 8.dp, bottom = 40.dp)
         )
+        OutlinedButton(onClick = onCatalog, modifier = Modifier.fillMaxWidth()) {
+            Text("Explorar especialidades")
+        }
+        Spacer(modifier = Modifier.height(12.dp))
         Button(onClick = onLogin, modifier = Modifier.fillMaxWidth()) {
             Text("Iniciar sesión")
         }
