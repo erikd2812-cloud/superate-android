@@ -8,25 +8,25 @@ class SessionPolicyTest {
         SessionCandidate("s$it", "d$it", it.toLong())
     }
 
-    @Test fun standardUserLimitIsThree() {
-        assertEquals(3, SessionPolicy.maximumFor(AccountRole.USER))
-        assertEquals(SessionAdmission.Allowed, SessionPolicy.evaluate(AccountRole.USER, sessions(2)))
-        assertTrue(SessionPolicy.evaluate(AccountRole.USER, sessions(3)) is SessionAdmission.SelectionRequired)
+    @Test fun standardUserLimitIsOne() {
+        assertEquals(1, SessionPolicy.maximumFor(AccountRole.USER))
+        assertEquals(SessionAdmission.Allowed, SessionPolicy.evaluate(AccountRole.USER, emptyList()))
+        assertTrue(SessionPolicy.evaluate(AccountRole.USER, sessions(1)) is SessionAdmission.SelectionRequired)
     }
 
-    @Test fun adminLimitIsFive() {
-        assertEquals(5, SessionPolicy.maximumFor(AccountRole.ADMIN))
-        assertEquals(SessionAdmission.Allowed, SessionPolicy.evaluate(AccountRole.ADMIN, sessions(4)))
-        assertTrue(SessionPolicy.evaluate(AccountRole.ADMIN, sessions(5)) is SessionAdmission.SelectionRequired)
+    @Test fun administratorLimitIsThree() {
+        assertEquals(3, SessionPolicy.maximumFor(AccountRole.ADMIN))
+        assertEquals(SessionAdmission.Allowed, SessionPolicy.evaluate(AccountRole.ADMIN, sessions(2)))
+        assertTrue(SessionPolicy.evaluate(AccountRole.ADMIN, sessions(3)) is SessionAdmission.SelectionRequired)
     }
 
     @Test fun explicitSelectionIsRequiredAndValidated() {
-        assertTrue(SessionPolicy.evaluate(AccountRole.USER, sessions(3), "unknown") is SessionAdmission.InvalidSelection)
-        assertEquals(SessionAdmission.Allowed, SessionPolicy.evaluate(AccountRole.USER, sessions(3), "s2"))
+        assertTrue(SessionPolicy.evaluate(AccountRole.USER, sessions(1), "unknown") is SessionAdmission.InvalidSelection)
+        assertEquals(SessionAdmission.Allowed, SessionPolicy.evaluate(AccountRole.USER, sessions(1), "s1"))
     }
 
     @Test fun revokedSessionsDoNotConsumeSlots() {
-        val list = sessions(3).map { if (it.sessionId == "s1") it.copy(revoked = true) else it }
+        val list = sessions(1).map { it.copy(revoked = true) }
         assertEquals(SessionAdmission.Allowed, SessionPolicy.evaluate(AccountRole.USER, list))
     }
 
