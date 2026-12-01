@@ -9,11 +9,7 @@ No se reutiliza la clave del manifiesto de insignias. Nunca pegues claves privad
 
 ## Generar el material
 
-1. En GitHub abre **Actions**.
-2. Selecciona **Generate Supérate security material**.
-3. Pulsa **Run workflow** y elige la rama `feat/phase-2-authentication-accounts`.
-4. Cuando termine, descarga el artefacto privado `superate-security-material`.
-5. El artefacto caduca automáticamente después de un día. Contiene material privado; no lo compartas y elimina el artefacto después de configurar los secretos.
+El material de claves se entrega como archivo privado adjunto a esta conversación. Descárgalo y extrae sus archivos en tu teléfono. El ZIP contiene la clave privada offline, la clave pública, el keystore JKS, su Base64 y los valores necesarios para crear los secretos. No compartas el ZIP.
 
 ## Clave del lease offline — Supabase DEV
 
