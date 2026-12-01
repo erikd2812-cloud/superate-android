@@ -45,6 +45,14 @@ class SupabaseDeviceSessionRemoteDataSource(
         )
     }
 
+    suspend fun revokeCurrent() {
+        supabase.postgrest.rpc("revoke_current_device_session", buildJsonObject {})
+    }
+
+    suspend fun revokeAll() {
+        supabase.postgrest.rpc("revoke_all_device_sessions", buildJsonObject {})
+    }
+
     suspend fun list(): List<DeviceSessionRecord> =
         supabase.postgrest.rpc("list_device_sessions")
             .decodeList<DeviceSessionRow>()
