@@ -35,7 +35,7 @@ class SupabaseSpecialtyProgressRemoteDataSource(
             }
             .decodeList<SpecialtyRequestRow>()
 
-        return rows.map(SpecialtyRequestRow::toDomain)
+        return rows.map { it.toDomain() }
     }
 
     suspend fun fetchAccreditations(userId: String): List<SpecialtyAccreditation> {
@@ -52,7 +52,7 @@ class SupabaseSpecialtyProgressRemoteDataSource(
 
         return rows
             .filter { it.revokedAt == null }
-            .map(SpecialtyAccreditationRow::toDomain)
+            .map { it.toDomain() }
     }
 
     suspend fun getRequest(requestId: String): SpecialtyRequest? {
