@@ -3,22 +3,18 @@ package com.superate.app.data.local
 import android.content.Context
 import com.superate.app.domain.catalog.CatalogSnapshot
 import com.superate.app.domain.catalog.CatalogSnapshotValidator
-import com.superate.app.domain.repository.SpecialtyRepository
 import com.superate.app.domain.model.Specialty
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
-/** Loads the audited catalog bundled in the APK when Room has no local snapshot yet. */
+/** Seeds the audited catalog and all official badges before any network request. */
 class CatalogSeedLoader(
     private val context: Context,
-    private val repository: SpecialtyRepository
+    private val repository: RoomSpecialtyRepository,
+    private val badgeAssetStore: BadgeAssetStore
 ) {
     suspend fun seedIfEmpty() = withContext(Dispatchers.IO) {
-        val database = (repository as? RoomSpecialtyRepository)
-            ?: error("El cargador inicial requiere el repositorio Room.")
-        if (database.currentCatalogVersion() != null) return@withContext
-
         val root = context.assets.open("catalog.json").bufferedReader(Charsets.UTF_8).use {
             JSONObject(it.readText())
         }
@@ -48,6 +44,13 @@ class CatalogSeedLoader(
             "El catálogo inicial incluido en la APK no superó la validación: " +
                 validation.errors.joinToString(" ")
         }
-        repository.replaceCatalog(snapshot)
+
+        if (repository.currentCatalogVersion() == null) {
+            repository.replaceCatalog(snapshot)
+        }
+        badgeAssetStore.installBundledBadgeBundles(
+            catalogVersion = snapshot.version,
+            expectedCodes = specialties.map { it.code }.toSet()
+        )
     }
 }
