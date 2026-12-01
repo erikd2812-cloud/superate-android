@@ -19,8 +19,12 @@ android {
         versionCode = 200070003
         versionName = "2.0.0.700.03"
 
-        val supabaseUrl = providers.gradleProperty("SUPABASE_URL").orElse("").get()
-        val supabasePublishableKey = providers.gradleProperty("SUPABASE_PUBLISHABLE_KEY").orElse("").get()
+        // Supabase publishable keys are public client identifiers; RLS is the security boundary.
+        // The default is the isolated development project. A Gradle override may only target that same URL.
+        val supabaseUrl = providers.gradleProperty("SUPABASE_URL")
+            .orElse("https://fhmnovnowavuzcieulkq.supabase.co").get()
+        val supabasePublishableKey = providers.gradleProperty("SUPABASE_PUBLISHABLE_KEY")
+            .orElse("sb_publishable_SWbSu8YbHONXRCU09lgPtg_LsDGvdtK").get()
         buildConfigField("String", "SUPABASE_URL", "\"$supabaseUrl\"")
         buildConfigField("String", "SUPABASE_PUBLISHABLE_KEY", "\"$supabasePublishableKey\"")
 
