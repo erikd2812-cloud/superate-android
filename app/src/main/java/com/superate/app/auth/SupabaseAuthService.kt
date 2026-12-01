@@ -144,7 +144,7 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
 
         store.setOfflineMode(false)
         refreshOfflineLease(session)
-        true
+        return true
     }
 
     private fun restoreSessionOffline(session: StoredAuthSession): Boolean {
