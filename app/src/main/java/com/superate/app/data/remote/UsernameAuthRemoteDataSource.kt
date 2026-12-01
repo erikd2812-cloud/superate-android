@@ -31,6 +31,7 @@ class UsernameAuthRemoteDataSource(
     private val httpClient = HttpClient(Android)
     private val json = Json { ignoreUnknownKeys = true }
 
+    @OptIn(kotlin.time.ExperimentalTime::class)
     suspend fun signIn(username: String, password: String): String {
         val normalizedUsername = username.trim().lowercase()
         require(USERNAME_PATTERN.matches(normalizedUsername)) {
