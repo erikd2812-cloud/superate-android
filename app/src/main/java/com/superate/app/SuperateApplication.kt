@@ -5,6 +5,7 @@ import com.superate.app.data.local.RoomOutboxRepository
 import com.superate.app.data.local.RoomSpecialtyRepository
 import com.superate.app.data.local.SuperateDatabase
 import com.superate.app.data.remote.SupabaseClientFactory
+import com.superate.app.data.remote.SupabaseSpecialtyProgressRemoteDataSource
 import io.github.jan.supabase.SupabaseClient
 
 class SuperateApplication : Application() {
@@ -23,5 +24,10 @@ class SuperateApplication : Application() {
     /** Null until the isolated development URL and publishable key are supplied at build time. */
     val supabaseClient: SupabaseClient? by lazy {
         SupabaseClientFactory.create(this)
+    }
+
+    /** Remote request/accreditation boundary; local caching is added in the offline-sync stage. */
+    val specialtyProgressRemote: SupabaseSpecialtyProgressRemoteDataSource? by lazy {
+        supabaseClient?.let(::SupabaseSpecialtyProgressRemoteDataSource)
     }
 }
