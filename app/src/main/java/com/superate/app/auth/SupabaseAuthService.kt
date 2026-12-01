@@ -179,13 +179,15 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
                 expiresAtEpochMillis = result.body.getLong("expires_at_epoch_millis"),
                 userId = result.body.getString("user_id"),
                 deviceId = result.body.getString("device_id"),
+                appSessionId = result.body.getString("app_session_id"),
                 authorizationVersion = result.body.getLong("authorization_version"),
                 signedPayload = result.body.getString("signed_payload"),
                 signature = result.body.getString("signature")
             )
         }.getOrNull() ?: return false
         val issuedAt = lease.issuedAtEpochMillis
-        if (lease.userId != session.userId || lease.deviceId != store.deviceId()) return false
+        if (lease.userId != session.userId || lease.deviceId != store.deviceId() ||
+            lease.appSessionId != session.sessionId) return false
         if (!OfflineLeasePolicy.isValid(
                 lease, issuedAt, session.userId, store.deviceId(),
                 lease.authorizationVersion, RsaOfflineLeaseSignatureVerifier()
