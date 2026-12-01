@@ -46,15 +46,17 @@ class CatalogSeedLoader(
         }
 
         val localVersion = repository.currentCatalogVersion()
-        if (localVersion == null) {
-            repository.replaceCatalog(snapshot)
-        }
-        // Never overwrite a newer locally cached badge set with older packaged assets.
+        // Install the complete versioned badge directory before Room switches its catalog rows.
+        // A crash before the Room transaction leaves only an unused directory; the old catalog
+        // continues reading its own version. A crash after the transaction finds the new directory.
         if (localVersion == null || localVersion <= snapshot.version) {
             badgeAssetStore.installBundledBadgeBundles(
                 catalogVersion = snapshot.version,
                 expectedCodes = specialties.map { it.code }.toSet()
             )
+            if (localVersion == null || localVersion < snapshot.version) {
+                repository.replaceCatalog(snapshot)
+            }
         }
     }
 }
