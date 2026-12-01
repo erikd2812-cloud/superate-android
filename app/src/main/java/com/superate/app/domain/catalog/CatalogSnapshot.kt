@@ -39,7 +39,10 @@ object CatalogSnapshotValidator {
             if (!codePattern.matches(item.code)) errors += "Código inválido: ${item.code}"
             if (item.name.isBlank()) errors += "Hay una especialidad sin nombre."
             if (item.category.isBlank()) errors += "Hay una especialidad sin categoría."
-            if (item.level == null || item.level !in officialLevels) errors += "Nivel inválido en ${item.code}."
+            // El nivel es opcional en el catálogo maestro; si está informado, debe ser oficial.
+            if (item.level != null && item.level !in officialLevels) {
+                errors += "Nivel inválido en ${item.code}."
+            }
             if (item.prerequisiteCodes.distinct().size != item.prerequisiteCodes.size) {
                 errors += "Prerrequisito repetido en ${item.code}."
             }
@@ -52,8 +55,9 @@ object CatalogSnapshotValidator {
         if (items.map { it.category }.toSet().size != EXPECTED_CATEGORIES) {
             errors += "El catálogo debe contener exactamente $EXPECTED_CATEGORIES categorías."
         }
-        if (items.mapNotNull { it.level }.toSet() != officialLevels) {
-            errors += "El catálogo debe contener los cinco niveles oficiales I–V."
+        val presentLevels = items.mapNotNull { it.level }.toSet()
+        if (presentLevels != officialLevels) {
+            errors += "Los niveles informados deben pertenecer al conjunto oficial I–V y contener los cinco niveles."
         }
 
         val prerequisiteCount = items.sumOf { it.prerequisiteCodes.size }
