@@ -240,6 +240,12 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
         val identity = request("/auth/v1/user", "GET", JSONObject(), accessToken)
         val userId = identity.body.optString("id")
         if (identity.code !in 200..299 || userId.isBlank()) {
+            request(
+                "/rest/v1/rpc/revoke_device_session",
+                "POST",
+                JSONObject().put("p_session_id", sessionId),
+                accessToken
+            )
             request("/auth/v1/logout", "POST", JSONObject(), accessToken)
             throw IllegalStateException("No se pudo confirmar la identidad de la sesión.")
         }
