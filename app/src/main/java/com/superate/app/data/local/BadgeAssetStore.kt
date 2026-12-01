@@ -28,7 +28,8 @@ class BadgeAssetStore(context: Context) : BadgeCache {
     @Synchronized
     fun readBadge(code: String, catalogVersion: Long): ByteArray? {
         if (!CODE_PATTERN.matches(code) || catalogVersion <= 0L) return null
-        val file = File(versionDirectory(catalogVersion), "$code.jpg")
+        val versionedFile = File(versionDirectory(catalogVersion), "$code.jpg")
+        val file = if (versionedFile.isFile) versionedFile else File(badgeRootDirectory, "$code.jpg")
         if (!file.isFile || file.length() !in MIN_JPEG_BYTES.toLong()..MAX_BADGE_BYTES.toLong()) return null
         return file.readBytes().takeIf(::isJpeg)
     }
@@ -164,6 +165,15 @@ class BadgeAssetStore(context: Context) : BadgeCache {
             if (!file.isFile || file.length() !in MIN_JPEG_BYTES.toLong()..MAX_BADGE_BYTES.toLong()) continue
             val bytes = runCatching { file.readBytes() }.getOrNull() ?: continue
             if (isJpeg(bytes) && sha256(bytes).equals(expectedHash, ignoreCase = true)) return bytes
+        }
+        // Migrate forward from the pre-versioned flat cache only when its bytes match
+        // the currently verified manifest hash.
+        val legacyFile = File(badgeRootDirectory, "$code.jpg")
+        if (legacyFile.isFile && legacyFile.length() in MIN_JPEG_BYTES.toLong()..MAX_BADGE_BYTES.toLong()) {
+            val legacyBytes = runCatching { legacyFile.readBytes() }.getOrNull()
+            if (legacyBytes != null && isJpeg(legacyBytes) &&
+                sha256(legacyBytes).equals(expectedHash, ignoreCase = true)
+            ) return legacyBytes
         }
         return null
     }
