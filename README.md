@@ -15,16 +15,17 @@ Base técnica en desarrollo. La compilación de desarrollo y las pruebas automat
 - Room para persistencia local y SQLCipher para cifrado de la base de datos.
 - Clave de cifrado protegida mediante Android Keystore.
 - Separación por capas: presentación, dominio, repositorios y fuentes de datos.
-- Catálogo offline-first: Room/SQLCipher conserva las 519 especialidades, categorías, niveles y prerrequisitos; la sincronización remota solo publica datos después de validar el catálogo y las insignias.
+- Catálogo offline-first: Room/SQLCipher conserva las 519 especialidades, categorías, niveles y prerrequisitos; la APK incluye el catálogo inicial y las 519 insignias oficiales para funcionar sin red desde la primera instalación.
+- CI valida los 519 JPEG empaquetados: código, formato, cobertura y SHA-256 antes de compilar.
 - Insignias privadas en caché local, con hashes SHA-256, manifiesto RSA/SHA-256 firmado y reemplazo por lote recuperable ante interrupciones.
 - Las operaciones privilegiadas se validarán en el servidor.
 - No se conecta ni modifica Supabase de producción durante esta etapa.
 
 ## Versionado
 
-- Versión inicial visible de producción: `2.0.0.700.01`.
+- Versión inicial visible de producción: `2.0.0.700.03`.
 - En las actualizaciones ordinarias solo aumenta el último bloque: `2.0.0.700.02`, `2.0.0.700.03`, etc.
-- Android exige que `versionCode` sea un entero. Se codifica la versión inicial como `200070001`; la siguiente revisión será `200070002`.
+- Android exige que `versionCode` sea un entero. Se codifica la versión inicial como `200070003`; la siguiente revisión será `200070004`.
 - Las compilaciones debug añaden el sufijo `-debug` y usan un identificador de aplicación separado.
 
 ## ABI
