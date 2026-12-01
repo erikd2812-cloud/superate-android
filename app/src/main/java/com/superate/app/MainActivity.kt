@@ -41,7 +41,7 @@ import com.superate.app.ui.theme.SuperateTheme
 import kotlinx.coroutines.launch
 
 private enum class AuthScreen {
-    WELCOME, LOGIN, REGISTER, RECOVERY, CATALOG, AUTHENTICATED, PASSWORD_RESET
+    WELCOME, LOGIN, REGISTER, RECOVERY, CATALOG, AUTHENTICATED, PASSWORD_RESET, EMAIL_CONFIRMATION
 }
 
 class MainActivity : ComponentActivity() {
@@ -71,18 +71,24 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun AuthenticationFlow(application: SuperateApplication, recoveryLink: String?) {
-    val recoveryAccessToken = remember(recoveryLink) {
-        recoveryLink?.let { link ->
-            val uri = Uri.parse(link)
-            if (uri.scheme == "superate" && uri.host == "auth" && uri.getQueryParameter("flow") == "recovery") {
-                val fragment = uri.fragment
-                val fragmentUri = if (fragment.isNullOrBlank()) null else Uri.parse("https://recovery.invalid/?$fragment")
-                uri.getQueryParameter("access_token") ?: fragmentUri?.getQueryParameter("access_token")
-            } else null
-        }
+    val incomingUri = remember(recoveryLink) { recoveryLink?.let(Uri::parse) }
+    val incomingFlow = incomingUri?.takeIf { it.scheme == "superate" && it.host == "auth" }?.getQueryParameter("flow")
+    val incomingFragment = incomingUri?.fragment
+    val fragmentUri = remember(incomingFragment) {
+        if (incomingFragment.isNullOrBlank()) null else Uri.parse("https://auth-callback.invalid/?$incomingFragment")
     }
+    val incomingAccessToken = incomingUri?.getQueryParameter("access_token")
+        ?: fragmentUri?.getQueryParameter("access_token")
+    val recoveryAccessToken = incomingAccessToken.takeIf { incomingFlow == "recovery" }
+    val confirmationAccessToken = incomingAccessToken.takeIf { incomingFlow == "confirmation" }
     var screen by rememberSaveable(recoveryLink) {
-        mutableStateOf(if (recoveryAccessToken != null || recoveryLink?.contains("flow=recovery") == true) AuthScreen.PASSWORD_RESET else AuthScreen.WELCOME)
+        mutableStateOf(
+            when (incomingFlow) {
+                "recovery" -> AuthScreen.PASSWORD_RESET
+                "confirmation" -> AuthScreen.EMAIL_CONFIRMATION
+                else -> AuthScreen.WELCOME
+            }
+        )
     }
     val authService = remember { SupabaseAuthService(SecureAuthStore(application)) }
 
@@ -90,7 +96,7 @@ private fun AuthenticationFlow(application: SuperateApplication, recoveryLink: S
         screen = when (screen) {
             AuthScreen.LOGIN, AuthScreen.REGISTER, AuthScreen.CATALOG, AuthScreen.AUTHENTICATED ->
                 AuthScreen.WELCOME
-            AuthScreen.RECOVERY, AuthScreen.PASSWORD_RESET -> AuthScreen.LOGIN
+            AuthScreen.RECOVERY, AuthScreen.PASSWORD_RESET, AuthScreen.EMAIL_CONFIRMATION -> AuthScreen.LOGIN
             AuthScreen.WELCOME -> AuthScreen.WELCOME
         }
     }
@@ -127,6 +133,11 @@ private fun AuthenticationFlow(application: SuperateApplication, recoveryLink: S
         AuthScreen.PASSWORD_RESET -> PasswordResetScreen(
             authService = authService,
             accessToken = recoveryAccessToken,
+            onComplete = { screen = AuthScreen.LOGIN }
+        )
+        AuthScreen.EMAIL_CONFIRMATION -> EmailConfirmationScreen(
+            authService = authService,
+            accessToken = confirmationAccessToken,
             onComplete = { screen = AuthScreen.LOGIN }
         )
     }
@@ -576,6 +587,55 @@ private fun PasswordResetScreen(
             OutlinedButton(onClick = onComplete, modifier = Modifier.fillMaxWidth()) {
                 Text("Volver al inicio de sesión")
             }
+        }
+    }
+}
+
+
+@Composable
+private fun EmailConfirmationScreen(
+    authService: SupabaseAuthService,
+    accessToken: String?,
+    onComplete: () -> Unit
+) {
+    var message by remember { mutableStateOf("Verificando el correo…") }
+    var isError by remember { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(true) }
+    val scope = rememberCoroutineScope()
+
+    androidx.compose.runtime.LaunchedEffect(accessToken) {
+        if (accessToken == null) {
+            message = "El enlace de confirmación no es válido o ha caducado. Revisa el correo e inténtalo de nuevo."
+            isError = true
+            busy = false
+        } else {
+            scope.launch {
+                try {
+                    message = authService.confirmEmail(accessToken)
+                    isError = false
+                } catch (error: Exception) {
+                    message = error.message ?: "No se pudo verificar el correo."
+                    isError = true
+                } finally {
+                    busy = false
+                }
+            }
+        }
+    }
+
+    AuthPage(
+        title = "Confirmación de correo",
+        subtitle = "Estamos verificando la dirección de correo asociada a tu cuenta.",
+        onBack = onComplete
+    ) {
+        Text(
+            message,
+            color = if (isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+            style = MaterialTheme.typography.bodyMedium
+        )
+        Spacer(modifier = Modifier.height(20.dp))
+        OutlinedButton(onClick = onComplete, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
+            Text("Volver al inicio de sesión")
         }
     }
 }
