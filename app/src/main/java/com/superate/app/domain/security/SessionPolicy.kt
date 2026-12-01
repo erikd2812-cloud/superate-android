@@ -47,13 +47,14 @@ data class OfflineLease(
     val expiresAtEpochMillis: Long,
     val userId: String,
     val deviceId: String,
+    val appSessionId: String,
     val authorizationVersion: Long,
     val signedPayload: String,
     val signature: String
 ) {
     fun canonicalPayload(): String {
         require(userId.none { it.isISOControl() } && deviceId.none { it.isISOControl() })
-        return listOf(userId, deviceId, issuedAtEpochMillis.toString(), expiresAtEpochMillis.toString(), authorizationVersion.toString())
+        return listOf(userId, deviceId, appSessionId, issuedAtEpochMillis.toString(), expiresAtEpochMillis.toString(), authorizationVersion.toString())
             .joinToString(separator = "") { "${it.length}:$it" }
     }
 }
@@ -73,7 +74,9 @@ object OfflineLeasePolicy {
         signatureVerifier: OfflineLeaseSignatureVerifier
     ): Boolean {
         if (lease.userId != expectedUserId || lease.deviceId != expectedDeviceId) return false
+        if (lease.appSessionId.isBlank() || lease.appSessionId.any { it.isISOControl() }) return false
         if (lease.authorizationVersion != expectedAuthorizationVersion) return false
+        if (lease.issuedAtEpochMillis <= 0L || lease.expiresAtEpochMillis <= 0L) return false
         if (lease.issuedAtEpochMillis > nowEpochMillis) return false
         if (lease.expiresAtEpochMillis <= nowEpochMillis) return false
         if (lease.expiresAtEpochMillis <= lease.issuedAtEpochMillis) return false
