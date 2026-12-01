@@ -37,23 +37,27 @@ class RoomSupabaseSessionRepository(
         val email = profile.email?.takeIf(String::isNotBlank)
             ?: throw IllegalStateException("El perfil remoto no contiene el correo asociado.")
         val displayName = (profile.publicName ?: profile.displayName ?: username).trim()
+        val existing = accountDao.findById(profile.userId)
         val now = System.currentTimeMillis()
+        val role = if (profile.adminRole == "USER") "USER" else "ADMIN"
         accountDao.upsert(
             AccountEntity(
                 userId = profile.userId,
                 username = username,
                 email = email,
                 displayName = displayName,
-                role = if (profile.adminRole == "USER") "USER" else "ADMIN",
+                role = role,
                 accountStatus = profile.status.uppercase(),
-                profilePhotoLocalPath = accountDao.findById(profile.userId)?.profilePhotoLocalPath,
-                profilePhotoRemoteKey = accountDao.findById(profile.userId)?.profilePhotoRemoteKey,
+                profilePhotoLocalPath = existing?.profilePhotoLocalPath,
+                profilePhotoRemoteKey = existing?.profilePhotoRemoteKey,
                 updatedAtEpochMillis = now
             )
         )
         val snapshot = SessionSnapshot(
             userId = profile.userId,
             username = username,
+            displayName = displayName,
+            role = role,
             accountState = profile.status.toAccountState(),
             authorizationVersion = profile.authorizationVersion,
             lastServerValidationEpochMillis = now
