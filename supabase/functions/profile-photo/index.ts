@@ -32,7 +32,7 @@ function rpcRow(data: unknown): Record<string, unknown> | null {
   return null;
 }
 
-async function removeObject(admin: ReturnType<typeof createClient>, key: string | null) {
+async function removeObject(admin: any, key: string | null) {
   if (!key) return;
   const { error } = await admin.storage.from(BUCKET).remove([key]);
   if (error) {
