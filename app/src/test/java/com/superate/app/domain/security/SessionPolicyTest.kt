@@ -25,6 +25,14 @@ class SessionPolicyTest {
         assertEquals(SessionAdmission.Allowed, SessionPolicy.evaluate(AccountRole.USER, sessions(1), "s1"))
     }
 
+    @Test fun aSingleSelectionCannotRepairAnAlreadyOverLimitState() {
+        val overLimit = sessions(4)
+        assertTrue(
+            SessionPolicy.evaluate(AccountRole.ADMIN, overLimit, "s1") is
+                SessionAdmission.SelectionRequired
+        )
+    }
+
     @Test fun revokedSessionsDoNotConsumeSlots() {
         val list = sessions(1).map { it.copy(revoked = true) }
         assertEquals(SessionAdmission.Allowed, SessionPolicy.evaluate(AccountRole.USER, list))
