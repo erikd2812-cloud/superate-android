@@ -1,5 +1,6 @@
 package com.superate.app
 
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -32,6 +33,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.superate.app.ui.theme.SuperateTheme
+import io.github.jan.supabase.auth.handleDeeplinks
 
 private enum class AuthScreen {
     WELCOME, LOGIN, REGISTER, RECOVERY
@@ -50,6 +52,20 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+        handleSupabaseDeepLink(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleSupabaseDeepLink(intent)
+    }
+
+    private fun handleSupabaseDeepLink(intent: Intent?) {
+        if (intent == null) return
+        (application as? SuperateApplication)
+            ?.supabaseClient
+            ?.handleDeeplinks(intent)
     }
 }
 
