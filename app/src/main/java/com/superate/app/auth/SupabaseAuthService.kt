@@ -149,6 +149,7 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
 
     private fun restoreSessionOffline(session: StoredAuthSession): Boolean {
         val lease = store.readOfflineLease() ?: return false
+        if (lease.appSessionId != session.sessionId) return false
         val trustedNow = store.trustedNowEpochMillis() ?: return false
         val valid = OfflineLeasePolicy.isValid(
             lease = lease,
