@@ -14,6 +14,7 @@ import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.contentType
+import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.decodeFromString
@@ -40,18 +41,26 @@ class UsernameAuthRemoteDataSource(
             "El inicio de sesión está limitado al backend aislado de desarrollo."
         }
 
-        val response = httpClient.post("$DEVELOPMENT_PROJECT_URL/functions/v1/username-login") {
-            header("apikey", BuildConfig.SUPABASE_PUBLISHABLE_KEY)
-            header(HttpHeaders.CacheControl, "no-store")
-            contentType(ContentType.Application.Json)
-            setBody(json.encodeToString(LoginRequest(normalizedUsername, password)))
+        val response = try {
+            httpClient.post("$DEVELOPMENT_PROJECT_URL/functions/v1/username-login") {
+                header("apikey", BuildConfig.SUPABASE_PUBLISHABLE_KEY)
+                header(HttpHeaders.CacheControl, "no-store")
+                contentType(ContentType.Application.Json)
+                setBody(json.encodeToString(LoginRequest(normalizedUsername, password)))
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            throw IllegalStateException("No se pudo conectar con el servicio de autenticación.", error)
         }
 
-        if (response.status == HttpStatusCode.TooManyRequests) {
-            throw IllegalStateException("Demasiados intentos. Espera un minuto e inténtalo de nuevo.")
-        }
-        if (response.status != HttpStatusCode.OK) {
-            throw IllegalArgumentException("Usuario o contraseña incorrectos, o cuenta sin aprobación.")
+        when (response.status) {
+            HttpStatusCode.TooManyRequests ->
+                throw IllegalStateException("Demasiados intentos. Espera un minuto e inténtalo de nuevo.")
+            HttpStatusCode.Unauthorized ->
+                throw IllegalArgumentException("Usuario o contraseña incorrectos, o cuenta sin aprobación.")
+            HttpStatusCode.OK -> Unit
+            else -> throw IllegalStateException("El servicio de autenticación no está disponible.")
         }
 
         val tokens = json.decodeFromString<SessionTokens>(response.bodyAsText())
