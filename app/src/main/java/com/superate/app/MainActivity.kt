@@ -36,6 +36,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.superate.app.ui.theme.SuperateTheme
+import com.superate.app.data.remote.PasswordUpdatedButGlobalRevocationFailedException
 import io.github.jan.supabase.auth.handleDeeplinks
 import kotlinx.coroutines.launch
 
@@ -518,7 +519,11 @@ private fun PasswordRecoveryScreen(onBack: () -> Unit) {
                             message = "Contraseña actualizada. Ya puedes iniciar sesión con tu nueva contraseña."
                         } catch (error: Exception) {
                             messageIsError = true
-                            message = error.message ?: "No se pudo actualizar la contraseña. Solicita un nuevo enlace."
+                            message = if (error is PasswordUpdatedButGlobalRevocationFailedException) {
+                                "La contraseña se actualizó, pero no se pudo confirmar el cierre de las demás sesiones. Inicia sesión de nuevo y revisa tus dispositivos."
+                            } else {
+                                error.message ?: "No se pudo actualizar la contraseña. Solicita un nuevo enlace."
+                            }
                         } finally {
                             loading = false
                         }
