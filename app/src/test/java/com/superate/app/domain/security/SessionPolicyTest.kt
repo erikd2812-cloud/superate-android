@@ -37,6 +37,8 @@ class SessionPolicyTest {
         val verifier = OfflineLeaseSignatureVerifier { payload, signature -> payload == lease.canonicalPayload() && signature == "signature" }
         assertTrue(OfflineLeasePolicy.isValid(lease, now, "u1", "d1", 4, verifier))
         assertFalse(OfflineLeasePolicy.isValid(lease.copy(deviceId = "d2"), now, "u1", "d1", 4, verifier))
+        assertFalse(OfflineLeasePolicy.isValid(lease.copy(appSessionId = "s2"), now, "u1", "d1", 4, verifier))
+        assertFalse(OfflineLeasePolicy.isValid(lease.copy(issuedAtEpochMillis = now + 1), now, "u1", "d1", 4, verifier))
         assertFalse(OfflineLeasePolicy.isValid(lease.copy(expiresAtEpochMillis = now + OFFLINE_LEASE_MAX_AGE_MILLIS + 1), now, "u1", "d1", 4, verifier))
         assertFalse(OfflineLeasePolicy.isValid(lease, now, "u1", "d1", 5, verifier))
         assertFalse(OfflineLeasePolicy.isValid(lease, now, "u1", "d1", 4, OfflineLeaseSignatureVerifier { _, _ -> false }))
