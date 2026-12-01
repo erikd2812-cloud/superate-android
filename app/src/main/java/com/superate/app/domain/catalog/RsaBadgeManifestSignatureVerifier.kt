@@ -25,6 +25,6 @@ class RsaBadgeManifestSignatureVerifier : BadgeManifestSignatureVerifier {
     private companion object {
         // DEV signing key. The private half is server-side only and is never packaged in the APK.
         const val PUBLIC_KEY_DER_BASE64 =
-            "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAuhhUbwvUCW5OQf7v1nuEm6OG8HvHwltEb75WxVU9eLwUGiTYSnqWD6Mfh7du0VDOsMrL6zrMEl98zlS1boxEHKsVLISY3wJONOm9uNXzIM5DjhOeUe6JMrimqjoNGM67FtMaLx9aWIR6/a4XQAtzwhUp8/sue/w6vbtpbu/YbFanQ1FBXUR3CeZmF7u3LbRQGBPVkxkV5znIoL4sES68jlyR/IaeB4qncRID2yB0N6K1L+YHWb077DtP5lo2km+5je/eKYyfIfUyd0bAvprMRqDl0lfuo+t8njhzu527331zJjlA+lect7Trr9n7+44LhWs7Pmcuyk10Jr6lKP8z6wIDAQAB"
+            "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA2FAl5OAO62cQmC42PR0GaHNVJMbrfGLIRgKVAk5/q+bPXvHjPhz8eY+q1rOpjmQBjnpoRU4WP/FAGVPCashX4ePpmDxEORs6PZk0aFccegH3HHtGaoWoMB8Xff9PrIpVbx7jSb5DmlXKPkkoUTq8t+sAv8/RT0m0O8alv5L4ZZWGRA+afAEvaVOnkBQrjtSm6bMnFKmPeW4nJy0IIjv5b0NpSBUpPoGqRkaL1jNks5X2h934FtUQxlEcFTtmZOgqS4O2PK+Nn4jAnL8XSgivsBZwgnamDGUJynm6NGUv6O7KxKDMGJZZQErbfzdgODKIWuRJxquQqmiXSwdFdITmYQIDAQAB"
     }
 }
