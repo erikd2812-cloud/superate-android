@@ -1,0 +1,93 @@
+package com.superate.app.data.repository
+
+import com.superate.app.data.local.dao.AccountDao
+import com.superate.app.data.local.entity.AccountEntity
+import com.superate.app.data.remote.SupabaseProfileRemoteDataSource
+import com.superate.app.domain.model.AccountState
+import com.superate.app.domain.repository.SessionRepository
+import com.superate.app.domain.repository.SessionSnapshot
+import io.github.jan.supabase.SupabaseClient
+import io.github.jan.supabase.auth.auth
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+
+/**
+ * Connects the persisted Supabase Auth session to the server-authoritative profile and
+ * the encrypted Room account cache. A local cached profile is never treated as proof
+ * of an active or approved session.
+ */
+class RoomSupabaseSessionRepository(
+    private val supabase: SupabaseClient,
+    private val accountDao: AccountDao,
+    private val profileRemote: SupabaseProfileRemoteDataSource
+) : SessionRepository {
+    private val sessionState = MutableStateFlow<SessionSnapshot?>(null)
+
+    override fun observeSession(): Flow<SessionSnapshot?> = sessionState.asStateFlow()
+
+    override suspend fun refreshSession(): Result<SessionSnapshot> = runCatching {
+        val authUser = supabase.auth.retrieveUserForCurrentSession(updateSession = true)
+        val profile = profileRemote.fetchMyProfile(authUser.id)
+        require(profile.userId == authUser.id) {
+            "El perfil remoto no corresponde a la sesión autenticada."
+        }
+        val username = profile.username?.takeIf(String::isNotBlank)
+            ?: throw IllegalStateException("La cuenta no tiene un nombre de usuario válido.")
+        val email = profile.email?.takeIf(String::isNotBlank)
+            ?: throw IllegalStateException("El perfil remoto no contiene el correo asociado.")
+        val displayName = (profile.publicName ?: profile.displayName ?: username).trim()
+        val now = System.currentTimeMillis()
+        accountDao.upsert(
+            AccountEntity(
+                userId = profile.userId,
+                username = username,
+                email = email,
+                displayName = displayName,
+                role = if (profile.adminRole == "USER") "USER" else "ADMIN",
+                accountStatus = profile.status.uppercase(),
+                profilePhotoLocalPath = accountDao.findById(profile.userId)?.profilePhotoLocalPath,
+                profilePhotoRemoteKey = accountDao.findById(profile.userId)?.profilePhotoRemoteKey,
+                updatedAtEpochMillis = now
+            )
+        )
+        val snapshot = SessionSnapshot(
+            userId = profile.userId,
+            username = username,
+            accountState = profile.status.toAccountState(),
+            authorizationVersion = profile.authorizationVersion,
+            lastServerValidationEpochMillis = now
+        )
+        sessionState.value = snapshot
+        snapshot
+    }
+
+    override suspend fun signOut() {
+        try {
+            supabase.auth.signOut()
+        } finally {
+            sessionState.value = null
+        }
+    }
+
+    suspend fun updateUsername(username: String): Result<SessionSnapshot> = runCatching {
+        profileRemote.updateUsername(username)
+        refreshSession().getOrThrow()
+    }
+
+    suspend fun updatePublicName(publicName: String): Result<SessionSnapshot> = runCatching {
+        profileRemote.updatePublicName(publicName)
+        refreshSession().getOrThrow()
+    }
+
+    suspend fun cachedAccount(userId: String): AccountEntity? = accountDao.findById(userId)
+
+    private fun String.toAccountState(): AccountState = when (lowercase()) {
+        "pending" -> AccountState.PENDING
+        "approved" -> AccountState.APPROVED
+        "rejected" -> AccountState.REJECTED
+        "suspended" -> AccountState.SUSPENDED
+        "blocked" -> AccountState.BLOCKED
+        else -> throw IllegalStateException("Estado de cuenta desconocido.")
+    }
+}
