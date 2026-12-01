@@ -28,3 +28,10 @@ The Android recovery callback is treated as complete only from the supabase-kt `
 After a successful recovery password update, the Android client requests global Supabase Auth sign-out (`SignOutScope.GLOBAL`) so refresh sessions on other devices are revoked. If global revocation fails after the password itself was changed, the UI reports that partial outcome accurately and performs a local sign-out fallback.
 
 Email delivery constraint: Supabase's built-in SMTP on hosted projects is intended for testing, sends only to addresses belonging to the project's organization team, and is currently limited to 2 emails per hour. The APK dev project was created after the June 2026 policy change. The current Auth SMTP configuration has not been independently verified, so password recovery is **not considered operational for ordinary users** until a custom SMTP option with a verified $0 plan is configured and tested. Do not disable email confirmation or weaken account verification to work around this restriction.
+
+
+## Privileged database functions
+
+Privileged write implementations live in the non-exposed `private` schema with an empty `search_path` and explicit authorization checks. The exposed `public` RPC names are `SECURITY INVOKER` wrappers only; they preserve the Android RPC contract without exposing privileged function bodies through PostgREST. Anonymous execution is revoked. The auth-user trigger implementation also lives in `private` and is not directly executable by client roles.
+
+The development project's security advisors must remain clear of authenticated `SECURITY DEFINER` functions in exposed schemas. Keep privileged authorization checks server-side; Android-side role checks are presentation safeguards, not authorization boundaries.
