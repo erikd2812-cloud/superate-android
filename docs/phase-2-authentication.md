@@ -85,10 +85,9 @@ La validación física en el teléfono queda aplazada por decisión del usuario.
 
 ### Pendiente antes de considerar completa la conexión de cuentas
 
-1. Resolver la actualización no atómica entre carpeta de insignias y Room con una estrategia versionada recuperable tras interrupciones.
-2. Completar la autorización offline firmada: generar una clave asimétrica dedicada, guardar su clave privada como secreto de servidor, emitir el lease vinculado a usuario/dispositivo/versión de autorización y verificarlo en Android. No se reutilizará la clave de firma del catálogo.
-3. Recuperar las 15 migraciones SQL que están aplicadas en DEV pero no tienen fuente versionada en el repositorio. No se crearán archivos ficticios ni se reconstruirá el esquema a ciegas.
-4. Revisar y resolver la advertencia RLS de `private.revoked_app_auth_sessions`; la remediación requiere confirmar el diseño de políticas y el acceso de las funciones privilegiadas.
+1. Completar la autorización offline firmada: generar una clave asimétrica dedicada, guardar su clave privada como secreto de servidor, emitir el lease vinculado a usuario/dispositivo/versión de autorización y verificarlo en Android. No se reutilizará la clave de firma del catálogo.
+2. Recuperar las 15 migraciones SQL que están aplicadas en DEV pero no tienen fuente versionada en el repositorio. No se crearán archivos ficticios ni se reconstruirá el esquema a ciegas.
+3. Revisar y resolver la advertencia RLS de `private.revoked_app_auth_sessions`; la remediación requiere confirmar el diseño de políticas y el acceso de las funciones privilegiadas.
 4. Activar la protección de contraseñas filtradas en Supabase Auth. Esta opción no está expuesta por las herramientas conectadas y requiere configuración en el panel.
 5. Configurar los cuatro secretos de firma Android en GitHub Actions si se desea generar un APK Release firmado. Sin ellos, el artefacto Release seguirá siendo unsigned.
 6. Las pruebas automatizadas de integración quedan pospuestas expresamente. Las pruebas físicas en el teléfono también quedan pospuestas por decisión del usuario.
