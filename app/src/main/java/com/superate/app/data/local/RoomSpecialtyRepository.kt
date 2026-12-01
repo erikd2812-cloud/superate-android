@@ -1,6 +1,7 @@
 package com.superate.app.data.local
 
 import androidx.room.withTransaction
+import com.superate.app.data.local.entity.CatalogLevelEntity
 import com.superate.app.data.local.entity.SpecialtyEntity
 import com.superate.app.domain.catalog.CatalogSnapshot
 import com.superate.app.domain.catalog.CatalogSnapshotValidator
@@ -14,6 +15,7 @@ class RoomSpecialtyRepository(
     private val database: SuperateDatabase
 ) : SpecialtyRepository {
     private val dao = database.specialtyDao()
+    private val levelDao = database.catalogLevelDao()
 
     override fun observeCatalog(
         query: String,
@@ -23,6 +25,8 @@ class RoomSpecialtyRepository(
         dao.observeFiltered(query.trim(), category, level).map { rows -> rows.map { it.toDomain() } }
 
     override fun observeCategories(): Flow<List<String>> = dao.observeCategories()
+
+    override fun observeLevels(): Flow<List<String>> = levelDao.observeCodes()
 
     override suspend fun getByCode(code: String): Specialty? =
         dao.findByCode(code)?.toDomain()
@@ -51,10 +55,17 @@ class RoomSpecialtyRepository(
                 catalogVersion = snapshot.version
             )
         }
+        val levelRows = snapshot.availableLevels
+            .sortedBy { OFFICIAL_LEVEL_ORDER.indexOf(it) }
+            .mapIndexed { index, code ->
+                CatalogLevelEntity(code = code, sortOrder = index + 1, catalogVersion = snapshot.version)
+            }
 
         database.withTransaction {
             dao.deleteAll()
+            levelDao.deleteAll()
             dao.upsertAll(rows)
+            levelDao.upsertAll(levelRows)
         }
     }
 
@@ -69,4 +80,8 @@ class RoomSpecialtyRepository(
         },
         badgeAssetName = badgeAssetName
     )
+
+    private companion object {
+        val OFFICIAL_LEVEL_ORDER = listOf("I", "II", "III", "IV", "V")
+    }
 }
