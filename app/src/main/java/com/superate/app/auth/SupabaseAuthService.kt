@@ -237,13 +237,20 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
             throw IllegalStateException(deviceSessionError(registration.body))
         }
 
+        val registeredRows = runCatching { org.json.JSONArray(registration.raw) }.getOrNull()
+        val registeredSessionId = registeredRows?.optJSONObject(0)?.optString("session_id").orEmpty()
+        if (registeredSessionId.isBlank()) {
+            request("/auth/v1/logout", "POST", JSONObject(), accessToken)
+            throw IllegalStateException("El servidor no devolvió la sesión de dispositivo autorizada.")
+        }
+
         val identity = request("/auth/v1/user", "GET", JSONObject(), accessToken)
         val userId = identity.body.optString("id")
         if (identity.code !in 200..299 || userId.isBlank()) {
             request(
                 "/rest/v1/rpc/revoke_device_session",
                 "POST",
-                JSONObject().put("p_session_id", sessionId),
+                JSONObject().put("p_session_id", registeredSessionId),
                 accessToken
             )
             request("/auth/v1/logout", "POST", JSONObject(), accessToken)
@@ -253,7 +260,7 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
             accessToken = accessToken,
             refreshToken = refreshToken,
             expiresAtEpochSeconds = System.currentTimeMillis() / 1000L + expiresIn,
-            sessionId = sessionId,
+            sessionId = registeredSessionId,
             userId = userId
         )
         store.save(storedSession)
