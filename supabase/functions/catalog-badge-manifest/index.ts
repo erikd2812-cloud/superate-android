@@ -1,5 +1,9 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 
+// Public half pinned in the Android verifier. The server checks the configured private key against it on every request.
+const PINNED_PUBLIC_KEY_DER_BASE64 =
+  "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA2FAl5OAO62cQmC42PR0GaHNVJMbrfGLIRgKVAk5/q+bPXvHjPhz8eY+q1rOpjmQBjnpoRU4WP/FAGVPCashX4ePpmDxEORs6PZk0aFccegH3HHtGaoWoMB8Xff9PrIpVbx7jSb5DmlXKPkkoUTq8t+sAv8/RT0m0O8alv5L4ZZWGRA+afAEvaVOnkBQrjtSm6bMnFKmPeW4nJy0IIjv5b0NpSBUpPoGqRkaL1jNks5X2h934FtUQxlEcFTtmZOgqS4O2PK+Nn4jAnL8XSgivsBZwgnamDGUJynm6NGUv6O7KxKDMGJZZQErbfzdgODKIWuRJxquQqmiXSwdFdITmYQIDAQAB";
+
 const cors = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, apikey, content-type",
@@ -81,6 +85,22 @@ Deno.serve(async (request: Request) => {
       privateKey,
       new TextEncoder().encode(canonical),
     );
+    const publicKey = await crypto.subtle.importKey(
+      "spki",
+      decodeBase64(PINNED_PUBLIC_KEY_DER_BASE64),
+      { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" },
+      false,
+      ["verify"],
+    );
+    const keyMatchesAndroid = await crypto.subtle.verify(
+      "RSASSA-PKCS1-v1_5",
+      publicKey,
+      signature,
+      new TextEncoder().encode(canonical),
+    );
+    if (!keyMatchesAndroid) {
+      throw new Error("APK_CATALOG_PRIVATE_KEY does not match the Android pinned public key.");
+    }
     const signatureBase64 = btoa(String.fromCharCode(...new Uint8Array(signature)));
     return new Response(JSON.stringify({ catalogVersion, entries, signature: signatureBase64 }), { headers: cors });
   } catch (error) {
