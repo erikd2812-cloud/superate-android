@@ -63,7 +63,7 @@ async function sha256Hex(value: string): Promise<string> {
 }
 
 async function loadKeys(privatePem: string) {
-  const privateBase64 = privatePem.replace(/-----BEGIN PRIVATE KEY-----|-----END PRIVATE KEY-----|\\s/g, "");
+  const privateBase64 = privatePem.replace(/-----BEGIN PRIVATE KEY-----|-----END PRIVATE KEY-----|\s/g, "");
   const privateKey = await crypto.subtle.importKey(
     "pkcs8",
     decodeBase64(privateBase64),
@@ -87,7 +87,7 @@ Deno.serve(async (req: Request) => {
   if (req.headers.has("origin")) return respond({ error: "INVALID_REQUEST" }, 403);
 
   const authorization = req.headers.get("authorization") ?? "";
-  const match = authorization.match(/^Bearer\\s+(.+)$/i);
+  const match = authorization.match(/^Bearer\s+(.+)$/i);
   if (!match) return respond({ error: "UNAUTHORIZED" }, 401);
   const accessToken = match[1];
 
