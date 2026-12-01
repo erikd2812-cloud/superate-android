@@ -13,6 +13,8 @@ The `sb_publishable_...` key is public client configuration intended to be embed
 
 All authorization and privileged writes remain server-enforced through Row Level Security and validated RPCs. A publishable key does not grant database access by itself.
 
+Username/password login is resolved by the development-only `username-login` Edge Function. It does not return the user's email, returns only the short-lived Auth session tokens, checks that the account is approved, rejects browser-origin requests, and applies a best-effort per-IP rate limit. The function is deployed only to `superate-apk-dev`.
+
 Supabase Auth sessions and PKCE verifiers are encrypted with AES-GCM using a dedicated non-exportable Android Keystore key. They are not stored in Room. Room remains the encrypted offline application database; it must not contain passwords, access tokens, or refresh tokens.
 
 The development database currently contains the mirrored specialty catalog and prerequisites. It contains no copied production users or personal request records. Supérate Web's production project is not referenced by the Android client.
