@@ -63,7 +63,7 @@ Deno.serve(async (request: Request) => {
     )) throw new Error("The stored badge manifest contains invalid entries.");
 
     const privateKeyBase64 = privateKeyPem
-      .replace(/-----BEGIN PRIVATE KEY-----|-----END PRIVATE KEY-----|\\s/g, "");
+      .replace(/-----BEGIN PRIVATE KEY-----|-----END PRIVATE KEY-----|\s/g, "");
     const privateKey = await crypto.subtle.importKey(
       "pkcs8",
       decodeBase64(privateKeyBase64),
