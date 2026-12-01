@@ -103,7 +103,7 @@ class SupabaseSpecialtyProgressRemoteDataSource(
         return supabase.postgrest
             .rpc("submit_specialty_requests", parameters)
             .decodeAs<List<Long>>()
-            .map(Long::toString)
+            .map { it.toString() }
     }
 
     suspend fun reviewRequest(
@@ -150,23 +150,26 @@ class SupabaseSpecialtyProgressRemoteDataSource(
             ?: throw IllegalArgumentException("No existe la especialidad $code en el catálogo remoto.")
     }
 
-    private fun SpecialtyRequestRow.toDomain() = SpecialtyRequest(
-        requestId = id.toString(),
-        userId = userId,
-        specialtyCode = specialties?.code
-            ?: error("La solicitud $id no tiene una especialidad asociada."),
-        requestedAtEpochMillis = Instant.parse(submittedAt).toEpochMilli(),
-        status = when (status.lowercase()) {
+    private fun SpecialtyRequestRow.toDomain(): SpecialtyRequest {
+        val mappedStatus = when (status.lowercase()) {
             "pending" -> SpecialtyRequestStatus.PENDING
             "approved" -> SpecialtyRequestStatus.APPROVED
             "rejected" -> SpecialtyRequestStatus.REJECTED
             "cancelled" -> SpecialtyRequestStatus.CANCELLED
             else -> error("Estado de solicitud desconocido: $status")
-        },
-        reviewedAtEpochMillis = reviewedAt?.let { Instant.parse(it).toEpochMilli() },
-        reviewedByUserId = reviewedBy,
-        rejectionReason = reviewNote
-    )
+        }
+        return SpecialtyRequest(
+            requestId = id.toString(),
+            userId = userId,
+            specialtyCode = specialties?.code
+                ?: error("La solicitud $id no tiene una especialidad asociada."),
+            requestedAtEpochMillis = Instant.parse(submittedAt).toEpochMilli(),
+            status = mappedStatus,
+            reviewedAtEpochMillis = reviewedAt?.let { Instant.parse(it).toEpochMilli() },
+            reviewedByUserId = reviewedBy,
+            rejectionReason = if (mappedStatus == SpecialtyRequestStatus.REJECTED) reviewNote else null
+        )
+    }
 
     private fun SpecialtyAccreditationRow.toDomain() = SpecialtyAccreditation(
         accreditationId = id,
