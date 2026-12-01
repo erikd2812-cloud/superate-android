@@ -8,9 +8,11 @@ import com.superate.app.data.local.RoomSpecialtyRepository
 import com.superate.app.data.local.SuperateDatabase
 import com.superate.app.data.remote.SupabaseClientFactory
 import com.superate.app.data.remote.SupabaseDeviceSessionRemoteDataSource
+import com.superate.app.data.remote.ProfilePhotoRemoteDataSource
 import com.superate.app.data.remote.SupabaseProfileRemoteDataSource
 import com.superate.app.data.remote.SupabaseSpecialtyProgressRemoteDataSource
 import com.superate.app.data.remote.UsernameAuthRemoteDataSource
+import com.superate.app.data.repository.ProfilePhotoRepository
 import com.superate.app.data.repository.RoomSupabaseSessionRepository
 import io.github.jan.supabase.SupabaseClient
 
@@ -46,6 +48,14 @@ class SuperateApplication : Application() {
 
     val deviceSessionRemote: SupabaseDeviceSessionRemoteDataSource? by lazy {
         supabaseClient?.let(::SupabaseDeviceSessionRemoteDataSource)
+    }
+
+    val profilePhotoRemote: ProfilePhotoRemoteDataSource? by lazy {
+        if (supabaseClient == null) null else ProfilePhotoRemoteDataSource(this)
+    }
+
+    val profilePhotoRepository: ProfilePhotoRepository? by lazy {
+        profilePhotoRemote?.let { ProfilePhotoRepository(this, database.accountDao(), it) }
     }
 
     private val deviceSessionIdentityStore: DeviceSessionIdentityStore by lazy {
