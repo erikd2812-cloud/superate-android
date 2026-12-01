@@ -118,7 +118,7 @@ class BadgeAssetStore(context: Context) : BadgeCache {
     }
 
     private fun deleteRecursively(file: File) {
-        if (file.exists()) file.walkTopDown().forEach { it.delete() }
+        if (file.exists()) file.walkBottomUp().forEach { it.delete() }
     }
 
     private fun isJpeg(bytes: ByteArray): Boolean =
