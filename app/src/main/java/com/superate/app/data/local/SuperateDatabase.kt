@@ -8,10 +8,12 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import com.superate.app.core.security.DatabaseKeyProvider
 import com.superate.app.data.local.dao.CachedMessageDao
+import com.superate.app.data.local.dao.CatalogLevelDao
 import com.superate.app.data.local.dao.OutboxDao
 import com.superate.app.data.local.dao.SpecialtyDao
-import com.superate.app.data.local.entity.CachedMessageEntity
 import com.superate.app.data.local.entity.AccountEntity
+import com.superate.app.data.local.entity.CachedMessageEntity
+import com.superate.app.data.local.entity.CatalogLevelEntity
 import com.superate.app.data.local.entity.DeviceSessionEntity
 import com.superate.app.data.local.entity.PendingOperationEntity
 import com.superate.app.data.local.entity.SpecialtyEntity
@@ -20,16 +22,18 @@ import net.sqlcipher.database.SupportFactory
 @Database(
     entities = [
         SpecialtyEntity::class,
+        CatalogLevelEntity::class,
         PendingOperationEntity::class,
         CachedMessageEntity::class,
         AccountEntity::class,
         DeviceSessionEntity::class
     ],
-    version = 2,
+    version = 3,
     exportSchema = true
 )
 abstract class SuperateDatabase : RoomDatabase() {
     abstract fun specialtyDao(): SpecialtyDao
+    abstract fun catalogLevelDao(): CatalogLevelDao
     abstract fun outboxDao(): OutboxDao
     abstract fun cachedMessageDao(): CachedMessageDao
 
@@ -47,6 +51,20 @@ abstract class SuperateDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                database.execSQL(
+                    "CREATE TABLE IF NOT EXISTS catalog_levels (" +
+                        "code TEXT NOT NULL PRIMARY KEY, " +
+                        "sortOrder INTEGER NOT NULL, " +
+                        "catalogVersion INTEGER NOT NULL)"
+                )
+                database.execSQL(
+                    "CREATE UNIQUE INDEX IF NOT EXISTS index_catalog_levels_sortOrder " +
+                        "ON catalog_levels(sortOrder)"
+                )
+            }
+        }
 
         @Volatile
         private var instance: SuperateDatabase? = null
@@ -65,7 +83,7 @@ abstract class SuperateDatabase : RoomDatabase() {
                 DATABASE_NAME
             )
                 .openHelperFactory(factory)
-                .addMigrations(MIGRATION_1_2)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                 .build()
         }
     }
