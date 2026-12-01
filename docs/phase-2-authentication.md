@@ -30,7 +30,7 @@ Esta fase implementa el ciclo de vida de las cuentas de Supérate APK sobre el p
 - La recuperación se realiza mediante un flujo de correo seguro; las respuestas no revelan si una cuenta existe.
 - Los respaldos continúan siendo exclusivamente manuales.
 
-## Estado técnico encontrado al iniciar la fase
+## Estado técnico auditado — 1 de diciembre de 2026\n\n- Proyecto DEV activo (`superate-apk-dev`, PostgreSQL 17.12).\n- Catálogo: 519 especialidades y 519 códigos únicos; manifiesto: 519 códigos únicos y hashes SHA-256 con formato válido.\n- Supabase registra 21 migraciones aplicadas; el repositorio contiene 6 archivos SQL en `supabase/migrations`. Quedan 15 migraciones aplicadas sin su fuente SQL versionada. No se deben reconstruir a ciegas ni marcar la infraestructura como reproducible hasta recuperar sus definiciones exactas.\n- CI aprobó `testDebugUnitTest` y `assembleDebug` en el commit anterior. La CI se amplía ahora para compilar también `assembleRelease`; el APK Release generado por CI es unsigned y no es distribuible hasta configurar firma segura.\n- Supabase Auth mantiene desactivada la protección de contraseñas filtradas.\n- El asesor de Supabase detecta RLS desactivado en `private.revoked_app_auth_sessions`. Su habilitación requiere revisar el acceso de las funciones `SECURITY DEFINER`; no se cambia automáticamente sin completar esa revisión.\n\n## Estado técnico encontrado al iniciar la fase
 
 - La APK ya contiene pantallas visuales de bienvenida, inicio de sesión, registro y recuperación, pero los botones todavía no llaman a un servicio real.
 - Existe validación local de formularios, entidades Room para metadatos de cuenta y sesiones, y una política de límite de dispositivos/sesión offline.
