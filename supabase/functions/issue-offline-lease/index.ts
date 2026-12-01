@@ -48,11 +48,12 @@ function jwtSessionId(jwt: string): string | null {
 function canonicalPayload(
   userId: string,
   deviceId: string,
+  appSessionId: string,
   issuedAt: number,
   expiresAt: number,
   authorizationVersion: number,
 ): string {
-  return [userId, deviceId, String(issuedAt), String(expiresAt), String(authorizationVersion)]
+  return [userId, deviceId, appSessionId, String(issuedAt), String(expiresAt), String(authorizationVersion)]
     .map((part) => `${part.length}:${part}`)
     .join("");
 }
@@ -153,7 +154,7 @@ Deno.serve(async (req: Request) => {
 
     const now = Date.now();
     const expiresAt = now + MAX_LEASE_MILLIS;
-    const signedPayload = canonicalPayload(userId, deviceId, now, expiresAt, authorizationVersion);
+    const signedPayload = canonicalPayload(userId, deviceId, appSessionId, now, expiresAt, authorizationVersion);
     const { privateKey, publicKey } = await loadKeys(privatePem);
     const bytes = new TextEncoder().encode(signedPayload);
     const signatureBuffer = await crypto.subtle.sign("RSASSA-PKCS1-v1_5", privateKey, bytes);
@@ -166,6 +167,7 @@ Deno.serve(async (req: Request) => {
     return respond({
       user_id: userId,
       device_id: deviceId,
+      app_session_id: appSessionId,
       authorization_version: authorizationVersion,
       issued_at_epoch_millis: now,
       expires_at_epoch_millis: expiresAt,
