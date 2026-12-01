@@ -32,6 +32,26 @@ class CatalogSnapshotValidatorTest {
         assertTrue(report.errors.joinToString(), report.isValid)
     }
 
+    @Test fun acceptsRealCatalogWithOptionalNullLevels() {
+        val original = validSnapshot()
+        val realCatalogShape = original.copy(
+            specialties = original.specialties.mapIndexed { index, specialty ->
+                if (index < 510) specialty.copy(level = null) else specialty
+            }
+        )
+        val report = CatalogSnapshotValidator.validate(realCatalogShape)
+        assertTrue(report.errors.joinToString(), report.isValid)
+    }
+
+    @Test fun rejectsUnknownNonNullLevel() {
+        val original = validSnapshot()
+        val items = original.specialties.toMutableList()
+        items[0] = items[0].copy(level = "VI")
+        val report = CatalogSnapshotValidator.validate(original.copy(specialties = items))
+        assertFalse(report.isValid)
+        assertTrue(report.errors.any { it.contains("Nivel inválido") })
+    }
+
     @Test fun rejectsIncompleteCatalog() {
         val snapshot = validSnapshot()
         val report = CatalogSnapshotValidator.validate(
