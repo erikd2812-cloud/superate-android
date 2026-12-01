@@ -1,10 +1,13 @@
 package com.superate.app
 
 import android.app.Application
+import android.os.Build
+import com.superate.app.core.security.DeviceSessionIdentityStore
 import com.superate.app.data.local.RoomOutboxRepository
 import com.superate.app.data.local.RoomSpecialtyRepository
 import com.superate.app.data.local.SuperateDatabase
 import com.superate.app.data.remote.SupabaseClientFactory
+import com.superate.app.data.remote.SupabaseDeviceSessionRemoteDataSource
 import com.superate.app.data.remote.SupabaseProfileRemoteDataSource
 import com.superate.app.data.remote.SupabaseSpecialtyProgressRemoteDataSource
 import com.superate.app.data.remote.UsernameAuthRemoteDataSource
@@ -41,10 +44,37 @@ class SuperateApplication : Application() {
         supabaseClient?.let(::SupabaseProfileRemoteDataSource)
     }
 
-    /** Restores the encrypted Supabase session and synchronizes its server-authoritative account profile. */
+    val deviceSessionRemote: SupabaseDeviceSessionRemoteDataSource? by lazy {
+        supabaseClient?.let(::SupabaseDeviceSessionRemoteDataSource)
+    }
+
+    private val deviceSessionIdentityStore: DeviceSessionIdentityStore by lazy {
+        DeviceSessionIdentityStore(this)
+    }
+
+    private val deviceLabel: String by lazy {
+        listOf(Build.MANUFACTURER, Build.MODEL)
+            .map(String::trim)
+            .filter(String::isNotBlank)
+            .distinct()
+            .joinToString(" ")
+            .take(80)
+            .ifBlank { "Android" }
+    }
+
+    /** Restores encrypted Auth, registers this installation server-side, and synchronizes its profile. */
     val sessionRepository: RoomSupabaseSessionRepository? by lazy {
         val client = supabaseClient ?: return@lazy null
-        val remote = profileRemote ?: return@lazy null
-        RoomSupabaseSessionRepository(client, database.accountDao(), remote)
+        val profile = profileRemote ?: return@lazy null
+        val deviceSessions = deviceSessionRemote ?: return@lazy null
+        RoomSupabaseSessionRepository(
+            supabase = client,
+            accountDao = database.accountDao(),
+            deviceSessionDao = database.deviceSessionDao(),
+            deviceSessionRemote = deviceSessions,
+            identityStore = deviceSessionIdentityStore,
+            deviceLabel = deviceLabel,
+            profileRemote = profile
+        )
     }
 }
