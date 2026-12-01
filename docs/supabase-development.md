@@ -18,3 +18,7 @@ Username/password login is resolved by the development-only `username-login` Edg
 Supabase Auth sessions and PKCE verifiers are encrypted with AES-GCM using a dedicated non-exportable Android Keystore key. They are not stored in Room. Room remains the encrypted offline application database; it must not contain passwords, access tokens, or refresh tokens.
 
 The development database currently contains the mirrored specialty catalog and prerequisites. It contains no copied production users or personal request records. Supérate Web's production project is not referenced by the Android client.
+
+Password recovery is handled by the development-only `username-recovery` Edge Function. It accepts a username or email, resolves the email on the server, sends recovery only for approved accounts, and always returns a generic response to avoid account enumeration. The service-role key is used only inside the Edge Function. The function applies an in-memory per-instance rate limit as defense in depth; Supabase Auth's own recovery endpoint rate limits remain enabled.
+
+The recovery redirect is `superate://auth?flow=recovery`. Before testing email delivery, add that exact URI to **Authentication → URL Configuration → Redirect URLs** in `superate-apk-dev`. The Android manifest handles the `superate://auth` callback and the app exchanges the PKCE callback before showing the new-password screen. This flow is not considered validated until an end-to-end test confirms email delivery, deep-link handling, and password update using a synthetic account.
