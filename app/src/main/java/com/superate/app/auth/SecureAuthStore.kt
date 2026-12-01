@@ -4,6 +4,7 @@ import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
+import com.superate.app.domain.security.OfflineLease
 import org.json.JSONObject
 import java.security.KeyStore
 import javax.crypto.Cipher
@@ -15,7 +16,8 @@ data class StoredAuthSession(
     val accessToken: String,
     val refreshToken: String,
     val expiresAtEpochSeconds: Long,
-    val sessionId: String
+    val sessionId: String,
+    val userId: String
 )
 
 class SecureAuthStore(context: Context) {
@@ -36,34 +38,97 @@ class SecureAuthStore(context: Context) {
             .put("refresh_token", session.refreshToken)
             .put("expires_at", session.expiresAtEpochSeconds)
             .put("session_id", session.sessionId)
+            .put("user_id", session.userId)
             .toString()
-            .toByteArray(Charsets.UTF_8)
-        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-        cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey())
-        val encrypted = cipher.doFinal(json)
-        val packed = cipher.iv + encrypted
-        preferences.edit().putString("session_blob", Base64.encodeToString(packed, Base64.NO_WRAP)).apply()
+        preferences.edit().putString("session_blob", encrypt(json)).apply()
     }
 
     fun read(): StoredAuthSession? = runCatching {
-        val encoded = preferences.getString("session_blob", null) ?: return null
+        val json = JSONObject(decrypt("session_blob") ?: return null)
+        StoredAuthSession(
+            accessToken = json.getString("access_token"),
+            refreshToken = json.getString("refresh_token"),
+            expiresAtEpochSeconds = json.getLong("expires_at"),
+            sessionId = json.getString("session_id"),
+            userId = json.getString("user_id")
+        )
+    }.getOrNull()
+
+    fun saveOfflineLease(lease: OfflineLease, anchor: TrustedTimeAnchor) {
+        val leaseJson = JSONObject()
+            .put("issued_at", lease.issuedAtEpochMillis)
+            .put("expires_at", lease.expiresAtEpochMillis)
+            .put("user_id", lease.userId)
+            .put("device_id", lease.deviceId)
+            .put("authorization_version", lease.authorizationVersion)
+            .put("signed_payload", lease.signedPayload)
+            .put("signature", lease.signature)
+            .toString()
+        val anchorJson = JSONObject()
+            .put("server_epoch", anchor.serverEpochMillis)
+            .put("elapsed_realtime", anchor.elapsedRealtimeMillis)
+            .put("boot_count", anchor.bootCount)
+            .toString()
+        preferences.edit()
+            .putString("offline_lease_blob", encrypt(leaseJson))
+            .putString("trusted_time_blob", encrypt(anchorJson))
+            .putBoolean("offline_mode", false)
+            .apply()
+    }
+
+    fun readOfflineLease(): OfflineLease? = runCatching {
+        val json = JSONObject(decrypt("offline_lease_blob") ?: return null)
+        OfflineLease(
+            issuedAtEpochMillis = json.getLong("issued_at"),
+            expiresAtEpochMillis = json.getLong("expires_at"),
+            userId = json.getString("user_id"),
+            deviceId = json.getString("device_id"),
+            authorizationVersion = json.getLong("authorization_version"),
+            signedPayload = json.getString("signed_payload"),
+            signature = json.getString("signature")
+        )
+    }.getOrNull()
+
+    fun readTrustedTimeAnchor(): TrustedTimeAnchor? = runCatching {
+        val json = JSONObject(decrypt("trusted_time_blob") ?: return null)
+        TrustedTimeAnchor(
+            serverEpochMillis = json.getLong("server_epoch"),
+            elapsedRealtimeMillis = json.getLong("elapsed_realtime"),
+            bootCount = json.getInt("boot_count")
+        )
+    }.getOrNull()
+
+    fun setOfflineMode(value: Boolean) {
+        preferences.edit().putBoolean("offline_mode", value).apply()
+    }
+
+    fun isOfflineMode(): Boolean = preferences.getBoolean("offline_mode", false)
+
+    fun clear() {
+        preferences.edit()
+            .remove("session_blob")
+            .remove("offline_lease_blob")
+            .remove("trusted_time_blob")
+            .remove("offline_mode")
+            .apply()
+    }
+
+    private fun encrypt(value: String): String {
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey())
+        val encrypted = cipher.doFinal(value.toByteArray(Charsets.UTF_8))
+        return Base64.encodeToString(cipher.iv + encrypted, Base64.NO_WRAP)
+    }
+
+    private fun decrypt(preferenceKey: String): String? {
+        val encoded = preferences.getString(preferenceKey, null) ?: return null
         val packed = Base64.decode(encoded, Base64.NO_WRAP)
         require(packed.size > 12)
         val iv = packed.copyOfRange(0, 12)
         val ciphertext = packed.copyOfRange(12, packed.size)
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.DECRYPT_MODE, getOrCreateKey(), GCMParameterSpec(128, iv))
-        val json = JSONObject(String(cipher.doFinal(ciphertext), Charsets.UTF_8))
-        StoredAuthSession(
-            accessToken = json.getString("access_token"),
-            refreshToken = json.getString("refresh_token"),
-            expiresAtEpochSeconds = json.getLong("expires_at"),
-            sessionId = json.getString("session_id")
-        )
-    }.getOrNull()
-
-    fun clear() {
-        preferences.edit().remove("session_blob").apply()
+        return String(cipher.doFinal(ciphertext), Charsets.UTF_8)
     }
 
     private fun getOrCreateKey(): SecretKey {
