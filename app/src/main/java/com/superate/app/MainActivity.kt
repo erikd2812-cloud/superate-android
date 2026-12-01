@@ -92,7 +92,7 @@ private fun AuthenticationFlow(application: SuperateApplication, recoveryLink: S
     }
     val authService = remember { SupabaseAuthService(SecureAuthStore(application)) }
 
-    BackHandler(enabled = screen != AuthScreen.WELCOME) {
+    BackHandler(enabled = screen != AuthScreen.WELCOME) {\n        if (screen == AuthScreen.AUTHENTICATED) return@BackHandler
         screen = when (screen) {
             AuthScreen.LOGIN, AuthScreen.REGISTER, AuthScreen.CATALOG, AuthScreen.AUTHENTICATED ->
                 AuthScreen.WELCOME
