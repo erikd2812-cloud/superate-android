@@ -45,12 +45,16 @@ class CatalogSeedLoader(
                 validation.errors.joinToString(" ")
         }
 
-        if (repository.currentCatalogVersion() == null) {
+        val localVersion = repository.currentCatalogVersion()
+        if (localVersion == null) {
             repository.replaceCatalog(snapshot)
         }
-        badgeAssetStore.installBundledBadgeBundles(
-            catalogVersion = snapshot.version,
-            expectedCodes = specialties.map { it.code }.toSet()
-        )
+        // Never overwrite a newer locally cached badge set with older packaged assets.
+        if (localVersion == null || localVersion <= snapshot.version) {
+            badgeAssetStore.installBundledBadgeBundles(
+                catalogVersion = snapshot.version,
+                expectedCodes = specialties.map { it.code }.toSet()
+            )
+        }
     }
 }
