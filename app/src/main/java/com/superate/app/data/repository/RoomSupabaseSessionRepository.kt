@@ -22,6 +22,11 @@ import kotlinx.coroutines.flow.asStateFlow
  * the encrypted Room account cache. A local cached profile is never treated as proof
  * of an active or approved session.
  */
+class DeviceSessionLimitException(
+    val activeSessions: List<DeviceSessionRecord>,
+    val maximum: Int
+) : IllegalStateException("Se alcanzó el límite de $maximum dispositivo(s). Selecciona uno para desconectarlo.")
+
 class RoomSupabaseSessionRepository(
     private val supabase: SupabaseClient,
     private val accountDao: AccountDao,
@@ -37,17 +42,24 @@ class RoomSupabaseSessionRepository(
 
     override suspend fun refreshSession(disconnectSessionId: String?): Result<SessionSnapshot> = runCatching {
         val authUser = supabase.auth.retrieveUserForCurrentSession(updateSession = true)
-        val registered = deviceSessionRemote.register(
-            sessionId = identityStore.sessionId(),
-            deviceId = identityStore.deviceId(),
-            deviceLabel = deviceLabel,
-            disconnectSessionId = disconnectSessionId
-        )
-        identityStore.replaceSessionId(registered.sessionId)
-        deviceSessionDao.upsert(registered.toEntity("USER"))
-        deviceSessionRemote.list().forEach { record ->
-            deviceSessionDao.upsert(record.toEntity(if (record.sessionId == registered.sessionId) "USER" else "USER"))
+        val registered = try {
+            deviceSessionRemote.register(
+                sessionId = identityStore.sessionId(),
+                deviceId = identityStore.deviceId(),
+                deviceLabel = deviceLabel,
+                disconnectSessionId = disconnectSessionId
+            )
+        } catch (error: Exception) {
+            val errorText = error.message.orEmpty()
+            if (errorText.contains("DEVICE_SESSION_LIMIT_REACHED")) {
+                val active = deviceSessionRemote.list().filter { it.revokedAtEpochMillis == null }
+                val maximum = errorText.substringAfter("DEVICE_SESSION_LIMIT_REACHED:")
+                    .trim().takeWhile(Char::isDigit).toIntOrNull() ?: 1
+                throw DeviceSessionLimitException(active, maximum)
+            }
+            throw error
         }
+        identityStore.replaceSessionId(registered.sessionId)
         val profile = profileRemote.fetchMyProfile(authUser.id)
         require(profile.userId == authUser.id) {
             "El perfil remoto no corresponde a la sesión autenticada."
@@ -60,7 +72,9 @@ class RoomSupabaseSessionRepository(
         val existing = accountDao.findById(profile.userId)
         val now = System.currentTimeMillis()
         val role = if (profile.adminRole == "USER") "USER" else "ADMIN"
-        deviceSessionDao.upsert(registered.toEntity(role))
+        deviceSessionRemote.list().forEach { record ->
+            deviceSessionDao.upsert(record.toEntity(role))
+        }
         accountDao.upsert(
             AccountEntity(
                 userId = profile.userId,
