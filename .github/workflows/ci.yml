@@ -113,3 +113,47 @@ jobs:
           path: app/build/outputs/apk/release/*.apk
           if-no-files-found: error
           retention-days: 7
+
+  prepare-signing-material:
+    name: Prepare private signing material (manual only)
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Generate dedicated offline RSA key and Android release keystore
+        shell: bash
+        run: |
+          set -euo pipefail
+          OUT="$RUNNER_TEMP/superate-key-material"
+          mkdir -p "$OUT"
+
+          openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:3072 -out "$OUT/OFFLINE_LEASE_PRIVATE_KEY.pem"
+          openssl pkey -in "$OUT/OFFLINE_LEASE_PRIVATE_KEY.pem" -pubout -outform DER -out "$OUT/OFFLINE_LEASE_PUBLIC_KEY.der"
+          base64 -w 0 "$OUT/OFFLINE_LEASE_PUBLIC_KEY.der" > "$OUT/OFFLINE_LEASE_PUBLIC_KEY_DER_BASE64.txt"
+
+          STORE_PASSWORD="$(openssl rand -hex 32)"
+          KEY_PASSWORD="$(openssl rand -hex 32)"
+          KEY_ALIAS="superate-release"
+          keytool -genkeypair -v -keystore "$OUT/superate-release.jks" -storetype JKS \
+            -storepass "$STORE_PASSWORD" -keypass "$KEY_PASSWORD" -alias "$KEY_ALIAS" \
+            -keyalg RSA -keysize 3072 -validity 10000 \
+            -dname "CN=Superate Android Release, OU=Mobile, O=Superate, C=US"
+
+          base64 -w 0 "$OUT/superate-release.jks" > "$OUT/ANDROID_KEYSTORE_BASE64.txt"
+          {
+            echo "ANDROID_KEYSTORE_PASSWORD=$STORE_PASSWORD"
+            echo "ANDROID_KEY_ALIAS=$KEY_ALIAS"
+            echo "ANDROID_KEY_PASSWORD=$KEY_PASSWORD"
+          } > "$OUT/ANDROID_SIGNING_SECRETS.txt"
+          chmod 600 "$OUT/"*
+
+      - name: Upload private signing material (one-day retention)
+        uses: actions/upload-artifact@v4
+        with:
+          name: superate-private-signing-material
+          path: ${{ runner.temp }}/superate-key-material/
+          if-no-files-found: error
+          retention-days: 1
+
+      - name: Security reminder
+        run: |
+          echo "Download only from the private repository account. Never share the artifact. Store an offline backup of the Android keystore and credentials; losing them prevents future signed updates. Delete the artifact after configuring Supabase and GitHub secrets." >> "$GITHUB_STEP_SUMMARY"
