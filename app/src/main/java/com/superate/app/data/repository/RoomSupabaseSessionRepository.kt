@@ -16,6 +16,7 @@ import io.github.jan.supabase.auth.auth
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import java.util.UUID
 
 /**
  * Connects the persisted Supabase Auth session to the server-authoritative profile and
@@ -44,7 +45,7 @@ class RoomSupabaseSessionRepository(
         val authUser = supabase.auth.retrieveUserForCurrentSession(updateSession = true)
         val registered = try {
             deviceSessionRemote.register(
-                sessionId = identityStore.sessionId(),
+                sessionId = UUID.randomUUID().toString(),
                 deviceId = identityStore.deviceId(),
                 deviceLabel = deviceLabel,
                 disconnectSessionId = disconnectSessionId
@@ -102,15 +103,18 @@ class RoomSupabaseSessionRepository(
     }
 
     override suspend fun signOut() {
+        // Revoke on the server first. If this fails, keep the authenticated UI so the
+        // user is not told they signed out while the device token remains authorized.
+        deviceSessionRemote.revokeCurrent()
         try {
-            identityStore.currentSessionId()?.let { sessionId ->
-                runCatching { deviceSessionRemote.revoke(sessionId) }
-            }
             supabase.auth.signOut()
         } finally {
-            identityStore.clearSessionId()
             sessionState.value = null
         }
+    }
+
+    suspend fun revokeAllDeviceSessions() {
+        deviceSessionRemote.revokeAll()
     }
 
     suspend fun activeDeviceSessions(): List<DeviceSessionRecord> =
