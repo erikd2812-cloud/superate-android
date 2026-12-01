@@ -64,6 +64,7 @@ class SecureAuthStore(private val context: Context) {
             .put("expires_at", lease.expiresAtEpochMillis)
             .put("user_id", lease.userId)
             .put("device_id", lease.deviceId)
+            .put("app_session_id", lease.appSessionId)
             .put("authorization_version", lease.authorizationVersion)
             .put("signed_payload", lease.signedPayload)
             .put("signature", lease.signature)
@@ -90,6 +91,7 @@ class SecureAuthStore(private val context: Context) {
             expiresAtEpochMillis = json.getLong("expires_at"),
             userId = json.getString("user_id"),
             deviceId = json.getString("device_id"),
+            appSessionId = json.getString("app_session_id"),
             authorizationVersion = json.getLong("authorization_version"),
             signedPayload = json.getString("signed_payload"),
             signature = json.getString("signature")
