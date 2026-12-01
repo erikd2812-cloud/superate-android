@@ -30,14 +30,23 @@ Esta fase implementa el ciclo de vida de las cuentas de Supérate APK sobre el p
 - La recuperación se realiza mediante un flujo de correo seguro; las respuestas no revelan si una cuenta existe.
 - Los respaldos continúan siendo exclusivamente manuales.
 
-## Estado técnico auditado — 1 de diciembre de 2026\n\n- Proyecto DEV activo (`superate-apk-dev`, PostgreSQL 17.12).\n- Catálogo: 519 especialidades y 519 códigos únicos; manifiesto: 519 códigos únicos y hashes SHA-256 con formato válido.\n- Supabase registra 21 migraciones aplicadas; el repositorio contiene 6 archivos SQL en `supabase/migrations`. Quedan 15 migraciones aplicadas sin su fuente SQL versionada. No se deben reconstruir a ciegas ni marcar la infraestructura como reproducible hasta recuperar sus definiciones exactas.\n- CI aprobó `testDebugUnitTest` y `assembleDebug` en el commit anterior. La CI se amplía ahora para compilar también `assembleRelease`; el APK Release generado por CI es unsigned y no es distribuible hasta configurar firma segura.\n- Supabase Auth mantiene desactivada la protección de contraseñas filtradas.\n- El asesor de Supabase detecta RLS desactivado en `private.revoked_app_auth_sessions`. Su habilitación requiere revisar el acceso de las funciones `SECURITY DEFINER`; no se cambia automáticamente sin completar esa revisión.\n\n## Estado técnico encontrado al iniciar la fase
+## Estado técnico auditado — 1 de diciembre de 2026
 
-- La APK ya contiene pantallas visuales de bienvenida, inicio de sesión, registro y recuperación, pero los botones todavía no llaman a un servicio real.
-- Existe validación local de formularios, entidades Room para metadatos de cuenta y sesiones, y una política de límite de dispositivos/sesión offline.
-- El backend DEV ya tiene `user_access`, `app_device_sessions`, políticas RLS, registro/revocación de sesiones, revisión administrativa de usuarios y Edge Functions `username-login` y `username-recovery`.
-- La función de login actual acepta nombres de usuario con el patrón `[a-z0-9_]{3,20}`; la validación Android se alineará con esa regla y con la restricción SQL existente.
-- El backend crea una fila `user_access` en estado `pending` mediante un trigger al crear un usuario de Supabase Auth.
-- No se ha comprobado todavía el flujo de registro, aprobación, inicio de sesión, refresh de tokens, límite de dispositivos ni autorización offline de extremo a extremo.
+- Proyecto DEV activo (`superate-apk-dev`, PostgreSQL 17.12).
+- Catálogo: 519 especialidades y 519 códigos únicos; manifiesto: 519 códigos únicos y hashes SHA-256 con formato válido.
+- Supabase registra 21 migraciones aplicadas; el repositorio contiene 6 archivos SQL en `supabase/migrations`. Quedan 15 migraciones aplicadas sin su fuente SQL versionada. No se deben reconstruir a ciegas ni marcar la infraestructura como reproducible hasta recuperar sus definiciones exactas.
+- CI aprobó `testDebugUnitTest` y `assembleDebug` antes de estos cambios. La CI ahora compila también `assembleRelease`; puede firmarlo si existen los secretos protegidos `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` y `ANDROID_KEY_PASSWORD`. Sin esos secretos, el APK Release es unsigned y no es distribuible.
+- Supabase Auth mantiene desactivada la protección de contraseñas filtradas.
+- El asesor de Supabase detecta RLS desactivado en `private.revoked_app_auth_sessions`. Su habilitación requiere revisar el acceso de las funciones `SECURITY DEFINER`; no se cambia automáticamente sin completar esa revisión.
+
+## Estado técnico encontrado al iniciar la fase
+
+- La conexión inicial de registro, login y recuperación ya existe en Android y usa el proyecto DEV exclusivo de la APK.
+- Se añadieron restauración de sesión al iniciar la app, renovación del refresh token cuando está próximo a expirar y revalidación de cuenta/dispositivo mediante Auth y RPC `list_device_sessions`. Esto está implementado en código, pero todavía no se ha probado en dispositivo ni con pruebas de integración.
+- Se añadió selección explícita de un dispositivo activo para desconectarlo cuando se alcanza el límite. La lógica necesita validación de CI y prueba real.
+- La navegación autenticada ya no permite volver a bienvenida mediante el botón de retroceso; exige usar Cerrar sesión.
+- El patrón de username `[a-z0-9_]{3,20}` coincide entre Android y backend.
+- La autorización offline firmada de hasta siete días todavía no está integrada de extremo a extremo.
 
 ## Entregas de la fase
 
@@ -62,7 +71,7 @@ La fase no se cierra hasta demostrar que:
 - los datos de sesión permanecen protegidos localmente;
 - las pruebas automatizadas y de integración pasan.
 
-La validación física en el teléfono se hará cuando el flujo de cuentas esté suficientemente integrado; posponerla no equivale a aprobarla.
+La validación física en el teléfono queda aplazada por decisión del usuario. Posponerla no equivale a aprobarla.
 
 ## Progreso de implementación — primera conexión de pantallas
 
@@ -75,7 +84,9 @@ La validación física en el teléfono se hará cuando el flujo de cuentas esté
 
 ### Pendiente antes de considerar completa la conexión de cuentas
 
-1. Confirmar en Supabase Auth → URL Configuration que estén incluidas ambas direcciones en Redirect URLs: `superate://auth?flow=recovery` y `superate://auth?flow=confirmation`. La primera se usa para recuperar contraseña y la segunda para confirmar el correo del registro.
-2. Implementar renovación del refresh token, restauración segura de sesión al reabrir la APK y revalidación de autorización.
-3. Añadir pruebas automatizadas de los contratos HTTP y pruebas de integración para registro pendiente, login aprobado/no aprobado, recuperación, límite de dispositivos y revocación.
-4. Ejecutar CI y después validar en el dispositivo físico. No se declara todavía que la integración esté probada de extremo a extremo ni que la Fase 2 esté cerrada.
+1. Completar la autorización offline firmada: generar una clave asimétrica dedicada, guardar su clave privada como secreto de servidor, emitir el lease vinculado a usuario/dispositivo/versión de autorización y verificarlo en Android. No se reutilizará la clave de firma del catálogo.
+2. Recuperar las 15 migraciones SQL que están aplicadas en DEV pero no tienen fuente versionada en el repositorio. No se crearán archivos ficticios ni se reconstruirá el esquema a ciegas.
+3. Revisar y resolver la advertencia RLS de `private.revoked_app_auth_sessions`; la remediación requiere confirmar el diseño de políticas y el acceso de las funciones privilegiadas.
+4. Activar la protección de contraseñas filtradas en Supabase Auth. Esta opción no está expuesta por las herramientas conectadas y requiere configuración en el panel.
+5. Configurar los cuatro secretos de firma Android en GitHub Actions si se desea generar un APK Release firmado. Sin ellos, el artefacto Release seguirá siendo unsigned.
+6. Las pruebas automatizadas de integración quedan pospuestas expresamente. Las pruebas físicas en el teléfono también quedan pospuestas por decisión del usuario.
