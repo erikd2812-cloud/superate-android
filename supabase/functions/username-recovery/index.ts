@@ -72,7 +72,7 @@ Deno.serve(async (req: Request) => {
       const { data } = await admin
         .from("user_access")
         .select("email,status")
-        .ilike("email", identifier)
+        .eq("email", identifier)
         .maybeSingle();
       account = data;
     } else {
