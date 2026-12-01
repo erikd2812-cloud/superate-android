@@ -39,6 +39,7 @@ class BadgeAssetStore(context: Context) : BadgeCache {
         badges: Map<String, ByteArray>,
         manifest: VerifiedBadgeManifest
     ) {
+        if (badges.isEmpty()) return
         require(badges.keys.all(manifest.specialtyCodes()::contains)) {
             "El lote contiene insignias que no están en el manifiesto."
         }
