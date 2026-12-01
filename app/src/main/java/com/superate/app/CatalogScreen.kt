@@ -169,7 +169,7 @@ internal fun CatalogScreen(
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 items(specialties, key = { it.code }) { specialty ->
-                    val bitmap = remember(specialty.code, seeded) {
+                    val bitmap = remember(specialty.code, specialty.catalogVersion, seeded) {
                         application.badgeAssetStore.readBadge(specialty.code, specialty.catalogVersion)?.let { bytes ->
                             BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
                         }
