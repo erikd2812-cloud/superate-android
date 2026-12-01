@@ -39,6 +39,9 @@ object SessionPolicy {
         if (active.none { it.sessionId == selectedSessionToDisconnect }) {
             return SessionAdmission.InvalidSelection(selectedSessionToDisconnect)
         }
+        if (active.size - 1 >= maximum) {
+            return SessionAdmission.SelectionRequired(active, maximum)
+        }
         return SessionAdmission.Allowed
     }
 }
