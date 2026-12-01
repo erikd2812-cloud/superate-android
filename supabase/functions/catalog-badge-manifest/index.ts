@@ -12,19 +12,6 @@ function decodeBase64(value: string): Uint8Array {
   return Uint8Array.from(binary, (character) => character.charCodeAt(0));
 }
 
-async function mapLimit<T, R>(items: T[], limit: number, fn: (item: T) => Promise<R>): Promise<R[]> {
-  const output = new Array<R>(items.length);
-  let cursor = 0;
-  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, async () => {
-    while (true) {
-      const index = cursor++;
-      if (index >= items.length) return;
-      output[index] = await fn(items[index]);
-    }
-  }));
-  return output;
-}
-
 Deno.serve(async (request: Request) => {
   if (request.method === "OPTIONS") return new Response("ok", { headers: cors });
   if (request.method !== "GET") return new Response(JSON.stringify({ error: "Method not allowed" }), { status: 405, headers: cors });
@@ -38,30 +25,42 @@ Deno.serve(async (request: Request) => {
     }
 
     const headers = { apikey: serviceKey, Authorization: `Bearer ${serviceKey}` };
-    const response = await fetch(
-      `${supabaseUrl}/rest/v1/specialties?select=code,updated_at&order=code.asc`,
-      { headers },
-    );
-    if (!response.ok) throw new Error(`Catalog query failed: HTTP ${response.status}`);
-    const rows = await response.json() as Array<{ code: string; updated_at: string }>;
-    if (rows.length !== 519) throw new Error(`Expected 519 specialties, received ${rows.length}.`);
+    const [catalogResponse, manifestResponse] = await Promise.all([
+      fetch(`${supabaseUrl}/rest/v1/specialties?select=code,updated_at&order=code.asc`, { headers }),
+      fetch(`${supabaseUrl}/rest/v1/app_badge_manifest?select=specialty_code,sha256,catalog_version&order=specialty_code.asc`, { headers }),
+    ]);
+    if (!catalogResponse.ok) throw new Error(`Catalog query failed: HTTP ${catalogResponse.status}`);
+    if (!manifestResponse.ok) throw new Error(`Badge manifest query failed: HTTP ${manifestResponse.status}`);
 
-    const catalogVersion = Math.max(...rows.map((row) => Date.parse(row.updated_at)));
+    const catalogRows = await catalogResponse.json() as Array<{ code: string; updated_at: string }>;
+    const manifestRows = await manifestResponse.json() as Array<{
+      specialty_code: string;
+      sha256: string;
+      catalog_version: number;
+    }>;
+    if (catalogRows.length !== 519 || manifestRows.length !== 519) {
+      throw new Error(`Expected 519 catalog and manifest rows; received ${catalogRows.length} and ${manifestRows.length}.`);
+    }
+
+    const catalogVersion = Math.max(...catalogRows.map((row) => Date.parse(row.updated_at)));
     if (!Number.isFinite(catalogVersion) || catalogVersion <= 0) throw new Error("Invalid catalog version.");
+    if (manifestRows.some((row) => row.catalog_version !== catalogVersion)) {
+      throw new Error("The stored badge manifest is not for the current catalog version.");
+    }
 
-    const entries = await mapLimit(rows, 16, async (row) => {
-      if (!/^[A-Z]{2}[0-9]{3}$/.test(row.code)) throw new Error(`Invalid specialty code: ${row.code}`);
-      const image = await fetch(
-        `${supabaseUrl}/storage/v1/object/specialty-badges/${row.code}.jpg`,
-        { headers },
-      );
-      if (!image.ok) throw new Error(`Badge missing for ${row.code}: HTTP ${image.status}`);
-      const bytes = await image.arrayBuffer();
-      if (bytes.byteLength < 4 || bytes.byteLength > 2 * 1024 * 1024) throw new Error(`Invalid badge size for ${row.code}`);
-      const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
-      const sha256 = Array.from(digest, (byte) => byte.toString(16).padStart(2, "0")).join("");
-      return { specialtyCode: row.code, sha256 };
-    });
+    const catalogCodes = catalogRows.map((row) => row.code).sort();
+    const entries = manifestRows.map((row) => ({
+      specialtyCode: row.specialty_code,
+      sha256: row.sha256.toLowerCase(),
+    }));
+    const manifestCodes = entries.map((entry) => entry.specialtyCode).sort();
+    if (catalogCodes.some((code, index) => code !== manifestCodes[index])) {
+      throw new Error("The stored badge manifest does not cover the exact current catalog.");
+    }
+    if (entries.some((entry) =>
+      !/^[A-Z]{2}[0-9]{3}$/.test(entry.specialtyCode) ||
+      !/^[a-f0-9]{64}$/.test(entry.sha256)
+    )) throw new Error("The stored badge manifest contains invalid entries.");
 
     const privateKeyBase64 = privateKeyPem
       .replace(/-----BEGIN PRIVATE KEY-----|-----END PRIVATE KEY-----|\\s/g, "");
@@ -75,7 +74,7 @@ Deno.serve(async (request: Request) => {
     const canonical = `${catalogVersion}\n` + entries
       .slice()
       .sort((a, b) => a.specialtyCode.localeCompare(b.specialtyCode))
-      .map((entry) => `${entry.specialtyCode}:${entry.sha256.toLowerCase()}\n`)
+      .map((entry) => `${entry.specialtyCode}:${entry.sha256}\n`)
       .join("");
     const signature = await crypto.subtle.sign(
       "RSASSA-PKCS1-v1_5",
