@@ -61,7 +61,6 @@ class RoomSupabaseSessionRepository(
             }
             throw error
         }
-        identityStore.replaceSessionId(registered.sessionId)
         val profile = profileRemote.fetchMyProfile(authUser.id)
         require(profile.userId == authUser.id) {
             "El perfil remoto no corresponde a la sesión autenticada."
