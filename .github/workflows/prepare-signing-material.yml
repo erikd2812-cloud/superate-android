@@ -1,6 +1,11 @@
 name: Prepare Supérate signing material
 
 on:
+  push:
+    branches:
+      - feat/phase-2-authentication-accounts
+    paths:
+      - .github/workflows/prepare-signing-material.yml
   workflow_dispatch:
 
 permissions:
