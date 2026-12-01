@@ -60,7 +60,7 @@ class AdminPanelNavigationTest {
             listOf(PermissionOverride(PermissionArea.USERS, OverrideMode.DENY))
         )
         assertFalse(entries.any { it.id == "users" })
-        assertTrue(entries.any { it.id == "specialties" })
+        assertTrue(entries.any { it.id == "requests" })
     }
 
     @Test fun primaryAdminSeesEveryEntryOnlyWithStableIdentity() {
