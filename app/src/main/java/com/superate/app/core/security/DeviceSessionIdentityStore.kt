@@ -20,6 +20,8 @@ class DeviceSessionIdentityStore(context: Context) {
         return value
     }
 
+    fun currentSessionId(): String? = preferences.getString(SESSION_ID, null)
+
     @Synchronized
     fun sessionId(): String {
         preferences.getString(SESSION_ID, null)?.let { return it }
