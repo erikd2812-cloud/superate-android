@@ -98,11 +98,9 @@ private fun AuthenticationFlow(application: SuperateApplication, recoveryLink: S
 
     LaunchedEffect(authService, recoveryLink) {
         if (incomingFlow == null) {
-            try {
-                if (authService.restoreSession()) screen = AuthScreen.AUTHENTICATED
-            } finally {
-                restoringSession = false
-            }
+            val restored = runCatching { authService.restoreSession() }.getOrDefault(false)
+            if (restored) screen = AuthScreen.AUTHENTICATED
+            restoringSession = false
         } else {
             restoringSession = false
         }
