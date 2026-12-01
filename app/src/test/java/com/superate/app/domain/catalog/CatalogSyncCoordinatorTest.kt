@@ -20,15 +20,10 @@ class CatalogSyncCoordinatorTest {
     }
 
     @Test fun rejectsManifestThatDoesNotCoverCatalogCodes() = kotlinx.coroutines.runBlocking {
-        val levels = listOf("I", "II", "III", "IV", "V")
-        val specialties = (1..519).map { index ->
-            val code = "AA%03d".format(index)
-            Specialty(code, code, "Especialidad $code", "Categoría ${(index - 1) % 11 + 1}",
-                levels[(index - 1) % 5], emptyList(), "$code.jpg")
-        }
+        val catalog = validCatalog()
         val remote = FakeRemote(
             SignedBadgeManifest(8, listOf(BadgeManifestEntry("ZZ999", "a".repeat(64))), byteArrayOf(1)),
-            CatalogSnapshot(8, specialties, emptySet())
+            catalog
         )
         val coordinator = CatalogSyncCoordinator(remote,
             BadgeManifestVerifier(BadgeManifestSignatureVerifier { _, _ -> true }), FakeCache(), FakeRepository())
@@ -36,20 +31,77 @@ class CatalogSyncCoordinatorTest {
         assertEquals(0, remote.downloadCount)
     }
 
-    private class FakeRemote(private val manifest: SignedBadgeManifest, private val snapshot: CatalogSnapshot) : CatalogRemoteDataSource {
+    @Test fun installsAllVerifiedBadgesAsOneBatchBeforePublishingRoomCatalog() = kotlinx.coroutines.runBlocking {
+        val snapshot = validCatalog()
+        val manifest = SignedBadgeManifest(
+            snapshot.version,
+            snapshot.specialties.map { BadgeManifestEntry(it.code, "a".repeat(64)) },
+            byteArrayOf(1)
+        )
+        val remote = FakeRemote(manifest, snapshot)
+        val cache = FakeCache()
+        val repository = FakeRepository()
+        val coordinator = CatalogSyncCoordinator(
+            remote,
+            BadgeManifestVerifier(BadgeManifestSignatureVerifier { _, _ -> true }),
+            cache,
+            repository
+        )
+
+        val result = coordinator.synchronize()
+
+        assertEquals(CatalogSyncResult.Updated(snapshot.version, 519), result)
+        assertEquals(519, remote.downloadCount)
+        assertEquals(519, cache.installedCount)
+        assertTrue(cache.installedAtomically)
+        assertTrue(repository.replaced)
+    }
+
+    private fun validCatalog(): CatalogSnapshot {
+        val levels = listOf("I", "II", "III", "IV", "V")
+        val specialties = (1..519).map { index ->
+            val code = "AA%03d".format(index)
+            Specialty(
+                id = index.toString(),
+                code = code,
+                name = "Especialidad $code",
+                category = "Categoría ${(index - 1) % 11 + 1}",
+                level = levels[(index - 1) % 5],
+                prerequisiteCodes = if (index in 2..107) listOf("AA%03d".format(index - 1)) else emptyList(),
+                badgeAssetName = "$code.jpg"
+            )
+        }
+        return CatalogSnapshot(123456789L, specialties, specialties.map { it.badgeAssetName!! }.toSet())
+    }
+
+    private class FakeRemote(
+        private val manifest: SignedBadgeManifest,
+        private val snapshot: CatalogSnapshot
+    ) : CatalogRemoteDataSource {
         var downloadCount = 0
         override suspend fun fetchSignedBadgeManifest() = manifest
         override suspend fun fetchCatalogSnapshot() = snapshot
-        override suspend fun downloadBadge(specialtyCode: String): ByteArray { downloadCount++; return byteArrayOf() }
+        override suspend fun downloadBadge(specialtyCode: String): ByteArray {
+            downloadCount++
+            return byteArrayOf(1, 2, 3)
+        }
     }
+
     private class FakeCache : BadgeCache {
+        var installedCount = 0
+        var installedAtomically = false
         override fun containsValidBadge(code: String, manifest: VerifiedBadgeManifest) = false
-        override fun installBadge(code: String, bytes: ByteArray, manifest: VerifiedBadgeManifest) = Unit
+        override fun installBadgesAtomically(badges: Map<String, ByteArray>, manifest: VerifiedBadgeManifest) {
+            installedCount = badges.size
+            installedAtomically = true
+        }
     }
+
     private class FakeRepository : SpecialtyRepository {
+        var replaced = false
         override fun observeCatalog(query: String, category: String?, level: String?): Flow<List<Specialty>> = emptyFlow()
         override fun observeCategories(): Flow<List<String>> = emptyFlow()
         override suspend fun getByCode(code: String): Specialty? = null
-        override suspend fun replaceCatalog(snapshot: CatalogSnapshot) = Unit
+        override suspend fun replaceCatalog(snapshot: CatalogSnapshot) { replaced = true }
     }
 }
