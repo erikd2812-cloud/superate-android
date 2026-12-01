@@ -3,7 +3,8 @@ package com.superate.app.domain.model
 enum class SpecialtyRequestStatus {
     PENDING,
     APPROVED,
-    REJECTED
+    REJECTED,
+    CANCELLED
 }
 
 data class SpecialtyRequest(
@@ -28,5 +29,5 @@ data class SpecialtyAccreditation(
     val specialtyCode: String,
     val accreditedAtEpochMillis: Long,
     val origin: AccreditationOrigin,
-    val approvedByUserId: String
+    val approvedByUserId: String?
 )
