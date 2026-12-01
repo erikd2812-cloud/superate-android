@@ -34,7 +34,7 @@ Esta fase implementa el ciclo de vida de las cuentas de Supérate APK sobre el p
 
 - Proyecto DEV activo (`superate-apk-dev`, PostgreSQL 17.12).
 - Catálogo: 519 especialidades y 519 códigos únicos; manifiesto: 519 códigos únicos y hashes SHA-256 con formato válido.
-- Supabase registra 22 migraciones aplicadas; el repositorio contiene 7 archivos SQL en `supabase/migrations`. Quedan 15 migraciones aplicadas sin su fuente SQL versionada. No se deben reconstruir a ciegas ni marcar la infraestructura como reproducible hasta recuperar sus definiciones exactas.
+- Supabase registra 23 migraciones aplicadas; el repositorio contiene 8 archivos SQL en `supabase/migrations`. Quedan 15 migraciones aplicadas sin su fuente SQL versionada. No se deben reconstruir a ciegas ni marcar la infraestructura como reproducible hasta recuperar sus definiciones exactas.
 - CI aprobó `testDebugUnitTest` y `assembleDebug` antes de estos cambios. La CI ahora compila también `assembleRelease`; puede firmarlo si existen los secretos protegidos `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` y `ANDROID_KEY_PASSWORD`. Sin esos secretos, el APK Release es unsigned y no es distribuible.
 - Supabase Auth mantiene desactivada la protección de contraseñas filtradas.
 - El asesor de Supabase detecta RLS desactivado en `private.revoked_app_auth_sessions`. Su habilitación requiere revisar el acceso de las funciones `SECURITY DEFINER`; no se cambia automáticamente sin completar esa revisión.
