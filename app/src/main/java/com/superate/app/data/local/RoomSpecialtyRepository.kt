@@ -24,6 +24,8 @@ class RoomSpecialtyRepository(
 
     override fun observeCategories(): Flow<List<String>> = dao.observeCategories()
 
+    suspend fun currentCatalogVersion(): Long? = dao.currentCatalogVersion()
+
     override suspend fun getByCode(code: String): Specialty? =
         dao.findByCode(code)?.toDomain()
 
