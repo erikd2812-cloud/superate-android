@@ -25,7 +25,7 @@ class SupabaseDeviceSessionRemoteDataSource(
             disconnectSessionId?.let { put("p_disconnect_session_id", it) }
         }
         return supabase.postgrest.rpc("register_device_session", parameters)
-            .decodeList<DeviceSessionRow>()
+            .decodeAs<List<DeviceSessionRow>>()
             .singleOrNull()
             ?.toDomain()
             ?: throw IllegalStateException("El servidor no devolvió la sesión registrada.")
