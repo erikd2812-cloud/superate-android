@@ -1,4 +1,4 @@
-name: Generate Android release signing material
+name: Generate Supérate security material
 
 on:
   workflow_dispatch:
@@ -16,6 +16,16 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
+
+      - name: Generate dedicated offline lease RSA keypair
+        shell: bash
+        run: |
+          set -euo pipefail
+          OUT="$RUNNER_TEMP/superate-release-signing"
+          mkdir -p "$OUT"
+          openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out "$OUT/offline-lease-private-key.pem"
+          openssl pkey -in "$OUT/offline-lease-private-key.pem" -pubout -outform DER -out "$OUT/offline-lease-public-key.der"
+          base64 -w 0 "$OUT/offline-lease-public-key.der" > "$OUT/OFFLINE_LEASE_PUBLIC_KEY_DER_BASE64.txt"
 
       - name: Generate private signing keystore
         shell: bash
@@ -55,10 +65,12 @@ jobs:
       - name: Upload private signing material
         uses: actions/upload-artifact@v4
         with:
-          name: superate-release-signing-material
+          name: superate-security-material
           path: |
             ${{ runner.temp }}/superate-release-signing/superate-release.jks
             ${{ runner.temp }}/superate-release-signing/ANDROID_KEYSTORE_BASE64.txt
             ${{ runner.temp }}/superate-release-signing/github-actions-secrets.txt
+            ${{ runner.temp }}/superate-release-signing/offline-lease-private-key.pem
+            ${{ runner.temp }}/superate-release-signing/OFFLINE_LEASE_PUBLIC_KEY_DER_BASE64.txt
           if-no-files-found: error
           retention-days: 1
