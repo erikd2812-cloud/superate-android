@@ -17,7 +17,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import java.util.UUID
-import java.time.Instant
+import java.time.OffsetDateTime
 
 /**
  * Connects the persisted Supabase Auth session to the server-authoritative profile and
@@ -95,7 +95,7 @@ class RoomSupabaseSessionRepository(
             displayName = displayName,
             role = role,
             profilePhotoRemoteKey = profile.profilePhotoKey,
-            profilePhotoUpdatedAtEpochMillis = profile.profilePhotoUpdatedAt?.let { Instant.parse(it).toEpochMilli() },
+            profilePhotoUpdatedAtEpochMillis = profile.profilePhotoUpdatedAt?.let { OffsetDateTime.parse(it).toInstant().toEpochMilli() },
             accountState = profile.status.toAccountState(),
             authorizationVersion = profile.authorizationVersion,
             lastServerValidationEpochMillis = now
