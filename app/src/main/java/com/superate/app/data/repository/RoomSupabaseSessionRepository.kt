@@ -120,9 +120,12 @@ class RoomSupabaseSessionRepository(
         deviceSessionRemote.revokeAll()
     }
 
+    fun currentDeviceId(): String = identityStore.deviceId()
+
     suspend fun activeDeviceSessions(): List<DeviceSessionRecord> =
         deviceSessionRemote.list().also { records ->
-            records.forEach { deviceSessionDao.upsert(it.toEntity("USER")) }
+            val role = accountDao.findById(supabase.auth.currentUserOrNull()?.id ?: "")?.role ?: "USER"
+            records.forEach { deviceSessionDao.upsert(it.toEntity(role)) }
         }
 
     suspend fun revokeDeviceSession(sessionId: String) {
