@@ -6,7 +6,7 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
-import java.time.Instant
+import java.time.OffsetDateTime
 
 /** Server-authoritative device registry. All mutations go through authenticated RPCs. */
 class SupabaseDeviceSessionRemoteDataSource(
@@ -63,9 +63,9 @@ class SupabaseDeviceSessionRemoteDataSource(
         userId = userId,
         deviceId = deviceId,
         deviceLabel = deviceLabel,
-        createdAtEpochMillis = Instant.parse(createdAt).toEpochMilli(),
-        lastSeenAtEpochMillis = Instant.parse(lastSeenAt).toEpochMilli(),
-        revokedAtEpochMillis = revokedAt?.let { Instant.parse(it).toEpochMilli() },
+        createdAtEpochMillis = OffsetDateTime.parse(createdAt).toInstant().toEpochMilli(),
+        lastSeenAtEpochMillis = OffsetDateTime.parse(lastSeenAt).toInstant().toEpochMilli(),
+        revokedAtEpochMillis = revokedAt?.let { OffsetDateTime.parse(it).toInstant().toEpochMilli() },
         authorizationVersion = authorizationVersion
     )
 
