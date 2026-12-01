@@ -1,6 +1,6 @@
 # Claves de seguridad — Supérate APK
 
-Este procedimiento genera dos pares independientes dentro de un runner temporal de GitHub Actions:
+El material adjunto contiene dos pares de claves independientes, generados fuera del repositorio:
 
 1. **RSA offline lease**: la clave privada se configura únicamente como secreto de Supabase DEV `OFFLINE_LEASE_PRIVATE_KEY`; la clave pública DER Base64 se fija en Android y en la Edge Function.
 2. **Android Release**: el keystore JKS se conserva como secreto `ANDROID_KEYSTORE_BASE64` en GitHub Actions y se utiliza para firmar las versiones Release.
@@ -16,7 +16,7 @@ El material de claves se entrega como archivo privado adjunto a esta conversaci�
 1. Abre `offline-lease-private-key.pem` dentro del artefacto.
 2. En el proyecto Supabase DEV de la APK, abre **Project Settings → Edge Functions → Secrets**.
 3. Crea el secreto `OFFLINE_LEASE_PRIVATE_KEY` y pega el PEM completo, incluidas las líneas BEGIN/END.
-4. Abre `OFFLINE_LEASE_PUBLIC_KEY_DER_BASE64.txt`. Ese contenido no es secreto. Envíame únicamente esa línea pública para fijarla en el verificador Android y en la Edge Function.
+4. La clave pública dedicada ya está fijada en el verificador Android y en la Edge Function. No tienes que enviarla ni modificar código.
 
 No subas la clave privada a GitHub ni a SQL. No la pegues en esta conversación.
 
