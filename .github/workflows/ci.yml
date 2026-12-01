@@ -17,7 +17,7 @@ permissions:
 
 jobs:
   debug-build:
-    name: Validate Android debug build
+    name: Validate Android debug and release builds
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -85,7 +85,7 @@ jobs:
       - name: Upload unsigned release APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: superate-release-apk-unsigned
+          name: superate-release-apk
           path: app/build/outputs/apk/release/*.apk
           if-no-files-found: error
           retention-days: 7
