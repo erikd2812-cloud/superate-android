@@ -71,11 +71,11 @@ La validación física en el teléfono se hará cuando el flujo de cuentas esté
 - El inicio de sesión usa la Edge Function `username-login`, que solo devuelve tokens cuando la cuenta está aprobada. A continuación, la APK llama a `register_device_session`; si el servidor no autoriza el dispositivo, la APK no conserva los tokens localmente.
 - Los tokens y el identificador de sesión se guardan cifrados con AES-GCM y una clave protegida por Android Keystore. La contraseña no se guarda.
 - El cierre de sesión exige que el servidor revoque primero la sesión del dispositivo; si la revocación falla, la APK conserva el estado local en lugar de fingir que cerró la sesión.
-- La pantalla de recuperación ya envía la solicitud a la Edge Function `username-recovery` con respuesta genérica para no revelar si la cuenta existe.
+- La pantalla de recuperación envía la solicitud a `username-recovery`; el manifiesto Android ya declara `superate://auth`, y la app procesa el token del enlace y actualiza la contraseña mediante Supabase Auth.
 
 ### Pendiente antes de considerar completa la conexión de cuentas
 
-1. Completar el deep link `superate://auth?flow=recovery` y la pantalla que permite establecer la nueva contraseña desde el enlace recibido. Por ahora, la pantalla solicita el correo de recuperación, pero todavía no finaliza el cambio de contraseña.
+1. Confirmar en Supabase Auth → URL Configuration que `superate://auth?flow=recovery` esté incluido en Redirect URLs; si falta, el proveedor no podrá redirigir el enlace a la APK.
 2. Implementar renovación del refresh token, restauración segura de sesión al reabrir la APK y revalidación de autorización.
-3. Añadir pruebas automatizadas de los contratos HTTP y pruebas de integración para registro pendiente, login aprobado/no aprobado, límite de dispositivos y revocación.
+3. Añadir pruebas automatizadas de los contratos HTTP y pruebas de integración para registro pendiente, login aprobado/no aprobado, recuperación, límite de dispositivos y revocación.
 4. Ejecutar CI y después validar en el dispositivo físico. No se declara todavía que la integración esté probada de extremo a extremo ni que la Fase 2 esté cerrada.
