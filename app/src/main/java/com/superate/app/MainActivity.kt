@@ -94,6 +94,19 @@ private fun AuthenticationFlow(application: SuperateApplication, recoveryLink: S
         )
     }
     val authService = remember { SupabaseAuthService(SecureAuthStore(application)) }
+    var restoringSession by remember(recoveryLink) { mutableStateOf(incomingFlow == null) }
+
+    LaunchedEffect(authService, recoveryLink) {
+        if (incomingFlow == null) {
+            try {
+                if (authService.restoreSession()) screen = AuthScreen.AUTHENTICATED
+            } finally {
+                restoringSession = false
+            }
+        } else {
+            restoringSession = false
+        }
+    }
 
     BackHandler(enabled = screen != AuthScreen.WELCOME) {
         if (screen == AuthScreen.AUTHENTICATED) return@BackHandler
@@ -105,7 +118,16 @@ private fun AuthenticationFlow(application: SuperateApplication, recoveryLink: S
         }
     }
 
-    when (screen) {
+    if (restoringSession) {
+        AuthPage(
+            title = "Comprobando sesión",
+            subtitle = "Verificando tu autorización y este dispositivo.",
+            onBack = {},
+            showBack = false
+        ) {
+            Text("Un momento…", style = MaterialTheme.typography.bodyMedium)
+        }
+    } else when (screen) {
         AuthScreen.WELCOME -> WelcomeScreen(
             onLogin = { screen = AuthScreen.LOGIN },
             onRegister = { screen = AuthScreen.REGISTER },
@@ -131,6 +153,7 @@ private fun AuthenticationFlow(application: SuperateApplication, recoveryLink: S
         )
         AuthScreen.AUTHENTICATED -> AuthenticatedScreen(
             authService = authService,
+            isOfflineSession = authService.isOfflineSession(),
             onBack = { screen = AuthScreen.WELCOME },
             onLogout = { screen = AuthScreen.WELCOME }
         )
@@ -489,6 +512,7 @@ private fun RecoveryScreen(authService: SupabaseAuthService, onBack: () -> Unit)
 @Composable
 private fun AuthenticatedScreen(
     authService: SupabaseAuthService,
+    isOfflineSession: Boolean,
     onBack: () -> Unit,
     onLogout: () -> Unit
 ) {
@@ -498,12 +522,16 @@ private fun AuthenticatedScreen(
 
     AuthPage(
         title = "Sesión iniciada",
-        subtitle = "Tu cuenta y este dispositivo han sido autorizados por Supabase.",
+        subtitle = if (isOfflineSession) "Autorización offline verificada en este dispositivo." else "Tu cuenta y este dispositivo han sido autorizados por Supabase.",
         onBack = onBack,
         showBack = false
     ) {
         Text(
-            "La sesión está activa. Las funciones de usuario se habilitarán en las siguientes entregas de la Fase 2 y Fase 3.",
+            if (isOfflineSession) {
+                "Estás trabajando sin conexión con un permiso firmado y limitado a siete días. Las acciones que requieren al servidor permanecerán bloqueadas hasta recuperar la conexión."
+            } else {
+                "La sesión está activa. Las funciones de usuario se habilitarán en las siguientes entregas de la Fase 2 y Fase 3."
+            },
             style = MaterialTheme.typography.bodyMedium
         )
         Spacer(modifier = Modifier.height(20.dp))
