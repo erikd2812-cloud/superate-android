@@ -2,9 +2,9 @@ name: Android CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, 'feature/block-9-*']
   pull_request:
-    branches: [main]
+    branches: [main, 'feature/block-9-*']
   workflow_dispatch:
 
 concurrency:
