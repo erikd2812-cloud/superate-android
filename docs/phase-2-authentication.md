@@ -34,7 +34,7 @@ Esta fase implementa el ciclo de vida de las cuentas de Supérate APK sobre el p
 
 - Proyecto DEV activo (`superate-apk-dev`, PostgreSQL 17.12).
 - Catálogo: 519 especialidades y 519 códigos únicos; manifiesto: 519 códigos únicos y hashes SHA-256 con formato válido.
-- Supabase registra 21 migraciones aplicadas; el repositorio contiene 6 archivos SQL en `supabase/migrations`. Quedan 15 migraciones aplicadas sin su fuente SQL versionada. No se deben reconstruir a ciegas ni marcar la infraestructura como reproducible hasta recuperar sus definiciones exactas.
+- Supabase registra 22 migraciones aplicadas; el repositorio contiene 7 archivos SQL en `supabase/migrations`. Quedan 15 migraciones aplicadas sin su fuente SQL versionada. No se deben reconstruir a ciegas ni marcar la infraestructura como reproducible hasta recuperar sus definiciones exactas.
 - CI aprobó `testDebugUnitTest` y `assembleDebug` antes de estos cambios. La CI ahora compila también `assembleRelease`; puede firmarlo si existen los secretos protegidos `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` y `ANDROID_KEY_PASSWORD`. Sin esos secretos, el APK Release es unsigned y no es distribuible.
 - Supabase Auth mantiene desactivada la protección de contraseñas filtradas.
 - El asesor de Supabase detecta RLS desactivado en `private.revoked_app_auth_sessions`. Su habilitación requiere revisar el acceso de las funciones `SECURITY DEFINER`; no se cambia automáticamente sin completar esa revisión.
@@ -45,6 +45,7 @@ Esta fase implementa el ciclo de vida de las cuentas de Supérate APK sobre el p
 - Se añadieron restauración de sesión al iniciar la app, renovación del refresh token cuando está próximo a expirar y revalidación de cuenta/dispositivo mediante Auth y RPC `list_device_sessions`. Esto está implementado en código, pero todavía no se ha probado en dispositivo ni con pruebas de integración.
 - Se añadió selección explícita de un dispositivo activo para desconectarlo cuando se alcanza el límite. La lógica necesita validación de CI y prueba real.
 - La navegación autenticada ya no permite volver a bienvenida mediante el botón de retroceso; exige usar Cerrar sesión.
+- El login y la recuperación usan rate limiting persistente en PostgreSQL, con claves hash SHA-256 y límites separados por IP e identificador; ya no dependen de mapas en memoria del Edge Runtime.
 - El patrón de username `[a-z0-9_]{3,20}` coincide entre Android y backend.
 - La autorización offline firmada de hasta siete días todavía no está integrada de extremo a extremo.
 
@@ -84,9 +85,10 @@ La validación física en el teléfono queda aplazada por decisión del usuario.
 
 ### Pendiente antes de considerar completa la conexión de cuentas
 
-1. Completar la autorización offline firmada: generar una clave asimétrica dedicada, guardar su clave privada como secreto de servidor, emitir el lease vinculado a usuario/dispositivo/versión de autorización y verificarlo en Android. No se reutilizará la clave de firma del catálogo.
-2. Recuperar las 15 migraciones SQL que están aplicadas en DEV pero no tienen fuente versionada en el repositorio. No se crearán archivos ficticios ni se reconstruirá el esquema a ciegas.
-3. Revisar y resolver la advertencia RLS de `private.revoked_app_auth_sessions`; la remediación requiere confirmar el diseño de políticas y el acceso de las funciones privilegiadas.
+1. Resolver la actualización no atómica entre carpeta de insignias y Room con una estrategia versionada recuperable tras interrupciones.
+2. Completar la autorización offline firmada: generar una clave asimétrica dedicada, guardar su clave privada como secreto de servidor, emitir el lease vinculado a usuario/dispositivo/versión de autorización y verificarlo en Android. No se reutilizará la clave de firma del catálogo.
+3. Recuperar las 15 migraciones SQL que están aplicadas en DEV pero no tienen fuente versionada en el repositorio. No se crearán archivos ficticios ni se reconstruirá el esquema a ciegas.
+4. Revisar y resolver la advertencia RLS de `private.revoked_app_auth_sessions`; la remediación requiere confirmar el diseño de políticas y el acceso de las funciones privilegiadas.
 4. Activar la protección de contraseñas filtradas en Supabase Auth. Esta opción no está expuesta por las herramientas conectadas y requiere configuración en el panel.
 5. Configurar los cuatro secretos de firma Android en GitHub Actions si se desea generar un APK Release firmado. Sin ellos, el artefacto Release seguirá siendo unsigned.
 6. Las pruebas automatizadas de integración quedan pospuestas expresamente. Las pruebas físicas en el teléfono también quedan pospuestas por decisión del usuario.
