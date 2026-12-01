@@ -2,9 +2,14 @@ name: Android CI
 
 on:
   push:
-    branches: [main]
+    branches:
+      - main
+      - fix/block-3-real-catalog-validation-and-data
+      - feat/phase-2-authentication-accounts
   pull_request:
-    branches: [main]
+    branches:
+      - main
+      - fix/block-3-real-catalog-validation-and-data
   workflow_dispatch:
 
 permissions:
