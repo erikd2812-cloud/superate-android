@@ -37,6 +37,9 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.superate.app.ui.theme.SuperateTheme
 import com.superate.app.data.remote.PasswordUpdatedButGlobalRevocationFailedException
+import com.superate.app.data.repository.RoomSupabaseSessionRepository
+import com.superate.app.domain.model.AccountState
+import com.superate.app.domain.repository.SessionSnapshot
 import io.github.jan.supabase.auth.handleDeeplinks
 import kotlinx.coroutines.launch
 
@@ -55,7 +58,10 @@ class MainActivity : ComponentActivity() {
                     modifier = Modifier.fillMaxSize(),
                     color = MaterialTheme.colorScheme.background
                 ) {
-                    AuthenticationFlow(recoverySessionReady = recoverySessionReady.value)
+                    AuthenticationFlow(
+                        recoverySessionReady = recoverySessionReady.value,
+                        sessionRepository = (application as? SuperateApplication)?.sessionRepository
+                    )
                 }
             }
         }
@@ -83,12 +89,49 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun AuthenticationFlow(recoverySessionReady: Boolean) {
+private fun AuthenticationFlow(
+    recoverySessionReady: Boolean,
+    sessionRepository: RoomSupabaseSessionRepository?
+) {
     var screen by rememberSaveable { mutableStateOf(AuthScreen.WELCOME) }
+    var session by remember { mutableStateOf<SessionSnapshot?>(null) }
+    var restoringSession by remember { mutableStateOf(true) }
 
-    // Only show the password form after supabase-kt successfully exchanges the PKCE callback.
+    // Restore the encrypted Supabase session and revalidate the account against the server.
+    LaunchedEffect(sessionRepository) {
+        if (sessionRepository != null) {
+            sessionRepository.refreshSession().onSuccess { session = it }
+        }
+        restoringSession = false
+    }
+
+    // Only show the password form after Supabase successfully exchanges the PKCE callback.
     LaunchedEffect(recoverySessionReady) {
         if (recoverySessionReady) screen = AuthScreen.PASSWORD_RECOVERY
+    }
+
+    if (session != null) {
+        AccountSessionScreen(
+            snapshot = session!!,
+            sessionRepository = sessionRepository,
+            onUpdated = { session = it },
+            onSignedOut = {
+                session = null
+                screen = AuthScreen.WELCOME
+            }
+        )
+        return
+    }
+
+    if (restoringSession) {
+        Column(
+            modifier = Modifier.fillMaxSize(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            Text("Comprobando sesión segura…")
+        }
+        return
     }
 
     BackHandler(enabled = screen != AuthScreen.WELCOME) {
@@ -106,7 +149,9 @@ private fun AuthenticationFlow(recoverySessionReady: Boolean) {
         )
         AuthScreen.LOGIN -> LoginScreen(
             onBack = { screen = AuthScreen.WELCOME },
-            onRecovery = { screen = AuthScreen.RECOVERY }
+            onRecovery = { screen = AuthScreen.RECOVERY },
+            sessionRepository = sessionRepository,
+            onAuthenticated = { session = it }
         )
         AuthScreen.REGISTER -> RegisterScreen(
             onBack = { screen = AuthScreen.WELCOME }
@@ -117,6 +162,101 @@ private fun AuthenticationFlow(recoverySessionReady: Boolean) {
         AuthScreen.PASSWORD_RECOVERY -> PasswordRecoveryScreen(
             onBack = { screen = AuthScreen.LOGIN }
         )
+    }
+}
+
+@Composable
+private fun AccountSessionScreen(
+    snapshot: SessionSnapshot,
+    sessionRepository: RoomSupabaseSessionRepository?,
+    onUpdated: (SessionSnapshot) -> Unit,
+    onSignedOut: () -> Unit
+) {
+    var username by remember(snapshot.username) { mutableStateOf(snapshot.username) }
+    var publicName by remember(snapshot.displayName) { mutableStateOf(snapshot.displayName) }
+    var message by remember { mutableStateOf<String?>(null) }
+    var loading by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(24.dp),
+        verticalArrangement = Arrangement.Center
+    ) {
+        Text("Supérate", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+        Text("Sesión autenticada y perfil sincronizado", modifier = Modifier.padding(top = 6.dp, bottom = 20.dp))
+        Text("Estado de cuenta: ${snapshot.accountState.name}")
+        Text("Tipo de cuenta: ${snapshot.role}")
+        Text("ID de usuario: ${snapshot.userId}", style = MaterialTheme.typography.bodySmall)
+        Spacer(modifier = Modifier.height(18.dp))
+        OutlinedTextField(
+            value = username,
+            onValueChange = { username = it; message = null },
+            label = { Text("Nombre de usuario") },
+            singleLine = true,
+            enabled = !loading,
+            modifier = Modifier.fillMaxWidth()
+        )
+        OutlinedTextField(
+            value = publicName,
+            onValueChange = { publicName = it; message = null },
+            label = { Text("Nombre público") },
+            singleLine = true,
+            enabled = !loading,
+            modifier = Modifier.fillMaxWidth()
+        )
+        Button(
+            enabled = !loading && sessionRepository != null &&
+                (username != snapshot.username || publicName != snapshot.displayName),
+            onClick = {
+                val repository = sessionRepository ?: return@Button
+                loading = true
+                message = null
+                scope.launch {
+                    try {
+                        if (username != snapshot.username) {
+                            onUpdated(repository.updateUsername(username).getOrThrow())
+                        }
+                        if (publicName != snapshot.displayName) {
+                            onUpdated(repository.updatePublicName(publicName).getOrThrow())
+                        }
+                        message = "Perfil actualizado y sincronizado."
+                    } catch (error: Exception) {
+                        message = error.message ?: "No se pudo actualizar el perfil."
+                    } finally {
+                        loading = false
+                    }
+                }
+            },
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text(if (loading) "Guardando…" else "Guardar perfil")
+        }
+        message?.let {
+            Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 10.dp))
+        }
+        Spacer(modifier = Modifier.height(20.dp))
+        when (snapshot.accountState) {
+            AccountState.APPROVED -> Text("Tu cuenta está aprobada.")
+            AccountState.PENDING -> Text("Tu registro está pendiente de aprobación administrativa.")
+            AccountState.REJECTED -> Text("Tu solicitud de acceso fue rechazada. Contacta con administración.")
+            AccountState.SUSPENDED -> Text("Tu cuenta está suspendida.")
+            AccountState.BLOCKED -> Text("Tu cuenta está bloqueada.")
+        }
+        Spacer(modifier = Modifier.height(20.dp))
+        TextButton(
+            onClick = {
+                scope.launch {
+                    runCatching { sessionRepository?.signOut() }
+                    onSignedOut()
+                }
+            },
+            modifier = Modifier.align(Alignment.End)
+        ) {
+            Text("Cerrar sesión")
+        }
     }
 }
 
@@ -198,7 +338,9 @@ private fun WelcomeScreen(
 @Composable
 private fun LoginScreen(
     onBack: () -> Unit,
-    onRecovery: () -> Unit
+    onRecovery: () -> Unit,
+    sessionRepository: RoomSupabaseSessionRepository?,
+    onAuthenticated: (SessionSnapshot) -> Unit
 ) {
     var username by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
@@ -246,18 +388,20 @@ private fun LoginScreen(
                 if (validationError != null) {
                     messageIsError = true
                     message = validationError
-                } else if (authRemote == null) {
+                } else if (authRemote == null || sessionRepository == null) {
                     messageIsError = true
-                    message = "El servicio de autenticación no está configurado."
+                    message = "El servicio de autenticación y perfiles no está configurado."
                 } else {
                     loading = true
                     message = null
                     scope.launch {
                         try {
                             authRemote.signIn(username, password)
-                            messageIsError = false
-                            message = "Sesión iniciada correctamente. La conexión con la pantalla principal se completará en la siguiente fase."
+                            val snapshot = sessionRepository.refreshSession().getOrThrow()
+                            onAuthenticated(snapshot)
+                            password = ""
                         } catch (error: Exception) {
+                            runCatching { authRemote.signOut() }
                             messageIsError = true
                             message = error.message ?: "No se pudo iniciar sesión."
                         } finally {
