@@ -1,7 +1,12 @@
 package com.superate.app.data.repository
 
+import com.superate.app.core.security.DeviceSessionIdentityStore
 import com.superate.app.data.local.dao.AccountDao
+import com.superate.app.data.local.dao.DeviceSessionDao
 import com.superate.app.data.local.entity.AccountEntity
+import com.superate.app.data.local.entity.DeviceSessionEntity
+import com.superate.app.data.remote.DeviceSessionRecord
+import com.superate.app.data.remote.SupabaseDeviceSessionRemoteDataSource
 import com.superate.app.data.remote.SupabaseProfileRemoteDataSource
 import com.superate.app.domain.model.AccountState
 import com.superate.app.domain.repository.SessionRepository
@@ -20,14 +25,29 @@ import kotlinx.coroutines.flow.asStateFlow
 class RoomSupabaseSessionRepository(
     private val supabase: SupabaseClient,
     private val accountDao: AccountDao,
+    private val deviceSessionDao: DeviceSessionDao,
+    private val deviceSessionRemote: SupabaseDeviceSessionRemoteDataSource,
+    private val identityStore: DeviceSessionIdentityStore,
+    private val deviceLabel: String,
     private val profileRemote: SupabaseProfileRemoteDataSource
 ) : SessionRepository {
     private val sessionState = MutableStateFlow<SessionSnapshot?>(null)
 
     override fun observeSession(): Flow<SessionSnapshot?> = sessionState.asStateFlow()
 
-    override suspend fun refreshSession(): Result<SessionSnapshot> = runCatching {
+    override suspend fun refreshSession(disconnectSessionId: String?): Result<SessionSnapshot> = runCatching {
         val authUser = supabase.auth.retrieveUserForCurrentSession(updateSession = true)
+        val registered = deviceSessionRemote.register(
+            sessionId = identityStore.sessionId(),
+            deviceId = identityStore.deviceId(),
+            deviceLabel = deviceLabel,
+            disconnectSessionId = disconnectSessionId
+        )
+        identityStore.replaceSessionId(registered.sessionId)
+        deviceSessionDao.upsert(registered.toEntity("USER"))
+        deviceSessionRemote.list().forEach { record ->
+            deviceSessionDao.upsert(record.toEntity(if (record.sessionId == registered.sessionId) "USER" else "USER"))
+        }
         val profile = profileRemote.fetchMyProfile(authUser.id)
         require(profile.userId == authUser.id) {
             "El perfil remoto no corresponde a la sesión autenticada."
@@ -40,6 +60,7 @@ class RoomSupabaseSessionRepository(
         val existing = accountDao.findById(profile.userId)
         val now = System.currentTimeMillis()
         val role = if (profile.adminRole == "USER") "USER" else "ADMIN"
+        deviceSessionDao.upsert(registered.toEntity(role))
         accountDao.upsert(
             AccountEntity(
                 userId = profile.userId,
@@ -68,10 +89,24 @@ class RoomSupabaseSessionRepository(
 
     override suspend fun signOut() {
         try {
+            identityStore.currentSessionId()?.let { sessionId ->
+                runCatching { deviceSessionRemote.revoke(sessionId) }
+            }
             supabase.auth.signOut()
         } finally {
+            identityStore.clearSessionId()
             sessionState.value = null
         }
+    }
+
+    suspend fun activeDeviceSessions(): List<DeviceSessionRecord> =
+        deviceSessionRemote.list().also { records ->
+            records.forEach { deviceSessionDao.upsert(it.toEntity("USER")) }
+        }
+
+    suspend fun revokeDeviceSession(sessionId: String) {
+        deviceSessionRemote.revoke(sessionId)
+        deviceSessionDao.revoke(sessionId, System.currentTimeMillis())
     }
 
     suspend fun updateUsername(username: String): Result<SessionSnapshot> = runCatching {
@@ -85,6 +120,22 @@ class RoomSupabaseSessionRepository(
     }
 
     suspend fun cachedAccount(userId: String): AccountEntity? = accountDao.findById(userId)
+
+    private fun DeviceSessionRecord.toEntity(role: String) = DeviceSessionEntity(
+        sessionId = sessionId,
+        userId = userId,
+        deviceId = deviceId,
+        role = role,
+        createdAtEpochMillis = createdAtEpochMillis,
+        lastSeenAtEpochMillis = lastSeenAtEpochMillis,
+        revokedAtEpochMillis = revokedAtEpochMillis,
+        // A signed offline lease is intentionally not issued in this block.
+        leaseIssuedAtEpochMillis = createdAtEpochMillis,
+        leaseExpiresAtEpochMillis = createdAtEpochMillis,
+        authorizationVersion = authorizationVersion,
+        signedLeasePayload = null,
+        leaseSignature = null
+    )
 
     private fun String.toAccountState(): AccountState = when (lowercase()) {
         "pending" -> AccountState.PENDING
