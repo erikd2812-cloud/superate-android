@@ -1,10 +1,14 @@
 package com.superate.app
 
 import android.content.Intent
+import android.graphics.BitmapFactory
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -14,6 +18,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
@@ -30,11 +35,16 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.size
 import com.superate.app.ui.theme.SuperateTheme
 import com.superate.app.data.remote.PasswordUpdatedButGlobalRevocationFailedException
 import com.superate.app.data.repository.DeviceSessionLimitException
@@ -176,8 +186,48 @@ private fun AccountSessionScreen(
     var username by remember(snapshot.username) { mutableStateOf(snapshot.username) }
     var publicName by remember(snapshot.displayName) { mutableStateOf(snapshot.displayName) }
     var message by remember { mutableStateOf<String?>(null) }
+    var messageIsError by remember { mutableStateOf(true) }
     var loading by remember { mutableStateOf(false) }
+    var photoBitmap by remember { mutableStateOf<ImageBitmap?>(null) }
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    val photoRepository = (context.applicationContext as? SuperateApplication)?.profilePhotoRepository
+
+    LaunchedEffect(snapshot.userId, snapshot.profilePhotoRemoteKey, photoRepository) {
+        val bytes = if (snapshot.profilePhotoRemoteKey == null) null
+            else photoRepository?.loadPhoto(snapshot.userId, snapshot.profilePhotoRemoteKey)
+        photoBitmap = bytes?.let { BitmapFactory.decodeByteArray(it, 0, it.size)?.asImageBitmap() }
+    }
+
+    val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) {
+            scope.launch {
+                loading = true
+                message = null
+                try {
+                    val mimeType = context.contentResolver.getType(uri)
+                        ?: throw IllegalArgumentException("No se pudo identificar el formato de la imagen.")
+                    val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                        ?: throw IllegalStateException("No se pudo leer la imagen seleccionada.")
+                    if (bytes.size > 5 * 1024 * 1024) {
+                        throw IllegalArgumentException("La fotografía debe pesar como máximo 5 MB.")
+                    }
+                    val repository = photoRepository
+                        ?: throw IllegalStateException("El servicio de fotografías no está configurado.")
+                    repository.updatePhoto(snapshot.userId, bytes, mimeType)
+                    val updated = sessionRepository?.refreshSession()?.getOrThrow()
+                    if (updated != null) onUpdated(updated)
+                    messageIsError = false
+                    message = "Fotografía actualizada y sincronizada."
+                } catch (error: Exception) {
+                    messageIsError = true
+                    message = error.message ?: "No se pudo actualizar la fotografía."
+                } finally {
+                    loading = false
+                }
+            }
+        }
+    }
 
     Column(
         modifier = Modifier
@@ -188,6 +238,59 @@ private fun AccountSessionScreen(
     ) {
         Text("Supérate", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
         Text("Sesión autenticada y perfil sincronizado", modifier = Modifier.padding(top = 6.dp, bottom = 20.dp))
+        Text("Fotografía de perfil")
+        if (photoBitmap != null) {
+            Image(
+                bitmap = photoBitmap!!,
+                contentDescription = "Fotografía de perfil",
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.padding(top = 8.dp, bottom = 8.dp).size(112.dp).clip(CircleShape)
+            )
+        } else {
+            Text("Sin fotografía de perfil", modifier = Modifier.padding(vertical = 12.dp))
+        }
+        Button(
+            enabled = !loading && photoRepository != null,
+            onClick = { photoPicker.launch("image/*") },
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text("Cambiar fotografía")
+        }
+        if (snapshot.profilePhotoRemoteKey != null) {
+            TextButton(
+                enabled = !loading && photoRepository != null,
+                onClick = {
+                    val repository = photoRepository ?: return@TextButton
+                    loading = true
+                    scope.launch {
+                        try {
+                            repository.removePhoto(snapshot.userId)
+                            val updated = sessionRepository?.refreshSession()?.getOrThrow()
+                            if (updated != null) onUpdated(updated)
+                            photoBitmap = null
+                            messageIsError = false
+                            message = "Fotografía eliminada."
+                        } catch (error: Exception) {
+                            messageIsError = true
+                            message = error.message ?: "No se pudo eliminar la fotografía."
+                        } finally {
+                            loading = false
+                        }
+                    }
+                },
+                modifier = Modifier.align(Alignment.End)
+            ) {
+                Text("Quitar fotografía")
+            }
+        }
+        Text(
+            "Solo tú y la administración pueden verla. No aparece en el chat grupal ni en perfiles públicos. " +
+                "Los usuarios pueden cambiarla una vez cada 30 días; volver a seleccionar la misma imagen no consume el plazo. " +
+                "La administración puede modificar fotografías sin ese límite.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(bottom = 18.dp)
+        )
         Text("Estado de cuenta: ${snapshot.accountState.name}")
         Text("Tipo de cuenta: ${snapshot.role}")
         Text("ID de usuario: ${snapshot.userId}", style = MaterialTheme.typography.bodySmall)
@@ -223,8 +326,10 @@ private fun AccountSessionScreen(
                         if (publicName != snapshot.displayName) {
                             onUpdated(repository.updatePublicName(publicName).getOrThrow())
                         }
+                        messageIsError = false
                         message = "Perfil actualizado y sincronizado."
                     } catch (error: Exception) {
+                        messageIsError = true
                         message = error.message ?: "No se pudo actualizar el perfil."
                     } finally {
                         loading = false
@@ -236,7 +341,11 @@ private fun AccountSessionScreen(
             Text(if (loading) "Guardando…" else "Guardar perfil")
         }
         message?.let {
-            Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 10.dp))
+            Text(
+                it,
+                color = if (messageIsError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                modifier = Modifier.padding(top = 10.dp)
+            )
         }
         Spacer(modifier = Modifier.height(20.dp))
         when (snapshot.accountState) {
@@ -254,6 +363,7 @@ private fun AccountSessionScreen(
                         sessionRepository?.signOut()
                         onSignedOut()
                     } catch (error: Exception) {
+                        messageIsError = true
                         message = error.message ?: "No se pudo revocar la sesión en el servidor. Mantuvimos la sesión abierta para reintentar."
                     }
                 }
