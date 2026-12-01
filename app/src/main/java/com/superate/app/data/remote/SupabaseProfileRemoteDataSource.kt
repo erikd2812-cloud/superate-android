@@ -17,7 +17,7 @@ class SupabaseProfileRemoteDataSource(
         val rows = supabase.from("user_access")
             .select(
                 Columns.raw(
-                    "user_id,username,email,display_name,public_name,status,admin_role,authorization_version"
+                    "user_id,username,email,display_name,public_name,status,admin_role,authorization_version,profile_photo_key,profile_photo_updated_at"
                 )
             ) {
                 filter { eq("user_id", userId) }
@@ -60,7 +60,9 @@ class SupabaseProfileRemoteDataSource(
         @SerialName("public_name") val publicName: String? = null,
         val status: String,
         @SerialName("admin_role") val adminRole: String,
-        @SerialName("authorization_version") val authorizationVersion: Long
+        @SerialName("authorization_version") val authorizationVersion: Long,
+        @SerialName("profile_photo_key") val profilePhotoKey: String? = null,
+        @SerialName("profile_photo_updated_at") val profilePhotoUpdatedAt: String? = null
     )
 
     private companion object {
