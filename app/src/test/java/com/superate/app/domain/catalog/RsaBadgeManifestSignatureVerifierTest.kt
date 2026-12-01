@@ -10,14 +10,14 @@ class RsaBadgeManifestSignatureVerifierTest {
     private val verifier = BadgeManifestVerifier(RsaBadgeManifestSignatureVerifier())
 
     @Test
-    fun acceptsManifestSignedByPinnedDevPrivateKey() {
+    fun acceptsManifestSignedByPinnedPrivateKey() {
         val manifest = SignedBadgeManifest(
             catalogVersion = 123456789L,
             entries = listOf(
                 BadgeManifestEntry("AD001", "0".repeat(64))
             ),
             signature = Base64.getDecoder().decode(
-                "BuBzu5WG4yFhAho2pqOqV0kLV8dAnPdOIxXPM/DLF/tWbe8sKj9Z5+C1zh2OV1ZUzYpng8pAcx9R1udLjObKiDrKR5lwTkkfhqtqWtbamzietd/tEwVD5uCcyZYL1dYl9YGzQSLlEwFpZXPofMN2M4yjujIhOTAQHUp5/o4BGCwIf3tMYxOAwSlaOSASS2OYBze0EAVoBFuZLAHEFXNvVohM+Q9HBezcyNqnDJ9xzObzc3RYkixYByNiVDLnouD1QF05S27KtYEO2uFH76f5qsuc/iZlmUBhKwka04AOTX0Yybg+2qwbR0zdOfvPMfN6Euupe41qY31tzdjR6OGOqA=="
+                "AfChGW7OBDvGBj4VgnXSuqbytqBmqWf1DHT8HspsxvXeXqFIFy/WvK1EFfPyxBL+ptvQn+Gg07m4q9Lo59lefPCM7s66gAzOnOH3Zy77wCI5xzqZI5As1MHlDDx167BuQU3KEPpddAGiTxoNgUPItDHvBsztm4pgS/CaEGjGvgXP/NTicAkWDtq/MwG09ZdVmC533Xs2UEvgABuLj1xxYWhiajzPNv/fCaa75HrEeLMuUqlBT93dUJze/k9p3Jq/ev+mchCrVMq7Iw/c4CR8zqY8QBlog208V4GNdPW4zpxaSR2ZGGkNZyMxhmmV9BA4NXjhM4wmJPZ1Rxe25cHQ+A=="
             )
         )
         assertNotNull(verifier.verify(manifest))
@@ -29,7 +29,7 @@ class RsaBadgeManifestSignatureVerifierTest {
             catalogVersion = 123456789L,
             entries = listOf(BadgeManifestEntry("AD001", "1".repeat(64))),
             signature = Base64.getDecoder().decode(
-                "BuBzu5WG4yFhAho2pqOqV0kLV8dAnPdOIxXPM/DLF/tWbe8sKj9Z5+C1zh2OV1ZUzYpng8pAcx9R1udLjObKiDrKR5lwTkkfhqtqWtbamzietd/tEwVD5uCcyZYL1dYl9YGzQSLlEwFpZXPofMN2M4yjujIhOTAQHUp5/o4BGCwIf3tMYxOAwSlaOSASS2OYBze0EAVoBFuZLAHEFXNvVohM+Q9HBezcyNqnDJ9xzObzc3RYkixYByNiVDLnouD1QF05S27KtYEO2uFH76f5qsuc/iZlmUBhKwka04AOTX0Yybg+2qwbR0zdOfvPMfN6Euupe41qY31tzdjR6OGOqA=="
+                "AfChGW7OBDvGBj4VgnXSuqbytqBmqWf1DHT8HspsxvXeXqFIFy/WvK1EFfPyxBL+ptvQn+Gg07m4q9Lo59lefPCM7s66gAzOnOH3Zy77wCI5xzqZI5As1MHlDDx167BuQU3KEPpddAGiTxoNgUPItDHvBsztm4pgS/CaEGjGvgXP/NTicAkWDtq/MwG09ZdVmC533Xs2UEvgABuLj1xxYWhiajzPNv/fCaa75HrEeLMuUqlBT93dUJze/k9p3Jq/ev+mchCrVMq7Iw/c4CR8zqY8QBlog208V4GNdPW4zpxaSR2ZGGkNZyMxhmmV9BA4NXjhM4wmJPZ1Rxe25cHQ+A=="
             )
         )
         assertFalse(verifier.verify(manifest) != null)
