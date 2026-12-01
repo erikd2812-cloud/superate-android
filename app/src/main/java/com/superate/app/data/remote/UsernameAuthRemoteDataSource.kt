@@ -3,6 +3,7 @@ package com.superate.app.data.remote
 import com.superate.app.BuildConfig
 import io.github.jan.supabase.SupabaseClient
 import io.github.jan.supabase.auth.auth
+import io.github.jan.supabase.auth.SignOutScope
 import io.github.jan.supabase.auth.providers.builtin.Email
 import io.github.jan.supabase.auth.user.UserSession
 import io.ktor.client.HttpClient
@@ -28,6 +29,9 @@ import kotlinx.serialization.json.put
  * Resolves a username server-side and imports the returned Supabase session into Auth.
  * The email address is never returned to or stored by the Android client.
  */
+class PasswordUpdatedButGlobalRevocationFailedException(cause: Throwable) :
+    IllegalStateException("La contraseña se actualizó, pero no se pudo confirmar el cierre de las demás sesiones.", cause)
+
 class UsernameAuthRemoteDataSource(
     private val supabase: SupabaseClient
 ) {
@@ -150,7 +154,14 @@ class UsernameAuthRemoteDataSource(
         supabase.auth.updateUser {
             password = newPassword
         }
-        supabase.auth.signOut()
+        try {
+            // Password recovery must invalidate refresh sessions on every device.
+            supabase.auth.signOut(SignOutScope.GLOBAL)
+        } catch (error: Exception) {
+            // Do not leave the recovery session active on this device if global revocation fails.
+            runCatching { supabase.auth.signOut() }
+            throw PasswordUpdatedButGlobalRevocationFailedException(error)
+        }
     }
 
     suspend fun signOut() {
