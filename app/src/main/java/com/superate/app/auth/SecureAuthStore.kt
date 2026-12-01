@@ -46,12 +46,14 @@ class SecureAuthStore(private val context: Context) {
 
     fun read(): StoredAuthSession? = runCatching {
         val json = JSONObject(decrypt("session_blob") ?: return null)
+        val accessToken = json.getString("access_token")
+        val userId = json.optString("user_id").ifBlank { subjectFromJwt(accessToken) ?: return null }
         StoredAuthSession(
-            accessToken = json.getString("access_token"),
+            accessToken = accessToken,
             refreshToken = json.getString("refresh_token"),
             expiresAtEpochSeconds = json.getLong("expires_at"),
             sessionId = json.getString("session_id"),
-            userId = json.getString("user_id")
+            userId = userId
         )
     }.getOrNull()
 
@@ -117,6 +119,12 @@ class SecureAuthStore(private val context: Context) {
             .remove("offline_mode")
             .apply()
     }
+
+    private fun subjectFromJwt(token: String): String? = runCatching {
+        val payload = token.split(".").getOrNull(1) ?: return null
+        val decoded = Base64.decode(payload, Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING)
+        JSONObject(String(decoded, Charsets.UTF_8)).optString("sub").takeIf { it.isNotBlank() }
+    }.getOrNull()
 
     private fun encrypt(value: String): String {
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
