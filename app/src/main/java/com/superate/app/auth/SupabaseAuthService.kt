@@ -253,8 +253,14 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
         "Sesión iniciada y dispositivo autorizado."
     }
 
+    fun isOfflineSession(): Boolean = store.isOfflineMode()
+
     suspend fun logout(): String = withContext(Dispatchers.IO) {
         val session = store.read()
+        if (session != null && store.isOfflineMode()) {
+            store.clear()
+            return@withContext "Sesión cerrada en este dispositivo. La revocación del servidor se completará cuando vuelvas a conectarte e inicies sesión."
+        }
         if (session != null) {
             val revoked = request(
                 "/rest/v1/rpc/revoke_device_session",
