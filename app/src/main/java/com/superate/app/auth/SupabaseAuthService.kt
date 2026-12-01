@@ -154,11 +154,13 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
         if (disconnectSessionId != null) registerBody.put("p_disconnect_session_id", disconnectSessionId)
         val registration = request("/rest/v1/rpc/register_device_session", "POST", registerBody, accessToken)
         if (registration.code !in 200..299) {
-            request("/auth/v1/logout", "POST", JSONObject(), accessToken)
             val serverMessage = registration.body.optString("message")
             if (serverMessage.contains("DEVICE_SESSION_LIMIT_REACHED", ignoreCase = true) && disconnectSessionId == null) {
-                throw DeviceSessionLimitException(listDeviceSessions(accessToken))
+                val activeSessions = listDeviceSessions(accessToken)
+                request("/auth/v1/logout", "POST", JSONObject(), accessToken)
+                throw DeviceSessionLimitException(activeSessions)
             }
+            request("/auth/v1/logout", "POST", JSONObject(), accessToken)
             throw IllegalStateException(deviceSessionError(registration.body))
         }
 
