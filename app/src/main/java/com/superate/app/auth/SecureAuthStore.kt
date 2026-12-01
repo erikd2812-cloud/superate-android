@@ -14,7 +14,8 @@ import javax.crypto.spec.GCMParameterSpec
 data class StoredAuthSession(
     val accessToken: String,
     val refreshToken: String,
-    val expiresAtEpochSeconds: Long
+    val expiresAtEpochSeconds: Long,
+    val sessionId: String
 )
 
 class SecureAuthStore(context: Context) {
@@ -34,6 +35,7 @@ class SecureAuthStore(context: Context) {
             .put("access_token", session.accessToken)
             .put("refresh_token", session.refreshToken)
             .put("expires_at", session.expiresAtEpochSeconds)
+            .put("session_id", session.sessionId)
             .toString()
             .toByteArray(Charsets.UTF_8)
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
@@ -55,7 +57,8 @@ class SecureAuthStore(context: Context) {
         StoredAuthSession(
             accessToken = json.getString("access_token"),
             refreshToken = json.getString("refresh_token"),
-            expiresAtEpochSeconds = json.getLong("expires_at")
+            expiresAtEpochSeconds = json.getLong("expires_at"),
+            sessionId = json.getString("session_id")
         )
     }.getOrNull()
 
