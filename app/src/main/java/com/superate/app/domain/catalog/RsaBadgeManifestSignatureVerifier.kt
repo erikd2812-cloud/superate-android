@@ -1,6 +1,6 @@
 package com.superate.app.domain.catalog
 
-import android.util.Base64
+import java.util.Base64
 import java.security.KeyFactory
 import java.security.Signature
 import java.security.spec.X509EncodedKeySpec
@@ -9,7 +9,7 @@ import java.security.spec.X509EncodedKeySpec
 class RsaBadgeManifestSignatureVerifier : BadgeManifestSignatureVerifier {
     override fun verify(canonicalPayload: ByteArray, signature: ByteArray): Boolean {
         return try {
-            val keyBytes = Base64.decode(PUBLIC_KEY_DER_BASE64, Base64.DEFAULT)
+            val keyBytes = Base64.getDecoder().decode(PUBLIC_KEY_DER_BASE64)
             val publicKey = KeyFactory.getInstance("RSA")
                 .generatePublic(X509EncodedKeySpec(keyBytes))
             Signature.getInstance("SHA256withRSA").run {
