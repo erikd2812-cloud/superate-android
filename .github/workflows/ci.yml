@@ -82,7 +82,7 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-      - name: Upload unsigned release APK artifact
+      - name: Upload release APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: superate-release-apk
