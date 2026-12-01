@@ -81,7 +81,8 @@ object OfflineLeasePolicy {
         if (lease.expiresAtEpochMillis <= nowEpochMillis) return false
         if (lease.expiresAtEpochMillis <= lease.issuedAtEpochMillis) return false
         if (lease.expiresAtEpochMillis - lease.issuedAtEpochMillis > OFFLINE_LEASE_MAX_AGE_MILLIS) return false
-        if (lease.signedPayload != lease.canonicalPayload() || lease.signature.isBlank()) return false
+        val canonical = runCatching { lease.canonicalPayload() }.getOrNull() ?: return false
+        if (lease.signedPayload != canonical || lease.signature.isBlank()) return false
         return signatureVerifier.verify(lease.signedPayload, lease.signature)
     }
 }
