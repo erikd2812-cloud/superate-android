@@ -12,6 +12,16 @@ import java.util.UUID
 
 private const val EMAIL_CONFIRMATION_REDIRECT = "superate://auth?flow=confirmation"
 
+data class DeviceSessionInfo(
+    val sessionId: String,
+    val deviceLabel: String,
+    val lastSeenAt: String
+)
+
+class DeviceSessionLimitException(
+    val activeSessions: List<DeviceSessionInfo>
+) : IllegalStateException("Has alcanzado el límite de dispositivos. Elige cuál desconectar para continuar.")
+
 class SupabaseAuthService(private val store: SecureAuthStore) {
     private val baseUrl = BuildConfig.SUPABASE_URL.trimEnd('/')
     private val anonKey = BuildConfig.SUPABASE_ANON_KEY
@@ -115,7 +125,7 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
         true
     }
 
-    suspend fun login(username: String, password: String): String = withContext(Dispatchers.IO) {
+    suspend fun login(username: String, password: String, disconnectSessionId: String? = null): String = withContext(Dispatchers.IO) {
         val body = JSONObject()
             .put("username", username.trim().lowercase())
             .put("password", password)
@@ -141,10 +151,14 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
             .put("p_session_id", sessionId)
             .put("p_device_id", deviceId)
             .put("p_device_label", deviceLabel)
+        if (disconnectSessionId != null) registerBody.put("p_disconnect_session_id", disconnectSessionId)
         val registration = request("/rest/v1/rpc/register_device_session", "POST", registerBody, accessToken)
         if (registration.code !in 200..299) {
-            // Do not retain a usable local session if server-side device authorization failed.
             request("/auth/v1/logout", "POST", JSONObject(), accessToken)
+            val serverMessage = registration.body.optString("message")
+            if (serverMessage.contains("DEVICE_SESSION_LIMIT_REACHED", ignoreCase = true) && disconnectSessionId == null) {
+                throw DeviceSessionLimitException(listDeviceSessions(accessToken))
+            }
             throw IllegalStateException(deviceSessionError(registration.body))
         }
 
@@ -218,6 +232,28 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
             "message",
             "Si la cuenta existe y está habilitada, recibirás instrucciones para recuperar el acceso."
         )
+    }
+
+
+    private fun listDeviceSessions(accessToken: String): List<DeviceSessionInfo> {
+        val result = request("/rest/v1/rpc/list_device_sessions", "POST", JSONObject(), accessToken)
+        if (result.code !in 200..299) {
+            throw IllegalStateException("No se pudieron consultar los dispositivos autorizados.")
+        }
+        val rows = org.json.JSONArray(result.raw)
+        return List(rows.length()) { index ->
+            val row = rows.getJSONObject(index)
+            DeviceSessionInfo(
+                sessionId = row.getString("session_id"),
+                deviceLabel = row.optString("device_label", "Dispositivo Android"),
+                lastSeenAt = row.optString("last_seen_at")
+            )
+        }.filter { session ->
+            (0 until rows.length()).any { index ->
+                val row = rows.optJSONObject(index)
+                row?.optString("session_id") == session.sessionId && row.isNull("revoked_at")
+            }
+        }
     }
 
     private data class HttpResult(val code: Int, val body: JSONObject, val raw: String)
