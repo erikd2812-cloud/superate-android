@@ -30,7 +30,7 @@ class SuperateApplication : Application() {
         RoomOutboxRepository(database.outboxDao())
     }
 
-    private val badgeAssetStore: BadgeAssetStore by lazy {
+    val badgeAssetStore: BadgeAssetStore by lazy {
         BadgeAssetStore(this)
     }
 
@@ -42,6 +42,8 @@ class SuperateApplication : Application() {
             repository = specialtyRepository
         )
     }
+
+    suspend fun synchronizeCatalog() = catalogSyncCoordinator.synchronize()
 
     override fun onCreate() {
         super.onCreate()
