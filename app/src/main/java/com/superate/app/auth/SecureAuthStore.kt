@@ -20,7 +20,8 @@ data class StoredAuthSession(
     val userId: String
 )
 
-class SecureAuthStore(context: Context) {
+class SecureAuthStore(private val context: Context) {
+    private val offlineClock = OfflineLeaseClock(context)
     private val preferences = context.getSharedPreferences("superate_auth_secure", Context.MODE_PRIVATE)
     private val alias = "superate_auth_aes_gcm_v1"
 
@@ -54,7 +55,8 @@ class SecureAuthStore(context: Context) {
         )
     }.getOrNull()
 
-    fun saveOfflineLease(lease: OfflineLease, anchor: TrustedTimeAnchor) {
+    fun saveOfflineLease(lease: OfflineLease, serverEpochMillis: Long): Boolean {
+        val anchor = offlineClock.newAnchor(serverEpochMillis) ?: return false
         val leaseJson = JSONObject()
             .put("issued_at", lease.issuedAtEpochMillis)
             .put("expires_at", lease.expiresAtEpochMillis)
@@ -74,7 +76,10 @@ class SecureAuthStore(context: Context) {
             .putString("trusted_time_blob", encrypt(anchorJson))
             .putBoolean("offline_mode", false)
             .apply()
+        return true
     }
+
+    fun trustedNowEpochMillis(): Long? = readTrustedTimeAnchor()?.let(offlineClock::trustedNow)
 
     fun readOfflineLease(): OfflineLease? = runCatching {
         val json = JSONObject(decrypt("offline_lease_blob") ?: return null)
