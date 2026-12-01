@@ -38,6 +38,8 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.superate.app.auth.SecureAuthStore
 import com.superate.app.auth.SupabaseAuthService
+import com.superate.app.auth.DeviceSessionInfo
+import com.superate.app.auth.DeviceSessionLimitException
 import com.superate.app.ui.theme.SuperateTheme
 import kotlinx.coroutines.launch
 
@@ -227,12 +229,35 @@ private fun LoginScreen(
     var message by remember { mutableStateOf<String?>(null) }
     var messageIsError by remember { mutableStateOf(true) }
     var busy by remember { mutableStateOf(false) }
+    var sessionsToDisconnect by remember { mutableStateOf<List<DeviceSessionInfo>>(emptyList()) }
     val scope = rememberCoroutineScope()
+
+    suspend fun attemptLogin(disconnectSessionId: String? = null) {
+        busy = true
+        message = null
+        try {
+            authService.login(username, password, disconnectSessionId)
+            sessionsToDisconnect = emptyList()
+            messageIsError = false
+            message = "Sesión iniciada y dispositivo autorizado."
+            onLoginSuccess()
+        } catch (error: Exception) {
+            messageIsError = true
+            if (error is DeviceSessionLimitException) {
+                sessionsToDisconnect = error.activeSessions
+                message = error.message
+            } else {
+                message = error.message ?: "No se pudo iniciar sesión."
+            }
+        } finally {
+            busy = false
+        }
+    }
 
     AuthPage("Bienvenido", "Inicia sesión con tu nombre de usuario.", onBack) {
         OutlinedTextField(
             value = username,
-            onValueChange = { username = it; message = null },
+            onValueChange = { username = it; message = null; sessionsToDisconnect = emptyList() },
             label = { Text("Nombre de usuario") },
             singleLine = true,
             enabled = !busy,
@@ -241,7 +266,7 @@ private fun LoginScreen(
         Spacer(modifier = Modifier.height(12.dp))
         OutlinedTextField(
             value = password,
-            onValueChange = { password = it; message = null },
+            onValueChange = { password = it; message = null; sessionsToDisconnect = emptyList() },
             label = { Text("Contraseña") },
             singleLine = true,
             enabled = !busy,
@@ -258,21 +283,7 @@ private fun LoginScreen(
                     messageIsError = true
                     message = validationError
                 } else {
-                    busy = true
-                    message = null
-                    scope.launch {
-                        try {
-                            authService.login(username, password)
-                            messageIsError = false
-                            message = "Sesión iniciada y dispositivo autorizado."
-                            onLoginSuccess()
-                        } catch (error: Exception) {
-                            messageIsError = true
-                            message = error.message ?: "No se pudo iniciar sesión."
-                        } finally {
-                            busy = false
-                        }
-                    }
+                    scope.launch { attemptLogin() }
                 }
             },
             enabled = !busy,
@@ -287,6 +298,22 @@ private fun LoginScreen(
                 style = MaterialTheme.typography.bodySmall,
                 modifier = Modifier.padding(top = 16.dp)
             )
+        }
+        if (sessionsToDisconnect.isNotEmpty()) {
+            Text(
+                "Para continuar, selecciona expresamente el dispositivo que deseas desconectar:",
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.padding(top = 18.dp)
+            )
+            sessionsToDisconnect.forEach { session ->
+                OutlinedButton(
+                    onClick = { scope.launch { attemptLogin(session.sessionId) } },
+                    enabled = !busy,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Desconectar ${session.deviceLabel}")
+                }
+            }
         }
     }
 }
