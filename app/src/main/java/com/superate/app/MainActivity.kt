@@ -48,6 +48,7 @@ import androidx.compose.foundation.layout.size
 import com.superate.app.ui.theme.SuperateTheme
 import com.superate.app.data.remote.PasswordUpdatedButGlobalRevocationFailedException
 import com.superate.app.data.repository.DeviceSessionLimitException
+import com.superate.app.data.remote.DeviceSessionRecord
 import com.superate.app.data.repository.RoomSupabaseSessionRepository
 import com.superate.app.domain.model.AccountState
 import com.superate.app.domain.repository.SessionSnapshot
@@ -189,6 +190,8 @@ private fun AccountSessionScreen(
     var messageIsError by remember { mutableStateOf(true) }
     var loading by remember { mutableStateOf(false) }
     var photoBitmap by remember { mutableStateOf<ImageBitmap?>(null) }
+    var deviceSessions by remember { mutableStateOf<List<DeviceSessionRecord>>(emptyList()) }
+    val currentDeviceId = sessionRepository?.currentDeviceId()
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val photoRepository = (context.applicationContext as? SuperateApplication)?.profilePhotoRepository
@@ -197,6 +200,12 @@ private fun AccountSessionScreen(
         val bytes = if (snapshot.profilePhotoRemoteKey == null) null
             else photoRepository?.loadPhoto(snapshot.userId, snapshot.profilePhotoRemoteKey)
         photoBitmap = bytes?.let { BitmapFactory.decodeByteArray(it, 0, it.size)?.asImageBitmap() }
+    }
+
+    LaunchedEffect(snapshot.userId, sessionRepository) {
+        deviceSessions = runCatching {
+            sessionRepository?.activeDeviceSessions(snapshot.userId).orEmpty()
+        }.getOrDefault(emptyList())
     }
 
     val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
@@ -291,6 +300,51 @@ private fun AccountSessionScreen(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(bottom = 18.dp)
         )
+        Text("Dispositivos conectados", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+        if (deviceSessions.isEmpty()) {
+            Text("No se pudieron cargar los dispositivos o no hay sesiones registradas.", style = MaterialTheme.typography.bodySmall)
+        } else {
+            deviceSessions.filter { it.revokedAtEpochMillis == null }.forEach { device ->
+                val isCurrentDevice = device.deviceId == currentDeviceId
+                Column(modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+                    Text(
+                        if (isCurrentDevice) "${device.deviceLabel} · Este dispositivo"
+                        else device.deviceLabel,
+                        fontWeight = FontWeight.Medium
+                    )
+                    Text(
+                        "Última actividad: ${java.time.Instant.ofEpochMilli(device.lastSeenAtEpochMillis)}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    if (!isCurrentDevice) {
+                        TextButton(
+                            enabled = !loading && sessionRepository != null,
+                            onClick = {
+                                val repository = sessionRepository ?: return@TextButton
+                                loading = true
+                                scope.launch {
+                                    try {
+                                        repository.revokeDeviceSession(device.sessionId)
+                                        deviceSessions = repository.activeDeviceSessions(snapshot.userId)
+                                        messageIsError = false
+                                        message = "Dispositivo desconectado."
+                                    } catch (error: Exception) {
+                                        messageIsError = true
+                                        message = error.message ?: "No se pudo desconectar el dispositivo."
+                                    } finally {
+                                        loading = false
+                                    }
+                                }
+                            }
+                        ) {
+                            Text("Desconectar dispositivo")
+                        }
+                    }
+                }
+            }
+        }
+        Spacer(modifier = Modifier.height(12.dp))
         Text("Estado de cuenta: ${snapshot.accountState.name}")
         Text("Tipo de cuenta: ${snapshot.role}")
         Text("ID de usuario: ${snapshot.userId}", style = MaterialTheme.typography.bodySmall)
