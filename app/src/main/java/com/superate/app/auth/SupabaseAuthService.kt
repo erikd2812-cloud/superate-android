@@ -79,12 +79,15 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
     suspend fun logout(): String = withContext(Dispatchers.IO) {
         val session = store.read()
         if (session != null) {
-            request(
+            val revoked = request(
                 "/rest/v1/rpc/revoke_device_session",
                 "POST",
                 JSONObject().put("p_session_id", session.sessionId),
                 session.accessToken
             )
+            if (revoked.code !in 200..299) {
+                throw IllegalStateException("No se pudo revocar la sesión en el servidor. Se conserva la sesión local para evitar dejar un dispositivo autorizado sin control.")
+            }
             request("/auth/v1/logout", "POST", JSONObject(), session.accessToken)
         }
         store.clear()
