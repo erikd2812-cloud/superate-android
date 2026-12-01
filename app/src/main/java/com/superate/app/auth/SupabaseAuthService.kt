@@ -7,7 +7,10 @@ import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
+import java.net.URLEncoder
 import java.util.UUID
+
+private const val EMAIL_CONFIRMATION_REDIRECT = "superate://auth?flow=confirmation"
 
 class SupabaseAuthService(private val store: SecureAuthStore) {
     private val baseUrl = BuildConfig.SUPABASE_URL.trimEnd('/')
@@ -25,7 +28,8 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
                         .put("public_name", fullName.trim())
                         .put("username", username.trim().lowercase())
                 )
-            val result = request("/auth/v1/signup", "POST", body, null)
+            val redirect = URLEncoder.encode(EMAIL_CONFIRMATION_REDIRECT, "UTF-8")
+            val result = request("/auth/v1/signup?redirect_to=$redirect", "POST", body, null)
             if (result.code !in 200..299) {
                 throw IllegalStateException(registrationError(result.body))
             }
@@ -92,6 +96,17 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
         }
         store.clear()
         "Sesión cerrada."
+    }
+
+    suspend fun confirmEmail(accessToken: String): String = withContext(Dispatchers.IO) {
+        val result = request("/auth/v1/user", "GET", JSONObject(), accessToken)
+        if (result.code !in 200..299) {
+            throw IllegalStateException("No se pudo confirmar el correo. El enlace puede haber caducado; solicita uno nuevo.")
+        }
+        if (result.body.optString("email_confirmed_at").isBlank()) {
+            throw IllegalStateException("Supabase todavía no confirma el correo. Abre el enlace original del mensaje e inténtalo otra vez.")
+        }
+        "Correo confirmado. Tu solicitud de cuenta sigue pendiente de aprobación administrativa."
     }
 
     suspend fun updatePassword(accessToken: String, newPassword: String): String = withContext(Dispatchers.IO) {
