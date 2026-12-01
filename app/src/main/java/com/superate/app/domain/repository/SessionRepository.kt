@@ -6,6 +6,8 @@ import kotlinx.coroutines.flow.Flow
 data class SessionSnapshot(
     val userId: String,
     val username: String,
+    val displayName: String,
+    val role: String,
     val accountState: AccountState,
     val authorizationVersion: Long,
     val lastServerValidationEpochMillis: Long
