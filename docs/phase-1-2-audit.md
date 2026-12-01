@@ -19,12 +19,15 @@
 - CI anterior aprobó pruebas unitarias y compilación Debug.
 
 ### Pendiente técnico
+- Corregir la actualización no atómica entre la carpeta de insignias y la transacción Room mediante una estrategia versionada con recuperación tras interrupción.
 - Resolver la posible falta de atomicidad entre la actualización de insignias y Room.
 - Verificar una ejecución real del endpoint firmado y la correspondencia efectiva de `APK_CATALOG_PRIVATE_KEY` con la clave pública fijada en Android.
 
 ## Fase 2 — Cuentas, autenticación y dispositivos
 
 ### Implementado en esta rama
+- Rate limiting persistente en PostgreSQL para login y recuperación; los Edge Functions ya no dependen de contadores en memoria.
+- Login: hasta 8 intentos por IP y 5 por username por minuto; recuperación: hasta 5 por IP y 3 por identificador por minuto. Solo se almacenan hashes SHA-256, no IP ni username en claro.
 - Registro Supabase Auth con redirección de confirmación `superate://auth?flow=confirmation`.
 - Login por username mediante `username-login`; la aprobación de cuenta se valida en servidor.
 - Recuperación por `username-recovery` y deep link de recuperación.
