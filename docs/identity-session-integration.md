@@ -32,3 +32,7 @@ The test transaction was rolled back; no test user or device session remains.
 ## Deliberate boundaries
 
 Signed offline leases, offline account authorization, profile-photo upload/download, and end-to-end Android device testing are not claimed as complete by this change. These require their own implementation and validation. The current CI workflow runs unit tests and the Debug build; it does not perform Android instrumented tests or live Supabase authentication.
+
+## CI coverage
+
+The Android CI workflow is enabled for pushes and pull requests targeting `main` and `feature/block-9-*` branches. The point-2 branch must pass `testDebugUnitTest` and `assembleDebug` at its current HEAD before this point can be considered build-validated.
