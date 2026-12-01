@@ -250,8 +250,12 @@ private fun AccountSessionScreen(
         TextButton(
             onClick = {
                 scope.launch {
-                    runCatching { sessionRepository?.signOut() }
-                    onSignedOut()
+                    try {
+                        sessionRepository?.signOut()
+                        onSignedOut()
+                    } catch (error: Exception) {
+                        message = error.message ?: "No se pudo revocar la sesión en el servidor. Mantuvimos la sesión abierta para reintentar."
+                    }
                 }
             },
             modifier = Modifier.align(Alignment.End)
