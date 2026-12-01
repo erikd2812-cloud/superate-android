@@ -7,5 +7,6 @@ data class Specialty(
     val category: String,
     val level: String?,
     val prerequisiteCodes: List<String>,
-    val badgeAssetName: String?
+    val badgeAssetName: String?,
+    val catalogVersion: Long = 0L
 )
