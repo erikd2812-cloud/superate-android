@@ -8,10 +8,12 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class CatalogSyncCoordinatorTest {
+    private val levels = setOf("I", "II", "III", "IV", "V")
+
     @Test fun rejectsCatalogManifestVersionMismatchBeforeDownloadingBadges() = kotlinx.coroutines.runBlocking {
         val remote = FakeRemote(
             SignedBadgeManifest(8, listOf(BadgeManifestEntry("AA001", "a".repeat(64))), byteArrayOf(1)),
-            CatalogSnapshot(9, emptyList(), emptySet())
+            CatalogSnapshot(9, emptyList(), levels, emptySet())
         )
         val coordinator = CatalogSyncCoordinator(remote,
             BadgeManifestVerifier(BadgeManifestSignatureVerifier { _, _ -> true }), FakeCache(), FakeRepository())
@@ -20,15 +22,14 @@ class CatalogSyncCoordinatorTest {
     }
 
     @Test fun rejectsManifestThatDoesNotCoverCatalogCodes() = kotlinx.coroutines.runBlocking {
-        val levels = listOf("I", "II", "III", "IV", "V")
         val specialties = (1..519).map { index ->
             val code = "AA%03d".format(index)
             Specialty(code, code, "Especialidad $code", "Categoría ${(index - 1) % 11 + 1}",
-                levels[(index - 1) % 5], emptyList(), "$code.jpg")
+                if (index <= 9) levels.elementAt((index - 1) % 5) else null, emptyList(), "$code.jpg")
         }
         val remote = FakeRemote(
             SignedBadgeManifest(8, listOf(BadgeManifestEntry("ZZ999", "a".repeat(64))), byteArrayOf(1)),
-            CatalogSnapshot(8, specialties, emptySet())
+            CatalogSnapshot(8, specialties, levels, emptySet())
         )
         val coordinator = CatalogSyncCoordinator(remote,
             BadgeManifestVerifier(BadgeManifestSignatureVerifier { _, _ -> true }), FakeCache(), FakeRepository())
@@ -49,6 +50,7 @@ class CatalogSyncCoordinatorTest {
     private class FakeRepository : SpecialtyRepository {
         override fun observeCatalog(query: String, category: String?, level: String?): Flow<List<Specialty>> = emptyFlow()
         override fun observeCategories(): Flow<List<String>> = emptyFlow()
+        override fun observeLevels(): Flow<List<String>> = emptyFlow()
         override suspend fun getByCode(code: String): Specialty? = null
         override suspend fun replaceCatalog(snapshot: CatalogSnapshot) = Unit
     }
