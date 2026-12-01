@@ -25,6 +25,6 @@ class RsaOfflineLeaseSignatureVerifier : OfflineLeaseSignatureVerifier {
 
     private companion object {
         // Replaced with the public half of the dedicated OFFLINE_LEASE keypair before release.
-        const val OFFLINE_LEASE_PUBLIC_KEY_DER_BASE64 = "OFFLINE_LEASE_PUBLIC_KEY_NOT_CONFIGURED"
+        const val OFFLINE_LEASE_PUBLIC_KEY_DER_BASE64 = "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA0mUV+QS6M6hRmP1MkcoX2YpGNK8JbAASnTIq0DNfZagDuP6UgEiOPUe5b3Fwo6V8Bb/IKQbkoXnbbu2REbVoVPb1WKSeOwkVoFUMw5oTTsUM/d761IVRILY+eWg4HDV8F8vGUaf0iTcLF3YoXRrTUFzqgCPCkDmC+YT6BDs57BWYmpcQqOjGsDsVLNI5IQI/3dPSJN6bs9f9Lr5+rF1/jVuQXBMW9JNlFBfTcdnKeXOLbniFzC/B+u6tY2xhcm3VbzMigw55YIk6j5/RB616YkPmOTaHkDdJwY8ibbAeaMH9qGrnXzxV0XUvfLXlzQ3R323Q1PM3CRLwmzeskjDgUwIDAQAB"
     }
 }
