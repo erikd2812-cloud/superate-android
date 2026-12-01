@@ -7,16 +7,11 @@ The Android client is deliberately pinned to the isolated project:
 - URL: `https://fhmnovnowavuzcieulkq.supabase.co`
 - Region: `ca-central-1`
 
-The factory rejects any other project URL. It requires a **publishable key** only. Never use a legacy `service_role` key or a Supabase secret key in the APK, Gradle properties, GitHub Actions artifacts, or this repository.
+The development URL and its **publishable** API key are the build defaults. They may be overridden with Gradle properties for local builds, but `SupabaseClientFactory` rejects every URL other than this isolated development project.
 
-For a local build, supply Gradle properties outside source control:
+The `sb_publishable_...` key is public client configuration intended to be embedded in mobile/web apps. It is not a password or service credential. Never use a legacy `service_role` key or a Supabase secret key in the APK, Gradle properties, GitHub Actions artifacts, or this repository.
 
-```properties
-SUPABASE_URL=https://fhmnovnowavuzcieulkq.supabase.co
-SUPABASE_PUBLISHABLE_KEY=sb_publishable_...
-```
-
-The key is public client configuration and does not replace Row Level Security. All authorization and privileged writes remain server-enforced.
+All authorization and privileged writes remain server-enforced through Row Level Security and validated RPCs. A publishable key does not grant database access by itself.
 
 Supabase Auth sessions and PKCE verifiers are encrypted with AES-GCM using a dedicated non-exportable Android Keystore key. They are not stored in Room. Room remains the encrypted offline application database; it must not contain passwords, access tokens, or refresh tokens.
 
