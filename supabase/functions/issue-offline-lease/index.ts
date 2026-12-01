@@ -188,7 +188,6 @@ Deno.serve(async (req: Request) => {
       expires_at_epoch_millis: expiresAt,
       signed_payload: signedPayload,
       signature: encodeBase64(signatureBuffer),
-      server_time_epoch_millis: now,
     });
   } catch (error) {
     console.error("Offline lease issuance failed:", error);
