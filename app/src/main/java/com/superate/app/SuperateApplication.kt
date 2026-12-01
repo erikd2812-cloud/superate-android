@@ -48,7 +48,7 @@ class SuperateApplication : Application() {
         applicationScope.launch {
             // Seed the audited catalog before networking so first launch already has offline data.
             runCatching {
-                CatalogSeedLoader(this@SuperateApplication, specialtyRepository).seedIfEmpty()
+                CatalogSeedLoader(this@SuperateApplication, specialtyRepository, badgeAssetStore).seedIfEmpty()
             }
             // Room remains the read source; a failed/absent network never clears local data.
             catalogSyncCoordinator.synchronize()
