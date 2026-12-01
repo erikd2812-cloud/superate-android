@@ -58,7 +58,7 @@ class SupabaseCatalogRemoteDataSource : CatalogRemoteDataSource {
                 version = maxOf(version, Instant.parse(updatedAt).toEpochMilli())
             }
             val category = relationObject(row, "category").optString("name")
-            val level = relationObject(row, "level").optString("code").ifBlank { null }
+            val level = relationObject(row, "level").optString("code").takeIf { it.isNotBlank() && it != "null" }
             parsed += Specialty(
                 id = id,
                 code = code,
