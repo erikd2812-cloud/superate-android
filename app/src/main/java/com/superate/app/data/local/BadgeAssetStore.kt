@@ -4,15 +4,19 @@ import android.content.Context
 import java.io.File
 import java.io.FileOutputStream
 import java.security.MessageDigest
-import java.nio.file.Files
-import java.nio.file.StandardCopyOption
 import com.superate.app.domain.catalog.BadgeCache
 import com.superate.app.domain.catalog.VerifiedBadgeManifest
 
-/** Persistent private cache. Every downloaded image is checked against the verified signed manifest. */
+/** Persistent private cache. Updates are staged and swapped as a complete verified directory. */
 class BadgeAssetStore(context: Context) : BadgeCache {
     private val appContext = context.applicationContext
     private val badgeDirectory = File(appContext.filesDir, "specialty-badges")
+    private val stagingDirectory = File(appContext.filesDir, "specialty-badges.staging")
+    private val backupDirectory = File(appContext.filesDir, "specialty-badges.previous")
+
+    init {
+        recoverInterruptedSwap()
+    }
 
     @Synchronized
     fun readBadge(code: String): ByteArray? {
@@ -31,49 +35,90 @@ class BadgeAssetStore(context: Context) : BadgeCache {
     }
 
     @Synchronized
-    override fun installBadge(code: String, bytes: ByteArray, manifest: VerifiedBadgeManifest) {
-        require(CODE_PATTERN.matches(code)) { "Código de insignia inválido." }
+    override fun installBadgesAtomically(
+        badges: Map<String, ByteArray>,
+        manifest: VerifiedBadgeManifest
+    ) {
+        require(badges.keys.all(manifest.specialtyCodes()::contains)) {
+            "El lote contiene insignias que no están en el manifiesto."
+        }
+        deleteRecursively(stagingDirectory)
+        check(stagingDirectory.mkdirs()) { "No se pudo crear el área temporal de insignias." }
+
+        try {
+            for (code in manifest.specialtyCodes().sorted()) {
+                require(CODE_PATTERN.matches(code)) { "Código de insignia inválido." }
+                val bytes = badges[code] ?: readBadge(code)
+                    ?: error("No existe una copia válida de la insignia $code.")
+                validateBytes(code, bytes, manifest)
+                writeSynced(File(stagingDirectory, "$code.jpg"), bytes)
+            }
+
+            deleteRecursively(backupDirectory)
+            if (badgeDirectory.exists()) {
+                check(badgeDirectory.renameTo(backupDirectory)) {
+                    "No se pudo conservar la versión anterior de las insignias."
+                }
+            }
+            if (!stagingDirectory.renameTo(badgeDirectory)) {
+                if (backupDirectory.exists()) backupDirectory.renameTo(badgeDirectory)
+                error("No se pudo activar el conjunto nuevo de insignias.")
+            }
+            deleteRecursively(backupDirectory)
+        } catch (error: Exception) {
+            if (!badgeDirectory.exists() && backupDirectory.exists()) {
+                backupDirectory.renameTo(badgeDirectory)
+            }
+            throw error
+        } finally {
+            deleteRecursively(stagingDirectory)
+        }
+    }
+
+    /** Copies packaged images into the private cache only after validating every hash. */
+    @Synchronized
+    fun installBundledBadges(manifest: VerifiedBadgeManifest): Set<String> {
+        val bundled = linkedMapOf<String, ByteArray>()
+        val missing = linkedSetOf<String>()
+        for (code in manifest.specialtyCodes()) {
+            try {
+                bundled[code] = appContext.assets.open("badges/$code.jpg").use { it.readBytes() }
+            } catch (_: java.io.IOException) {
+                missing += code
+            }
+        }
+        if (missing.isEmpty()) installBadgesAtomically(bundled, manifest)
+        return missing
+    }
+
+    private fun validateBytes(code: String, bytes: ByteArray, manifest: VerifiedBadgeManifest) {
         require(bytes.size in MIN_JPEG_BYTES..MAX_BADGE_BYTES) { "Tamaño de insignia no permitido." }
-        require(isJpeg(bytes)) { "El archivo de insignia no es un JPEG válido." }
+        require(isJpeg(bytes)) { "El archivo de insignia $code no es un JPEG válido." }
         val expectedHash = manifest.expectedSha256(code)
             ?: error("El manifiesto firmado no incluye el código $code.")
         require(sha256(bytes).equals(expectedHash, ignoreCase = true)) {
             "La integridad de la insignia $code no coincide con el manifiesto."
         }
-        check(badgeDirectory.exists() || badgeDirectory.mkdirs()) {
-            "No se pudo crear el almacenamiento local de insignias."
+    }
+
+    private fun recoverInterruptedSwap() {
+        if (!badgeDirectory.exists() && backupDirectory.exists()) {
+            backupDirectory.renameTo(badgeDirectory)
         }
-        val target = File(badgeDirectory, "$code.jpg")
-        val temporary = File(badgeDirectory, ".$code.tmp")
-        try {
-            FileOutputStream(temporary).use { output ->
-                output.write(bytes)
-                output.flush()
-                output.fd.sync()
-            }
-            try {
-                Files.move(temporary.toPath(), target.toPath(),
-                    StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
-            } catch (_: java.nio.file.AtomicMoveNotSupportedException) {
-                check(temporary.renameTo(target)) { "No se pudo guardar la insignia $code." }
-            }
-        } finally {
-            if (temporary.exists()) temporary.delete()
+        if (badgeDirectory.exists()) deleteRecursively(backupDirectory)
+        deleteRecursively(stagingDirectory)
+    }
+
+    private fun writeSynced(file: File, bytes: ByteArray) {
+        FileOutputStream(file).use { output ->
+            output.write(bytes)
+            output.flush()
+            output.fd.sync()
         }
     }
 
-    @Synchronized
-    fun installBundledBadges(manifest: VerifiedBadgeManifest): Set<String> {
-        val missing = linkedSetOf<String>()
-        for (code in manifest.specialtyCodes()) {
-            try {
-                val bytes = appContext.assets.open("badges/$code.jpg").use { it.readBytes() }
-                installBadge(code, bytes, manifest)
-            } catch (_: java.io.IOException) {
-                missing += code
-            }
-        }
-        return missing
+    private fun deleteRecursively(file: File) {
+        if (file.exists()) file.walkTopDown().forEach { it.delete() }
     }
 
     private fun isJpeg(bytes: ByteArray): Boolean =
