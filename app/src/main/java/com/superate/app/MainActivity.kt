@@ -94,6 +94,7 @@ private fun AuthenticationFlow(application: SuperateApplication, recoveryLink: S
         )
     }
     val authService = remember { SupabaseAuthService(SecureAuthStore(application)) }
+    var welcomeNotice by remember { mutableStateOf<String?>(null) }
     var restoringSession by remember(recoveryLink) { mutableStateOf(incomingFlow == null) }
 
     LaunchedEffect(authService, recoveryLink) {
@@ -127,7 +128,8 @@ private fun AuthenticationFlow(application: SuperateApplication, recoveryLink: S
         }
     } else when (screen) {
         AuthScreen.WELCOME -> WelcomeScreen(
-            onLogin = { screen = AuthScreen.LOGIN },
+            notice = welcomeNotice,
+            onLogin = { welcomeNotice = null; screen = AuthScreen.LOGIN },
             onRegister = { screen = AuthScreen.REGISTER },
             onCatalog = { screen = AuthScreen.CATALOG }
         )
@@ -135,7 +137,7 @@ private fun AuthenticationFlow(application: SuperateApplication, recoveryLink: S
             authService = authService,
             onBack = { screen = AuthScreen.WELCOME },
             onRecovery = { screen = AuthScreen.RECOVERY },
-            onLoginSuccess = { screen = AuthScreen.AUTHENTICATED }
+            onLoginSuccess = { welcomeNotice = null; screen = AuthScreen.AUTHENTICATED }
         )
         AuthScreen.REGISTER -> RegisterScreen(
             authService = authService,
@@ -153,7 +155,7 @@ private fun AuthenticationFlow(application: SuperateApplication, recoveryLink: S
             authService = authService,
             isOfflineSession = authService.isOfflineSession(),
             onBack = { screen = AuthScreen.WELCOME },
-            onLogout = { screen = AuthScreen.WELCOME }
+            onLogout = { message -> welcomeNotice = message; screen = AuthScreen.WELCOME }
         )
         AuthScreen.PASSWORD_RESET -> PasswordResetScreen(
             authService = authService,
@@ -207,6 +209,7 @@ private fun AuthPage(
 
 @Composable
 private fun WelcomeScreen(
+    notice: String?,
     onLogin: () -> Unit,
     onRegister: () -> Unit,
     onCatalog: () -> Unit
@@ -232,6 +235,14 @@ private fun WelcomeScreen(
         Spacer(modifier = Modifier.height(12.dp))
         OutlinedButton(onClick = onRegister, modifier = Modifier.fillMaxWidth()) {
             Text("Crear una cuenta")
+        }
+        notice?.let {
+            Text(
+                it,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 20.dp)
+            )
         }
         Text(
             "Tu crecimiento comienza aquí",
@@ -512,7 +523,7 @@ private fun AuthenticatedScreen(
     authService: SupabaseAuthService,
     isOfflineSession: Boolean,
     onBack: () -> Unit,
-    onLogout: () -> Unit
+    onLogout: (String) -> Unit
 ) {
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
@@ -538,8 +549,8 @@ private fun AuthenticatedScreen(
                 busy = true
                 scope.launch {
                     try {
-                        authService.logout()
-                        onLogout()
+                        val logoutMessage = authService.logout()
+                        onLogout(logoutMessage)
                     } catch (error: Exception) {
                         message = error.message ?: "No se pudo cerrar la sesión."
                     } finally {
