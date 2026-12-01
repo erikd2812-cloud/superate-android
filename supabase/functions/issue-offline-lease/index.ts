@@ -93,16 +93,17 @@ Deno.serve(async (req: Request) => {
   const accessToken = match[1];
 
   const supabaseUrl = Deno.env.get("SUPABASE_URL");
+  const anonKey = Deno.env.get("SUPABASE_ANON_KEY");
   const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
   const privatePem = Deno.env.get("OFFLINE_LEASE_PRIVATE_KEY");
-  if (!supabaseUrl || !serviceKey || !privatePem) {
+  if (!supabaseUrl || !anonKey || !serviceKey || !privatePem) {
     return respond({ error: "OFFLINE_LEASE_SERVICE_NOT_CONFIGURED" }, 503);
   }
 
   try {
     // verify_jwt is enabled at the gateway; this Auth lookup also rejects revoked/invalid sessions.
     const identityResponse = await fetch(`${supabaseUrl}/auth/v1/user`, {
-      headers: { apikey: serviceKey, Authorization: `Bearer ${accessToken}` },
+      headers: { apikey: anonKey, Authorization: `Bearer ${accessToken}` },
     });
     if (!identityResponse.ok) return respond({ error: "UNAUTHORIZED" }, 401);
     const identity = await identityResponse.json() as { id?: string };
@@ -123,6 +124,20 @@ Deno.serve(async (req: Request) => {
     }
 
     const serviceHeaders = { apikey: serviceKey, Authorization: `Bearer ${serviceKey}` };
+    const rateLimitHash = await sha256Hex(`offline-lease:${userId}:${deviceId}`);
+    const rateLimitResponse = await fetch(`${supabaseUrl}/rest/v1/rpc/consume_auth_rate_limit`, {
+      method: "POST",
+      headers: { ...serviceHeaders, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        p_scope: "offline-lease-device",
+        p_key_hash: rateLimitHash,
+        p_max_attempts: 10,
+        p_window_seconds: 60,
+      }),
+    });
+    if (!rateLimitResponse.ok) return respond({ error: "RATE_LIMIT_SERVICE_UNAVAILABLE" }, 503);
+    if (await rateLimitResponse.json() !== true) return respond({ error: "TOO_MANY_REQUESTS" }, 429);
+
     const [accountResponse, deviceResponse] = await Promise.all([
       fetch(
         `${supabaseUrl}/rest/v1/user_access?select=status,authorization_version&user_id=eq.${encodeURIComponent(userId)}`,
