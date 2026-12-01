@@ -91,14 +91,19 @@ Deno.serve(async (req: Request) => {
         auth: { persistSession: false, autoRefreshToken: false },
       });
       // Auth itself enforces its password-reset email rate limit.
-      await auth.auth.resetPasswordForEmail(account.email, {
+      const { error: sendError } = await auth.auth.resetPasswordForEmail(account.email, {
         redirectTo: REDIRECT_TO,
       });
+      if (sendError) {
+        // Keep the client response generic; diagnostics belong only in server logs.
+        console.error("username-recovery email handoff failed:", sendError.message);
+      }
     }
 
     return response();
-  } catch {
+  } catch (error) {
     // Never reveal whether an account exists or whether an email was sent.
+    console.error("username-recovery request failed:", error);
     return response();
   }
 });
