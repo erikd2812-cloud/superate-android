@@ -2,6 +2,7 @@ package com.superate.app
 
 import android.app.Application
 import com.superate.app.data.local.BadgeAssetStore
+import com.superate.app.data.local.CatalogSeedLoader
 import com.superate.app.data.local.RoomOutboxRepository
 import com.superate.app.data.local.RoomSpecialtyRepository
 import com.superate.app.data.local.SuperateDatabase
@@ -45,6 +46,10 @@ class SuperateApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         applicationScope.launch {
+            // Seed the audited catalog before networking so first launch already has offline data.
+            runCatching {
+                CatalogSeedLoader(this@SuperateApplication, specialtyRepository).seedIfEmpty()
+            }
             // Room remains the read source; a failed/absent network never clears local data.
             catalogSyncCoordinator.synchronize()
         }
