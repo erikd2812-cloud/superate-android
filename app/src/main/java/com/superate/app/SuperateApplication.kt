@@ -5,8 +5,10 @@ import com.superate.app.data.local.RoomOutboxRepository
 import com.superate.app.data.local.RoomSpecialtyRepository
 import com.superate.app.data.local.SuperateDatabase
 import com.superate.app.data.remote.SupabaseClientFactory
+import com.superate.app.data.remote.SupabaseProfileRemoteDataSource
 import com.superate.app.data.remote.SupabaseSpecialtyProgressRemoteDataSource
 import com.superate.app.data.remote.UsernameAuthRemoteDataSource
+import com.superate.app.data.repository.RoomSupabaseSessionRepository
 import io.github.jan.supabase.SupabaseClient
 
 class SuperateApplication : Application() {
@@ -27,13 +29,22 @@ class SuperateApplication : Application() {
         SupabaseClientFactory.create(this)
     }
 
-    /** Remote request/accreditation boundary; local caching is added in the offline-sync stage. */
     val specialtyProgressRemote: SupabaseSpecialtyProgressRemoteDataSource? by lazy {
         supabaseClient?.let(::SupabaseSpecialtyProgressRemoteDataSource)
     }
 
-    /** Username/password sign-in uses the isolated Edge Function and encrypted Auth session storage. */
     val usernameAuthRemote: UsernameAuthRemoteDataSource? by lazy {
         supabaseClient?.let(::UsernameAuthRemoteDataSource)
+    }
+
+    val profileRemote: SupabaseProfileRemoteDataSource? by lazy {
+        supabaseClient?.let(::SupabaseProfileRemoteDataSource)
+    }
+
+    /** Restores the encrypted Supabase session and synchronizes its server-authoritative account profile. */
+    val sessionRepository: RoomSupabaseSessionRepository? by lazy {
+        val client = supabaseClient ?: return@lazy null
+        val remote = profileRemote ?: return@lazy null
+        RoomSupabaseSessionRepository(client, database.accountDao(), remote)
     }
 }
