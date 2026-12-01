@@ -111,9 +111,56 @@ class UsernameAuthRemoteDataSource(
         }
     }
 
+    /** Sends a privacy-preserving recovery request through the isolated dev Edge Function. */
+    suspend fun requestPasswordRecovery(identifier: String) {
+        val normalized = identifier.trim().lowercase()
+        require(normalized.length in 3..254) { "Introduce un nombre de usuario o correo válido." }
+        require(
+            normalized.matches(Regex("^[a-z0-9_]{3,20}$")) ||
+                normalized.matches(Regex("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$"))
+        ) { "Introduce un nombre de usuario o correo válido." }
+        require(BuildConfig.SUPABASE_URL == DEVELOPMENT_PROJECT_URL) {
+            "La recuperación está limitada al backend aislado de desarrollo."
+        }
+
+        val response = try {
+            httpClient.post("$DEVELOPMENT_PROJECT_URL/functions/v1/username-recovery") {
+                header("apikey", BuildConfig.SUPABASE_PUBLISHABLE_KEY)
+                header(HttpHeaders.CacheControl, "no-store")
+                contentType(ContentType.Application.Json)
+                setBody(json.encodeToString(RecoveryRequest(normalized)))
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            throw IllegalStateException("No se pudo conectar con el servicio de recuperación.", error)
+        }
+
+        when (response.status) {
+            HttpStatusCode.TooManyRequests ->
+                throw IllegalStateException("Demasiados intentos. Espera un minuto e inténtalo de nuevo.")
+            HttpStatusCode.OK -> Unit
+            else -> throw IllegalStateException("El servicio de recuperación no está disponible.")
+        }
+    }
+
+    /** Changes the password only after Supabase has established a recovery session. */
+    suspend fun updatePassword(newPassword: String) {
+        require(newPassword.length >= 8) { "La contraseña debe tener al menos 8 caracteres." }
+        supabase.auth.updateUser {
+            password = newPassword
+        }
+        supabase.auth.signOut()
+    }
+
     suspend fun signOut() {
         supabase.auth.signOut()
     }
+
+    @Serializable
+    private data class RecoveryRequest(
+        val identifier: String
+    )
 
     @Serializable
     private data class LoginRequest(
