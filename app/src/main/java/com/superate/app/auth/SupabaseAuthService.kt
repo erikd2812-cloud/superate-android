@@ -194,8 +194,8 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
                 lease.authorizationVersion, RsaOfflineLeaseSignatureVerifier()
             )
         ) return false
-        val serverTime = result.body.optLong("server_time_epoch_millis", issuedAt)
-        return store.saveOfflineLease(lease, serverTime)
+        // Anchor only to the signed server issue-time; do not trust an unsigned timestamp field.
+        return store.saveOfflineLease(lease, issuedAt)
     }
 
     suspend fun login(username: String, password: String, disconnectSessionId: String? = null): String = withContext(Dispatchers.IO) {
