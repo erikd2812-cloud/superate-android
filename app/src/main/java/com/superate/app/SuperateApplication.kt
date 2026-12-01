@@ -4,6 +4,8 @@ import android.app.Application
 import com.superate.app.data.local.RoomOutboxRepository
 import com.superate.app.data.local.RoomSpecialtyRepository
 import com.superate.app.data.local.SuperateDatabase
+import com.superate.app.data.remote.SupabaseClientFactory
+import io.github.jan.supabase.SupabaseClient
 
 class SuperateApplication : Application() {
     val database: SuperateDatabase by lazy {
@@ -16,5 +18,10 @@ class SuperateApplication : Application() {
 
     val outboxRepository: RoomOutboxRepository by lazy {
         RoomOutboxRepository(database.outboxDao())
+    }
+
+    /** Null until the isolated development URL and publishable key are supplied at build time. */
+    val supabaseClient: SupabaseClient? by lazy {
+        SupabaseClientFactory.create(this)
     }
 }
