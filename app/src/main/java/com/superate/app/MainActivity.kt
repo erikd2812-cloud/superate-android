@@ -1,5 +1,7 @@
 package com.superate.app
 
+import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -22,6 +24,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -39,35 +42,56 @@ import com.superate.app.ui.theme.SuperateTheme
 import kotlinx.coroutines.launch
 
 private enum class AuthScreen {
-    WELCOME, LOGIN, REGISTER, RECOVERY, CATALOG, AUTHENTICATED
+    WELCOME, LOGIN, REGISTER, RECOVERY, CATALOG, AUTHENTICATED, PASSWORD_RESET
 }
 
 class MainActivity : ComponentActivity() {
+    private val recoveryLink = mutableStateOf<String?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        recoveryLink.value = intent?.dataString
         setContent {
             SuperateTheme {
                 Surface(
                     modifier = Modifier.fillMaxSize(),
                     color = MaterialTheme.colorScheme.background
                 ) {
-                    AuthenticationFlow(application as SuperateApplication)
+                    AuthenticationFlow(application as SuperateApplication, recoveryLink.value)
                 }
             }
         }
     }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        recoveryLink.value = intent.dataString
+    }
 }
 
 @Composable
-private fun AuthenticationFlow(application: SuperateApplication) {
-    var screen by rememberSaveable { mutableStateOf(AuthScreen.WELCOME) }
+private fun AuthenticationFlow(application: SuperateApplication, recoveryLink: String?) {
+    val recoveryAccessToken = remember(recoveryLink) {
+        recoveryLink?.let { link ->
+            val uri = Uri.parse(link)
+            if (uri.scheme == "superate" && uri.host == "auth" && uri.getQueryParameter("flow") == "recovery") {
+                val fragment = uri.fragment
+                val fragmentUri = if (fragment.isNullOrBlank()) null else Uri.parse("https://recovery.invalid/?$fragment")
+                uri.getQueryParameter("access_token") ?: fragmentUri?.getQueryParameter("access_token")
+            } else null
+        }
+    }
+    var screen by rememberSaveable(recoveryLink) {
+        mutableStateOf(if (recoveryAccessToken != null || recoveryLink?.contains("flow=recovery") == true) AuthScreen.PASSWORD_RESET else AuthScreen.WELCOME)
+    }
     val authService = remember { SupabaseAuthService(SecureAuthStore(application)) }
 
     BackHandler(enabled = screen != AuthScreen.WELCOME) {
         screen = when (screen) {
             AuthScreen.LOGIN, AuthScreen.REGISTER, AuthScreen.CATALOG, AuthScreen.AUTHENTICATED ->
                 AuthScreen.WELCOME
-            AuthScreen.RECOVERY -> AuthScreen.LOGIN
+            AuthScreen.RECOVERY, AuthScreen.PASSWORD_RESET -> AuthScreen.LOGIN
             AuthScreen.WELCOME -> AuthScreen.WELCOME
         }
     }
@@ -100,6 +124,11 @@ private fun AuthenticationFlow(application: SuperateApplication) {
             authService = authService,
             onBack = { screen = AuthScreen.WELCOME },
             onLogout = { screen = AuthScreen.WELCOME }
+        )
+        AuthScreen.PASSWORD_RESET -> PasswordResetScreen(
+            authService = authService,
+            accessToken = recoveryAccessToken,
+            onComplete = { screen = AuthScreen.LOGIN }
         )
     }
 }
@@ -456,6 +485,98 @@ private fun AuthenticatedScreen(
         }
         message?.let {
             Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 12.dp))
+        }
+    }
+}
+ 
+@Composable
+private fun PasswordResetScreen(
+    authService: SupabaseAuthService,
+    accessToken: String?,
+    onComplete: () -> Unit
+) {
+    var password by rememberSaveable { mutableStateOf("") }
+    var confirmation by rememberSaveable { mutableStateOf("") }
+    var message by remember { mutableStateOf<String?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    var completed by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+
+    AuthPage(
+        title = "Nueva contraseña",
+        subtitle = "Establece una contraseña nueva para tu cuenta.",
+        onBack = onComplete
+    ) {
+        if (accessToken == null) {
+            Text(
+                "El enlace no es válido o ha caducado. Solicita uno nuevo desde Recuperar acceso.",
+                color = MaterialTheme.colorScheme.error
+            )
+        } else if (!completed) {
+            OutlinedTextField(
+                value = password,
+                onValueChange = { password = it; message = null },
+                label = { Text("Nueva contraseña") },
+                singleLine = true,
+                enabled = !busy,
+                visualTransformation = PasswordVisualTransformation(),
+                modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(modifier = Modifier.height(10.dp))
+            OutlinedTextField(
+                value = confirmation,
+                onValueChange = { confirmation = it; message = null },
+                label = { Text("Confirmar contraseña") },
+                singleLine = true,
+                enabled = !busy,
+                visualTransformation = PasswordVisualTransformation(),
+                modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(modifier = Modifier.height(18.dp))
+            Button(
+                onClick = {
+                    val validation = when {
+                        password.length < 8 -> "La contraseña debe tener al menos 8 caracteres."
+                        password.none { it.isLetter() } || password.none { it.isDigit() } ->
+                            "La contraseña debe incluir al menos una letra y un número."
+                        password != confirmation -> "Las contraseñas no coinciden."
+                        else -> null
+                    }
+                    if (validation != null) {
+                        message = validation
+                    } else {
+                        busy = true
+                        scope.launch {
+                            try {
+                                message = authService.updatePassword(accessToken, password)
+                                completed = true
+                            } catch (error: Exception) {
+                                message = error.message ?: "No se pudo actualizar la contraseña."
+                            } finally {
+                                busy = false
+                            }
+                        }
+                    }
+                },
+                enabled = !busy,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(if (busy) "Actualizando…" else "Guardar nueva contraseña")
+            }
+        }
+        message?.let {
+            Text(
+                it,
+                color = if (completed) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.padding(top = 16.dp)
+            )
+        }
+        if (completed || accessToken == null) {
+            Spacer(modifier = Modifier.height(12.dp))
+            OutlinedButton(onClick = onComplete, modifier = Modifier.fillMaxWidth()) {
+                Text("Volver al inicio de sesión")
+            }
         }
     }
 }
