@@ -36,9 +36,10 @@ class ProfilePhotoRemoteDataSource(context: Context) {
         }
         require(mimeType in ALLOWED_MIME_TYPES) { "Formato de imagen no admitido." }
 
+        val bearer = authorizationHeader()
         val response = httpClient.post("$DEVELOPMENT_PROJECT_URL/functions/v1/profile-photo") {
             header("apikey", BuildConfig.SUPABASE_PUBLISHABLE_KEY)
-            header(HttpHeaders.Authorization, authorizationHeader())
+            header(HttpHeaders.Authorization, bearer)
             header(HttpHeaders.CacheControl, "no-store")
             header("x-target-user-id", targetUserId)
             contentType(ContentType.parse(mimeType))
@@ -54,9 +55,10 @@ class ProfilePhotoRemoteDataSource(context: Context) {
     }
 
     suspend fun download(targetUserId: String): ByteArray {
+        val bearer = authorizationHeader()
         val response = httpClient.get("$DEVELOPMENT_PROJECT_URL/functions/v1/profile-photo?user_id=$targetUserId") {
             header("apikey", BuildConfig.SUPABASE_PUBLISHABLE_KEY)
-            header(HttpHeaders.Authorization, authorizationHeader())
+            header(HttpHeaders.Authorization, bearer)
             header(HttpHeaders.CacheControl, "no-store")
         }
         if (response.status == HttpStatusCode.NotFound) return ByteArray(0)
@@ -67,9 +69,10 @@ class ProfilePhotoRemoteDataSource(context: Context) {
     }
 
     suspend fun delete(targetUserId: String): ProfilePhotoUpdate {
+        val bearer = authorizationHeader()
         val response = httpClient.delete("$DEVELOPMENT_PROJECT_URL/functions/v1/profile-photo") {
             header("apikey", BuildConfig.SUPABASE_PUBLISHABLE_KEY)
-            header(HttpHeaders.Authorization, authorizationHeader())
+            header(HttpHeaders.Authorization, bearer)
             header(HttpHeaders.CacheControl, "no-store")
             header("x-target-user-id", targetUserId)
         }
