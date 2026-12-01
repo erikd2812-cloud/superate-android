@@ -601,24 +601,20 @@ private fun EmailConfirmationScreen(
     var message by remember { mutableStateOf("Verificando el correo…") }
     var isError by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(true) }
-    val scope = rememberCoroutineScope()
-
     androidx.compose.runtime.LaunchedEffect(accessToken) {
         if (accessToken == null) {
             message = "El enlace de confirmación no es válido o ha caducado. Revisa el correo e inténtalo de nuevo."
             isError = true
             busy = false
         } else {
-            scope.launch {
-                try {
-                    message = authService.confirmEmail(accessToken)
-                    isError = false
-                } catch (error: Exception) {
-                    message = error.message ?: "No se pudo verificar el correo."
-                    isError = true
-                } finally {
-                    busy = false
-                }
+            try {
+                message = authService.confirmEmail(accessToken)
+                isError = false
+            } catch (error: Exception) {
+                message = error.message ?: "No se pudo verificar el correo."
+                isError = true
+            } finally {
+                busy = false
             }
         }
     }
