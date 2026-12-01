@@ -48,7 +48,7 @@ Esta fase implementa el ciclo de vida de las cuentas de Supérate APK sobre el p
 - La navegación autenticada ya no permite volver a bienvenida mediante el botón de retroceso; exige usar Cerrar sesión.
 - El login y la recuperación usan rate limiting persistente en PostgreSQL, con claves hash SHA-256 y límites separados por IP e identificador; ya no dependen de mapas en memoria del Edge Runtime.
 - El patrón de username `[a-z0-9_]{3,20}` coincide entre Android y backend.
-- La autorización offline ya tiene estructura de extremo a extremo en el código: endpoint autenticado, comprobación de cuenta y sesión real de Supabase, firma RSA/SHA-256, almacenamiento AES-GCM y validación local. Aún falta generar y fijar el par de claves dedicado, guardar el secreto privado, desplegar la función y comprobar una emisión real. No se debe considerar operativa hasta completar esos pasos.
+- La autorización offline ya tiene estructura de extremo a extremo en el código: endpoint autenticado, comprobación de cuenta y sesión real de Supabase, par RSA dedicado fijado en Android y servidor, firma RSA/SHA-256, almacenamiento AES-GCM y validación local. Aún falta guardar la clave privada como secreto, desplegar la función y comprobar una emisión real. No se debe considerar operativa hasta completar esos pasos.
 
 ## Diseño de autorización offline incorporado en código
 
@@ -95,7 +95,7 @@ La validación física en el teléfono queda aplazada por decisión del usuario.
 
 ### Pendiente antes de considerar completa la conexión de cuentas
 
-1. Generar el material de seguridad desde el workflow manual `Generate Supérate security material`; fijar la clave pública RSA del lease en Android y en la Edge Function, y guardar la clave privada exclusivamente en Supabase DEV como `OFFLINE_LEASE_PRIVATE_KEY`.
+1. Copiar la clave privada offline desde el archivo adjunto y guardarla exclusivamente en Supabase DEV como `OFFLINE_LEASE_PRIVATE_KEY`. La clave pública ya está fijada en Android y en la Edge Function.
 2. Desplegar `issue-offline-lease` con `verify_jwt=true` y comprobar emisión, firma y validación con una sesión real autorizada.
 3. Configurar en GitHub Actions los secretos `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` y `ANDROID_KEY_PASSWORD`; verificar que CI produce un Release firmado y que `apksigner` lo valida. Guardar una copia segura del keystore: perderlo impediría actualizar instalaciones firmadas con esa clave.
 4. Recuperar las 15 migraciones SQL históricas aplicadas en DEV pero sin fuente versionada. Esta tarea queda expresamente para después de la autorización offline y la firma Release.
