@@ -36,6 +36,85 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
             "Registro recibido. Tu cuenta queda pendiente de aprobación administrativa. Si se requiere verificar el correo, revisa tu bandeja de entrada."
         }
 
+    suspend fun restoreSession(): Boolean = withContext(Dispatchers.IO) {
+        var session = store.read() ?: return@withContext false
+        val now = System.currentTimeMillis() / 1000L
+
+        if (session.expiresAtEpochSeconds <= now + 60L) {
+            val refreshed = request(
+                "/auth/v1/token?grant_type=refresh_token",
+                "POST",
+                JSONObject().put("refresh_token", session.refreshToken),
+                null
+            )
+            if (refreshed.code !in 200..299) {
+                if (refreshed.code == 400 || refreshed.code == 401) {
+                    store.clear()
+                    return@withContext false
+                }
+                throw IllegalStateException("No se pudo renovar la sesión. Comprueba tu conexión e inténtalo de nuevo.")
+            }
+            session = session.copy(
+                accessToken = refreshed.body.getString("access_token"),
+                refreshToken = refreshed.body.optString("refresh_token", session.refreshToken),
+                expiresAtEpochSeconds = now + refreshed.body.optLong("expires_in", 3600L)
+            )
+            store.save(session)
+        }
+
+        val user = request("/auth/v1/user", "GET", JSONObject(), session.accessToken)
+        if (user.code !in 200..299) {
+            if (user.code == 401 || user.code == 403) store.clear()
+            return@withContext false
+        }
+        val userId = user.body.optString("id")
+        if (userId.isBlank()) return@withContext false
+
+        val access = request(
+            "/rest/v1/user_access?select=status,authorization_version&user_id=eq.$userId",
+            "GET",
+            JSONObject(),
+            session.accessToken
+        )
+        if (access.code !in 200..299) {
+            if (access.code == 401 || access.code == 403) store.clear()
+            return@withContext false
+        }
+        val accessRows = runCatching { org.json.JSONArray(access.raw) }.getOrNull()
+        val accessRow = accessRows?.optJSONObject(0) ?: return@withContext false
+        if (accessRow.optString("status") != "approved") {
+            store.clear()
+            return@withContext false
+        }
+        val authorizationVersion = accessRow.optLong("authorization_version", -1L)
+
+        val devices = request(
+            "/rest/v1/rpc/list_device_sessions",
+            "POST",
+            JSONObject(),
+            session.accessToken
+        )
+        if (devices.code !in 200..299) {
+            if (devices.code == 401 || devices.code == 403) store.clear()
+            return@withContext false
+        }
+        val deviceRows = runCatching { org.json.JSONArray(devices.raw) }.getOrNull()
+            ?: return@withContext false
+        val currentDeviceId = store.deviceId()
+        val stillAuthorized = (0 until deviceRows.length()).any { index ->
+            val row = deviceRows.optJSONObject(index) ?: return@any false
+            row.optString("session_id") == session.sessionId &&
+                row.optString("device_id") == currentDeviceId &&
+                row.isNull("revoked_at") &&
+                row.optLong("authorization_version", -1L) == authorizationVersion
+        }
+        if (!stillAuthorized) {
+            store.clear()
+            return@withContext false
+        }
+        true
+    }
+
     suspend fun login(username: String, password: String): String = withContext(Dispatchers.IO) {
         val body = JSONObject()
             .put("username", username.trim().lowercase())
@@ -141,7 +220,7 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
         )
     }
 
-    private data class HttpResult(val code: Int, val body: JSONObject)
+    private data class HttpResult(val code: Int, val body: JSONObject, val raw: String)
 
     private fun request(path: String, method: String, body: JSONObject, bearer: String?): HttpResult {
         val connection = (URL(baseUrl + path).openConnection() as HttpURLConnection).apply {
@@ -162,7 +241,7 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
             val code = connection.responseCode
             val stream = if (code in 200..299) connection.inputStream else connection.errorStream
             val text = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
-            HttpResult(code, runCatching { JSONObject(text) }.getOrElse { JSONObject() })
+            HttpResult(code, runCatching { JSONObject(text) }.getOrElse { JSONObject() }, text)
         } finally {
             connection.disconnect()
         }
