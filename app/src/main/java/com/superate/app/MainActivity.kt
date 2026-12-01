@@ -40,7 +40,7 @@ import io.github.jan.supabase.auth.handleDeeplinks
 import kotlinx.coroutines.launch
 
 private enum class AuthScreen {
-    WELCOME, LOGIN, REGISTER, RECOVERY
+    WELCOME, LOGIN, REGISTER, RECOVERY, PASSWORD_RECOVERY
 }
 
 class MainActivity : ComponentActivity() {
