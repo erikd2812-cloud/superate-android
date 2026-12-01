@@ -5,7 +5,9 @@ import java.io.File
 import java.io.FileOutputStream
 import java.security.MessageDigest
 import com.superate.app.domain.catalog.BadgeCache
+import com.superate.app.domain.catalog.BadgeManifestEntry
 import com.superate.app.domain.catalog.VerifiedBadgeManifest
+import java.util.Base64
 
 /** Persistent private cache. Updates are staged and swapped as a complete verified directory. */
 class BadgeAssetStore(context: Context) : BadgeCache {
@@ -74,6 +76,49 @@ class BadgeAssetStore(context: Context) : BadgeCache {
         } finally {
             deleteRecursively(stagingDirectory)
         }
+    }
+
+    /** Installs all 519 packaged JPEGs from the APK's base64 bundles for first-launch offline use. */
+    @Synchronized
+    fun installBundledBadgeBundles(catalogVersion: Long, expectedCodes: Set<String>) {
+        val bundleFiles = appContext.assets.list("badge-bundles")
+            ?.filter { it.endsWith(".json") }
+            ?.sorted()
+            ?: emptyList()
+        require(bundleFiles.isNotEmpty()) { "La APK no contiene paquetes iniciales de insignias." }
+
+        val imageBytes = linkedMapOf<String, ByteArray>()
+        val entries = mutableListOf<BadgeManifestEntry>()
+        for (bundleFile in bundleFiles) {
+            val root = appContext.assets.open("badge-bundles/$bundleFile").bufferedReader(Charsets.UTF_8).use {
+                org.json.JSONObject(it.readText())
+            }
+            val images = root.getJSONArray("images")
+            for (index in 0 until images.length()) {
+                val image = images.getJSONObject(index)
+                val code = image.getString("code")
+                val hash = image.getString("sha256").lowercase()
+                require(CODE_PATTERN.matches(code)) { "Código de insignia inválido en $bundleFile." }
+                require(hash.matches(Regex("[a-f0-9]{64}"))) { "Hash inválido para $code." }
+                require(!imageBytes.containsKey(code)) { "La insignia $code está duplicada en los paquetes." }
+                val bytes = Base64.getDecoder().decode(image.getString("base64"))
+                require(bytes.size in MIN_JPEG_BYTES..MAX_BADGE_BYTES && isJpeg(bytes)) {
+                    "La insignia $code no es un JPEG válido."
+                }
+                require(sha256(bytes).equals(hash, ignoreCase = true)) {
+                    "La integridad de la insignia empaquetada $code no coincide."
+                }
+                imageBytes[code] = bytes
+                entries += BadgeManifestEntry(code, hash)
+            }
+        }
+
+        require(imageBytes.keys == expectedCodes) {
+            "Los paquetes iniciales no coinciden con el catálogo: faltan ${(expectedCodes - imageBytes.keys).size} y sobran ${(imageBytes.keys - expectedCodes).size}."
+        }
+        val bundledManifest = VerifiedBadgeManifest(catalogVersion, entries)
+        val missing = imageBytes.filter { (code, _) -> !containsValidBadge(code, bundledManifest) }
+        if (missing.isNotEmpty()) installBadgesAtomically(missing, bundledManifest)
     }
 
     /** Copies packaged images into the private cache only after validating every hash. */
