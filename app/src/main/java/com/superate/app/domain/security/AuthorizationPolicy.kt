@@ -15,7 +15,8 @@ enum class PermissionArea {
     SESSIONS,
     REPORTS,
     RESOURCES,
-    AUDIT
+    AUDIT,
+    FEEDBACK
 }
 
 enum class PermissionLevel(val rank: Int) {
