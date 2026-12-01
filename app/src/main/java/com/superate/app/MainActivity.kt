@@ -44,18 +44,17 @@ private enum class AuthScreen {
 }
 
 class MainActivity : ComponentActivity() {
-    private val recoveryCallback = mutableStateOf(false)
+    private val recoverySessionReady = mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        recoveryCallback.value = intent?.data?.getQueryParameter("flow") == "recovery"
         setContent {
             SuperateTheme {
                 Surface(
                     modifier = Modifier.fillMaxSize(),
                     color = MaterialTheme.colorScheme.background
                 ) {
-                    AuthenticationFlow(startPasswordRecovery = recoveryCallback.value)
+                    AuthenticationFlow(recoverySessionReady = recoverySessionReady.value)
                 }
             }
         }
@@ -65,26 +64,30 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        recoveryCallback.value = intent.data?.getQueryParameter("flow") == "recovery"
         handleSupabaseDeepLink(intent)
     }
 
     private fun handleSupabaseDeepLink(intent: Intent?) {
         if (intent == null) return
-        (application as? SuperateApplication)
-            ?.supabaseClient
-            ?.handleDeeplinks(intent)
+        val client = (application as? SuperateApplication)?.supabaseClient ?: return
+        val isRecovery = intent.data?.getQueryParameter("flow") == "recovery"
+        if (isRecovery) {
+            client.handleDeeplinks(intent = intent, onSessionSuccess = {
+                recoverySessionReady.value = true
+            })
+        } else {
+            client.handleDeeplinks(intent = intent)
+        }
     }
 }
 
 @Composable
-private fun AuthenticationFlow(startPasswordRecovery: Boolean) {
-    var screen by rememberSaveable {
-        mutableStateOf(if (startPasswordRecovery) AuthScreen.PASSWORD_RECOVERY else AuthScreen.WELCOME)
-    }
+private fun AuthenticationFlow(recoverySessionReady: Boolean) {
+    var screen by rememberSaveable { mutableStateOf(AuthScreen.WELCOME) }
 
-    LaunchedEffect(startPasswordRecovery) {
-        if (startPasswordRecovery) screen = AuthScreen.PASSWORD_RECOVERY
+    // Only show the password form after supabase-kt successfully exchanges the PKCE callback.
+    LaunchedEffect(recoverySessionReady) {
+        if (recoverySessionReady) screen = AuthScreen.PASSWORD_RECOVERY
     }
 
     BackHandler(enabled = screen != AuthScreen.WELCOME) {
