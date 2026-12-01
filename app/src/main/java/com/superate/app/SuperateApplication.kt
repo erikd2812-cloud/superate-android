@@ -6,6 +6,7 @@ import com.superate.app.data.local.RoomSpecialtyRepository
 import com.superate.app.data.local.SuperateDatabase
 import com.superate.app.data.remote.SupabaseClientFactory
 import com.superate.app.data.remote.SupabaseSpecialtyProgressRemoteDataSource
+import com.superate.app.data.remote.UsernameAuthRemoteDataSource
 import io.github.jan.supabase.SupabaseClient
 
 class SuperateApplication : Application() {
@@ -29,5 +30,10 @@ class SuperateApplication : Application() {
     /** Remote request/accreditation boundary; local caching is added in the offline-sync stage. */
     val specialtyProgressRemote: SupabaseSpecialtyProgressRemoteDataSource? by lazy {
         supabaseClient?.let(::SupabaseSpecialtyProgressRemoteDataSource)
+    }
+
+    /** Username/password sign-in uses the isolated Edge Function and encrypted Auth session storage. */
+    val usernameAuthRemote: UsernameAuthRemoteDataSource? by lazy {
+        supabaseClient?.let(::UsernameAuthRemoteDataSource)
     }
 }
