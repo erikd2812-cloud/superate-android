@@ -183,6 +183,10 @@ private fun LoginScreen(
     var password by remember { mutableStateOf("") }
     var message by remember { mutableStateOf<String?>(null) }
     var messageIsError by remember { mutableStateOf(true) }
+    var loading by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    val authRemote = (context.applicationContext as? SuperateApplication)?.usernameAuthRemote
 
     AuthPage(
         title = "Bienvenido",
@@ -194,6 +198,7 @@ private fun LoginScreen(
             onValueChange = { username = it; message = null },
             label = { Text("Nombre de usuario") },
             singleLine = true,
+            enabled = !loading,
             modifier = Modifier.fillMaxWidth()
         )
         Spacer(modifier = Modifier.height(12.dp))
@@ -202,25 +207,47 @@ private fun LoginScreen(
             onValueChange = { password = it; message = null },
             label = { Text("Contraseña") },
             singleLine = true,
+            enabled = !loading,
             visualTransformation = PasswordVisualTransformation(),
             modifier = Modifier.fillMaxWidth()
         )
         TextButton(
             onClick = onRecovery,
+            enabled = !loading,
             modifier = Modifier.align(Alignment.End)
         ) {
             Text("¿Olvidaste tu contraseña?")
         }
         Button(
+            enabled = !loading,
             onClick = {
                 val validationError = AuthValidation.validateLogin(username, password)
-                messageIsError = validationError != null
-                message = validationError
-                    ?: "Los datos están completos, pero el servicio de autenticación aún no está conectado. No se ha iniciado ninguna sesión."
+                if (validationError != null) {
+                    messageIsError = true
+                    message = validationError
+                } else if (authRemote == null) {
+                    messageIsError = true
+                    message = "El servicio de autenticación no está configurado."
+                } else {
+                    loading = true
+                    message = null
+                    scope.launch {
+                        try {
+                            authRemote.signIn(username, password)
+                            messageIsError = false
+                            message = "Sesión iniciada correctamente. La conexión con la pantalla principal se completará en la siguiente fase."
+                        } catch (error: Exception) {
+                            messageIsError = true
+                            message = error.message ?: "No se pudo iniciar sesión."
+                        } finally {
+                            loading = false
+                        }
+                    }
+                }
             },
             modifier = Modifier.fillMaxWidth()
         ) {
-            Text("Iniciar sesión")
+            Text(if (loading) "Conectando…" else "Iniciar sesión")
         }
         message?.let {
             Text(
@@ -242,6 +269,10 @@ private fun RegisterScreen(onBack: () -> Unit) {
     var confirmation by remember { mutableStateOf("") }
     var message by remember { mutableStateOf<String?>(null) }
     var messageIsError by remember { mutableStateOf(true) }
+    var loading by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    val authRemote = (context.applicationContext as? SuperateApplication)?.usernameAuthRemote
 
     AuthPage(
         title = "Crear cuenta",
@@ -253,6 +284,7 @@ private fun RegisterScreen(onBack: () -> Unit) {
             onValueChange = { fullName = it; message = null },
             label = { Text("Nombre completo") },
             singleLine = true,
+            enabled = !loading,
             modifier = Modifier.fillMaxWidth()
         )
         Spacer(modifier = Modifier.height(10.dp))
@@ -261,6 +293,7 @@ private fun RegisterScreen(onBack: () -> Unit) {
             onValueChange = { username = it; message = null },
             label = { Text("Nombre de usuario") },
             singleLine = true,
+            enabled = !loading,
             modifier = Modifier.fillMaxWidth()
         )
         Spacer(modifier = Modifier.height(10.dp))
@@ -269,6 +302,7 @@ private fun RegisterScreen(onBack: () -> Unit) {
             onValueChange = { email = it; message = null },
             label = { Text("Correo electrónico") },
             singleLine = true,
+            enabled = !loading,
             modifier = Modifier.fillMaxWidth()
         )
         Spacer(modifier = Modifier.height(10.dp))
@@ -277,6 +311,7 @@ private fun RegisterScreen(onBack: () -> Unit) {
             onValueChange = { password = it; message = null },
             label = { Text("Contraseña (mínimo 8 caracteres)") },
             singleLine = true,
+            enabled = !loading,
             visualTransformation = PasswordVisualTransformation(),
             modifier = Modifier.fillMaxWidth()
         )
@@ -286,22 +321,45 @@ private fun RegisterScreen(onBack: () -> Unit) {
             onValueChange = { confirmation = it; message = null },
             label = { Text("Confirmar contraseña") },
             singleLine = true,
+            enabled = !loading,
             visualTransformation = PasswordVisualTransformation(),
             modifier = Modifier.fillMaxWidth()
         )
         Spacer(modifier = Modifier.height(18.dp))
         Button(
+            enabled = !loading,
             onClick = {
                 val validationError = AuthValidation.validateRegistration(
                     fullName, username, email, password, confirmation
                 )
-                messageIsError = validationError != null
-                message = validationError
-                    ?: "Los datos son válidos. El registro y su envío para aprobación estarán disponibles al conectar el backend. No se ha creado ninguna cuenta."
+                if (validationError != null) {
+                    messageIsError = true
+                    message = validationError
+                } else if (authRemote == null) {
+                    messageIsError = true
+                    message = "El servicio de registro no está configurado."
+                } else {
+                    loading = true
+                    message = null
+                    scope.launch {
+                        try {
+                            authRemote.signUp(fullName, username, email, password)
+                            messageIsError = false
+                            message = "Solicitud de registro enviada. La cuenta queda pendiente de aprobación administrativa. Si se solicita confirmar el correo, revisa tu bandeja de entrada."
+                            password = ""
+                            confirmation = ""
+                        } catch (error: Exception) {
+                            messageIsError = true
+                            message = "No se pudo completar el registro. Comprueba los datos e inténtalo de nuevo."
+                        } finally {
+                            loading = false
+                        }
+                    }
+                }
             },
             modifier = Modifier.fillMaxWidth()
         ) {
-            Text("Enviar solicitud de registro")
+            Text(if (loading) "Enviando…" else "Enviar solicitud de registro")
         }
         message?.let {
             Text(
