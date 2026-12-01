@@ -95,7 +95,8 @@ private fun AuthenticationFlow(application: SuperateApplication, recoveryLink: S
     }
     val authService = remember { SupabaseAuthService(SecureAuthStore(application)) }
 
-    BackHandler(enabled = screen != AuthScreen.WELCOME) {\n        if (screen == AuthScreen.AUTHENTICATED) return@BackHandler
+    BackHandler(enabled = screen != AuthScreen.WELCOME) {
+        if (screen == AuthScreen.AUTHENTICATED) return@BackHandler
         screen = when (screen) {
             AuthScreen.LOGIN, AuthScreen.REGISTER, AuthScreen.CATALOG, AuthScreen.AUTHENTICATED ->
                 AuthScreen.WELCOME
@@ -151,6 +152,7 @@ private fun AuthPage(
     title: String,
     subtitle: String,
     onBack: () -> Unit,
+    showBack: Boolean = true,
     content: @Composable ColumnScope.() -> Unit
 ) {
     Column(
@@ -161,8 +163,10 @@ private fun AuthPage(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        TextButton(onClick = onBack, modifier = Modifier.align(Alignment.Start)) {
-            Text("← Volver")
+        if (showBack) {
+            TextButton(onClick = onBack, modifier = Modifier.align(Alignment.Start)) {
+                Text("← Volver")
+            }
         }
         Spacer(modifier = Modifier.height(12.dp))
         Text(
@@ -495,7 +499,8 @@ private fun AuthenticatedScreen(
     AuthPage(
         title = "Sesión iniciada",
         subtitle = "Tu cuenta y este dispositivo han sido autorizados por Supabase.",
-        onBack = onBack
+        onBack = onBack,
+        showBack = false
     ) {
         Text(
             "La sesión está activa. Las funciones de usuario se habilitarán en las siguientes entregas de la Fase 2 y Fase 3.",
