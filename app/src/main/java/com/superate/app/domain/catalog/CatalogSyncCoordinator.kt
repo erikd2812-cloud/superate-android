@@ -11,7 +11,7 @@ interface CatalogRemoteDataSource {
 
 interface BadgeCache {
     fun containsValidBadge(code: String, manifest: VerifiedBadgeManifest): Boolean
-    fun installBadge(code: String, bytes: ByteArray, manifest: VerifiedBadgeManifest)
+    fun installBadgesAtomically(badges: Map<String, ByteArray>, manifest: VerifiedBadgeManifest)
 }
 
 sealed interface CatalogSyncResult {
@@ -42,14 +42,17 @@ class CatalogSyncCoordinator(
             val normalized = snapshot.copy(availableBadgeFiles = expectedFiles)
             val validation = CatalogSnapshotValidator.validate(normalized)
             if (!validation.isValid) return CatalogSyncResult.Failed(validation.errors.joinToString(" "))
-            var downloaded = 0
+            val pendingBadges = linkedMapOf<String, ByteArray>()
             for (code in codes.sorted()) {
-                if (badgeCache.containsValidBadge(code, verified)) continue
-                badgeCache.installBadge(code, remote.downloadBadge(code), verified)
-                downloaded++
+                if (!badgeCache.containsValidBadge(code, verified)) {
+                    pendingBadges[code] = remote.downloadBadge(code)
+                }
             }
+            // The cache validates every hash before swapping the complete directory.
+            // Room is updated only after the verified badge set is safely installed.
+            badgeCache.installBadgesAtomically(pendingBadges, verified)
             repository.replaceCatalog(normalized)
-            CatalogSyncResult.Updated(snapshot.version, downloaded)
+            CatalogSyncResult.Updated(snapshot.version, pendingBadges.size)
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
             throw cancelled
         } catch (error: Exception) {
