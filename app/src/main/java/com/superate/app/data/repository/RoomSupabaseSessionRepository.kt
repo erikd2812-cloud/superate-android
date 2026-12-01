@@ -111,6 +111,10 @@ class RoomSupabaseSessionRepository(
         deviceSessionRemote.revokeCurrent()
         try {
             supabase.auth.signOut()
+        } catch (_: Exception) {
+            // The server-side registry is already revoked; clear the local Auth session
+            // so the UI cannot remain on an account screen backed by a dead access token.
+            supabase.auth.clearSession()
         } finally {
             sessionState.value = null
         }
