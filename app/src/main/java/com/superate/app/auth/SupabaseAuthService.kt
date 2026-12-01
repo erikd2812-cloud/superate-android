@@ -69,10 +69,26 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
             StoredAuthSession(
                 accessToken = accessToken,
                 refreshToken = refreshToken,
-                expiresAtEpochSeconds = System.currentTimeMillis() / 1000L + expiresIn
+                expiresAtEpochSeconds = System.currentTimeMillis() / 1000L + expiresIn,
+                sessionId = sessionId
             )
         )
         "Sesión iniciada y dispositivo autorizado."
+    }
+
+    suspend fun logout(): String = withContext(Dispatchers.IO) {
+        val session = store.read()
+        if (session != null) {
+            request(
+                "/rest/v1/rpc/revoke_device_session",
+                "POST",
+                JSONObject().put("p_session_id", session.sessionId),
+                session.accessToken
+            )
+            request("/auth/v1/logout", "POST", JSONObject(), session.accessToken)
+        }
+        store.clear()
+        "Sesión cerrada."
     }
 
     suspend fun recover(identifier: String): String = withContext(Dispatchers.IO) {
