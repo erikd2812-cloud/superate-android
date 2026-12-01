@@ -129,7 +129,7 @@ Deno.serve(async (req: Request) => {
       method: "POST",
       headers: { ...serviceHeaders, "Content-Type": "application/json" },
       body: JSON.stringify({
-        p_scope: "offline-lease-device",
+        p_scope: "username-login-user",
         p_key_hash: rateLimitHash,
         p_max_attempts: 10,
         p_window_seconds: 60,
