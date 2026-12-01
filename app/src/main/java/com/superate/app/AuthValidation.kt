@@ -8,9 +8,12 @@ package com.superate.app
  */
 object AuthValidation {
     private val emailPattern = Regex("^[A-Za-z0-9.!#$%&'*+/=?^`{|}~-]+@[A-Za-z0-9-]+(?:\\.[A-Za-z0-9-]+)+$")
+    private val usernamePattern = Regex("^[A-Za-z0-9_]{3,20}$")
 
     fun validateLogin(username: String, password: String): String? = when {
         username.isBlank() -> "Introduce tu nombre de usuario."
+        !usernamePattern.matches(username.trim()) ->
+            "El nombre de usuario debe tener entre 3 y 20 caracteres y usar solo letras, números o guion bajo."
         password.isBlank() -> "Introduce tu contraseña."
         else -> null
     }
@@ -23,9 +26,8 @@ object AuthValidation {
         confirmation: String
     ): String? = when {
         fullName.trim().length < 2 -> "Introduce tu nombre completo."
-        username.trim().length !in 3..24 -> "El nombre de usuario debe tener entre 3 y 24 caracteres."
-        !username.trim().matches(Regex("^[A-Za-z0-9._-]+$")) ->
-            "El usuario solo puede contener letras, números, punto, guion y guion bajo."
+        !usernamePattern.matches(username.trim()) ->
+            "El nombre de usuario debe tener entre 3 y 20 caracteres y usar solo letras, números o guion bajo."
         !emailPattern.matches(email.trim()) -> "Introduce un correo electrónico válido."
         password.length < 8 -> "La contraseña debe tener al menos 8 caracteres."
         password.none { it.isLetter() } || password.none { it.isDigit() } ->
