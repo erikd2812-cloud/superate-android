@@ -8,6 +8,8 @@ data class SessionSnapshot(
     val username: String,
     val displayName: String,
     val role: String,
+    val profilePhotoRemoteKey: String?,
+    val profilePhotoUpdatedAtEpochMillis: Long?,
     val accountState: AccountState,
     val authorizationVersion: Long,
     val lastServerValidationEpochMillis: Long
