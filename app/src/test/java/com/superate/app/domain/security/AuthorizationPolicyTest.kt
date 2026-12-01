@@ -77,9 +77,13 @@ class AuthorizationPolicyTest {
     }
 
     @Test fun limitOverrideCanOnlyReducePermission() {
-        val limited = request(AdministrativeRole.OPERATIONS_ADMIN, PermissionArea.USERS, PermissionLevel.MANAGE)
+        val limited = request(AdministrativeRole.OPERATIONS_ADMIN, PermissionArea.USERS, PermissionLevel.VIEW)
             .copy(overrides = listOf(PermissionOverride(PermissionArea.USERS, OverrideMode.LIMIT, PermissionLevel.VIEW)))
         assertEquals(AuthorizationDecision.Granted, AuthorizationPolicy.evaluate(limited, primaryId))
+        assertEquals(
+            AuthorizationDecision.Denied(AuthorizationDenial.LIMITED_BY_OVERRIDE),
+            AuthorizationPolicy.evaluate(limited.copy(requiredLevel = PermissionLevel.MANAGE), primaryId)
+        )
         assertEquals(
             AuthorizationDecision.Denied(AuthorizationDenial.LIMITED_BY_OVERRIDE),
             AuthorizationPolicy.evaluate(limited.copy(requiredLevel = PermissionLevel.ADMINISTER), primaryId)
