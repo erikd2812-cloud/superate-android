@@ -1,10 +1,14 @@
 package com.superate.app.auth
 
 import android.os.Build
+import com.superate.app.domain.security.OfflineLease
+import com.superate.app.domain.security.OfflineLeasePolicy
+import com.superate.app.domain.security.RsaOfflineLeaseSignatureVerifier
 import com.superate.app.BuildConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
+import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
@@ -47,9 +51,17 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
         }
 
     suspend fun restoreSession(): Boolean = withContext(Dispatchers.IO) {
-        var session = store.read() ?: return@withContext false
-        val now = System.currentTimeMillis() / 1000L
+        val cached = store.read() ?: return@withContext false
+        try {
+            restoreSessionOnline(cached)
+        } catch (_: IOException) {
+            restoreSessionOffline(cached)
+        }
+    }
 
+    private fun restoreSessionOnline(initial: StoredAuthSession): Boolean {
+        var session = initial
+        val now = System.currentTimeMillis() / 1000L
         if (session.expiresAtEpochSeconds <= now + 60L) {
             val refreshed = request(
                 "/auth/v1/token?grant_type=refresh_token",
@@ -60,9 +72,10 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
             if (refreshed.code !in 200..299) {
                 if (refreshed.code == 400 || refreshed.code == 401) {
                     store.clear()
-                    return@withContext false
+                    return false
                 }
-                throw IllegalStateException("No se pudo renovar la sesión. Comprueba tu conexión e inténtalo de nuevo.")
+                if (refreshed.code >= 500) throw IOException("Auth service temporarily unavailable.")
+                return false
             }
             session = session.copy(
                 accessToken = refreshed.body.getString("access_token"),
@@ -75,10 +88,14 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
         val user = request("/auth/v1/user", "GET", JSONObject(), session.accessToken)
         if (user.code !in 200..299) {
             if (user.code == 401 || user.code == 403) store.clear()
-            return@withContext false
+            if (user.code >= 500) throw IOException("Auth service temporarily unavailable.")
+            return false
         }
         val userId = user.body.optString("id")
-        if (userId.isBlank()) return@withContext false
+        if (userId.isBlank() || userId != session.userId) {
+            store.clear()
+            return false
+        }
 
         val access = request(
             "/rest/v1/user_access?select=status,authorization_version&user_id=eq.$userId",
@@ -88,13 +105,14 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
         )
         if (access.code !in 200..299) {
             if (access.code == 401 || access.code == 403) store.clear()
-            return@withContext false
+            if (access.code >= 500) throw IOException("Authorization service temporarily unavailable.")
+            return false
         }
         val accessRows = runCatching { org.json.JSONArray(access.raw) }.getOrNull()
-        val accessRow = accessRows?.optJSONObject(0) ?: return@withContext false
+        val accessRow = accessRows?.optJSONObject(0) ?: return false
         if (accessRow.optString("status") != "approved") {
             store.clear()
-            return@withContext false
+            return false
         }
         val authorizationVersion = accessRow.optLong("authorization_version", -1L)
 
@@ -106,10 +124,11 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
         )
         if (devices.code !in 200..299) {
             if (devices.code == 401 || devices.code == 403) store.clear()
-            return@withContext false
+            if (devices.code >= 500) throw IOException("Device authorization service temporarily unavailable.")
+            return false
         }
         val deviceRows = runCatching { org.json.JSONArray(devices.raw) }.getOrNull()
-            ?: return@withContext false
+            ?: return false
         val currentDeviceId = store.deviceId()
         val stillAuthorized = (0 until deviceRows.length()).any { index ->
             val row = deviceRows.optJSONObject(index) ?: return@any false
@@ -120,9 +139,60 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
         }
         if (!stillAuthorized) {
             store.clear()
-            return@withContext false
+            return false
         }
+
+        store.setOfflineMode(false)
+        refreshOfflineLease(session)
         true
+    }
+
+    private fun restoreSessionOffline(session: StoredAuthSession): Boolean {
+        val lease = store.readOfflineLease() ?: return false
+        val trustedNow = store.trustedNowEpochMillis() ?: return false
+        val valid = OfflineLeasePolicy.isValid(
+            lease = lease,
+            nowEpochMillis = trustedNow,
+            expectedUserId = session.userId,
+            expectedDeviceId = store.deviceId(),
+            expectedAuthorizationVersion = lease.authorizationVersion,
+            signatureVerifier = RsaOfflineLeaseSignatureVerifier()
+        )
+        if (!valid) return false
+        store.setOfflineMode(true)
+        return true
+    }
+
+    private fun refreshOfflineLease(session: StoredAuthSession): Boolean {
+        val result = request(
+            "/functions/v1/issue-offline-lease",
+            "POST",
+            JSONObject()
+                .put("app_session_id", session.sessionId)
+                .put("device_id", store.deviceId()),
+            session.accessToken
+        )
+        if (result.code !in 200..299) return false
+        val lease = runCatching {
+            OfflineLease(
+                issuedAtEpochMillis = result.body.getLong("issued_at_epoch_millis"),
+                expiresAtEpochMillis = result.body.getLong("expires_at_epoch_millis"),
+                userId = result.body.getString("user_id"),
+                deviceId = result.body.getString("device_id"),
+                authorizationVersion = result.body.getLong("authorization_version"),
+                signedPayload = result.body.getString("signed_payload"),
+                signature = result.body.getString("signature")
+            )
+        }.getOrNull() ?: return false
+        val issuedAt = lease.issuedAtEpochMillis
+        if (lease.userId != session.userId || lease.deviceId != store.deviceId()) return false
+        if (!OfflineLeasePolicy.isValid(
+                lease, issuedAt, session.userId, store.deviceId(),
+                lease.authorizationVersion, RsaOfflineLeaseSignatureVerifier()
+            )
+        ) return false
+        val serverTime = result.body.optLong("server_time_epoch_millis", issuedAt)
+        return store.saveOfflineLease(lease, serverTime)
     }
 
     suspend fun login(username: String, password: String, disconnectSessionId: String? = null): String = withContext(Dispatchers.IO) {
@@ -164,14 +234,22 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
             throw IllegalStateException(deviceSessionError(registration.body))
         }
 
-        store.save(
-            StoredAuthSession(
-                accessToken = accessToken,
-                refreshToken = refreshToken,
-                expiresAtEpochSeconds = System.currentTimeMillis() / 1000L + expiresIn,
-                sessionId = sessionId
-            )
+        val identity = request("/auth/v1/user", "GET", JSONObject(), accessToken)
+        val userId = identity.body.optString("id")
+        if (identity.code !in 200..299 || userId.isBlank()) {
+            request("/auth/v1/logout", "POST", JSONObject(), accessToken)
+            throw IllegalStateException("No se pudo confirmar la identidad de la sesión.")
+        }
+        val storedSession = StoredAuthSession(
+            accessToken = accessToken,
+            refreshToken = refreshToken,
+            expiresAtEpochSeconds = System.currentTimeMillis() / 1000L + expiresIn,
+            sessionId = sessionId,
+            userId = userId
         )
+        store.save(storedSession)
+        store.setOfflineMode(false)
+        runCatching { refreshOfflineLease(storedSession) }
         "Sesión iniciada y dispositivo autorizado."
     }
 
