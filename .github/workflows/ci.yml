@@ -55,6 +55,7 @@ jobs:
           gradle-version: "8.13"
 
       - name: Prepare optional release signing key
+        id: signing
         shell: bash
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
@@ -71,12 +72,31 @@ jobs:
               echo "ANDROID_KEY_ALIAS=$ANDROID_KEY_ALIAS"
               echo "ANDROID_KEY_PASSWORD=$ANDROID_KEY_PASSWORD"
             } >> "$GITHUB_ENV"
+            echo "configured=true" >> "$GITHUB_OUTPUT"
           else
+            echo "configured=false" >> "$GITHUB_OUTPUT"
             echo "Release signing secrets are not configured; assembleRelease will produce an unsigned APK."
           fi
 
       - name: Run unit tests and build debug APK
         run: gradle --no-daemon testDebugUnitTest assembleDebug assembleRelease
+
+      - name: Verify signed release APK
+        if: steps.signing.outputs.configured == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK="$(find app/build/outputs/apk/release -maxdepth 1 -name '*.apk' -print -quit)"
+          if [[ -z "$APK" ]]; then
+            echo "Release APK was not generated."
+            exit 1
+          fi
+          APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
+          if [[ -z "$APKSIGNER" ]]; then
+            echo "Android apksigner was not found."
+            exit 1
+          fi
+          "$APKSIGNER" verify --verbose --print-certs "$APK"
 
       - name: Upload debug APK artifact
         uses: actions/upload-artifact@v4
