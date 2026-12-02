@@ -8,9 +8,11 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import com.superate.app.core.security.DatabaseKeyProvider
 import com.superate.app.data.local.dao.CachedMessageDao
+import com.superate.app.data.local.dao.ChatMessageCacheDao
 import com.superate.app.data.local.dao.OutboxDao
 import com.superate.app.data.local.dao.SpecialtyDao
 import com.superate.app.data.local.entity.CachedMessageEntity
+import com.superate.app.data.local.entity.ChatMessageCacheEntity
 import com.superate.app.data.local.entity.AccountEntity
 import com.superate.app.data.local.entity.DeviceSessionEntity
 import com.superate.app.data.local.entity.PendingOperationEntity
@@ -23,15 +25,17 @@ import net.sqlcipher.database.SupportFactory
         PendingOperationEntity::class,
         CachedMessageEntity::class,
         AccountEntity::class,
-        DeviceSessionEntity::class
+        DeviceSessionEntity::class,
+        ChatMessageCacheEntity::class
     ],
-    version = 2,
+    version = 3,
     exportSchema = true
 )
 abstract class SuperateDatabase : RoomDatabase() {
     abstract fun specialtyDao(): SpecialtyDao
     abstract fun outboxDao(): OutboxDao
     abstract fun cachedMessageDao(): CachedMessageDao
+    abstract fun chatMessageCacheDao(): ChatMessageCacheDao
 
     companion object {
         private const val DATABASE_NAME = "superate_local.db"
@@ -47,6 +51,14 @@ abstract class SuperateDatabase : RoomDatabase() {
             }
         }
 
+
+        private val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                database.execSQL("CREATE TABLE IF NOT EXISTS cached_chat_messages (ownerUserId TEXT NOT NULL, messageId INTEGER NOT NULL, authorUserId TEXT NOT NULL, authorUsername TEXT NOT NULL, authorIsAdmin INTEGER NOT NULL, body TEXT, replyToId INTEGER, isAnnouncement INTEGER NOT NULL, pinnedAt TEXT, createdAt TEXT NOT NULL, createdAtEpochMillis INTEGER NOT NULL, editedAt TEXT, deletedAt TEXT, deletedBy TEXT, reactionsJson TEXT NOT NULL, badgesJson TEXT NOT NULL, PRIMARY KEY(ownerUserId, messageId))")
+                database.execSQL("CREATE INDEX IF NOT EXISTS index_cached_chat_messages_ownerUserId_messageId ON cached_chat_messages(ownerUserId, messageId)")
+                database.execSQL("CREATE INDEX IF NOT EXISTS index_cached_chat_messages_ownerUserId_createdAtEpochMillis ON cached_chat_messages(ownerUserId, createdAtEpochMillis)")
+            }
+        }
 
         @Volatile
         private var instance: SuperateDatabase? = null
@@ -65,7 +77,7 @@ abstract class SuperateDatabase : RoomDatabase() {
                 DATABASE_NAME
             )
                 .openHelperFactory(factory)
-                .addMigrations(MIGRATION_1_2)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                 .build()
         }
     }
