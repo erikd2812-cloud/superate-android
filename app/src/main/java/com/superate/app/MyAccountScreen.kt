@@ -1,7 +1,6 @@
 package com.superate.app
 
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
@@ -19,7 +18,6 @@ import androidx.compose.ui.unit.dp
 import com.superate.app.auth.SupabaseAuthService
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
-import java.io.ByteArrayOutputStream
 
 @Composable
 internal fun MyAccountScreen(
@@ -61,27 +59,14 @@ internal fun MyAccountScreen(
                 error = null
                 notice = null
                 try {
-                    val source = context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) }
-                        ?: throw IllegalStateException("No se pudo leer la imagen seleccionada.")
-                    val maxSide = 1200
-                    val ratio = minOf(1f, maxSide.toFloat() / maxOf(source.width, source.height))
-                    val resized = if (ratio < 1f) Bitmap.createScaledBitmap(
-                        source, (source.width * ratio).toInt().coerceAtLeast(1),
-                        (source.height * ratio).toInt().coerceAtLeast(1), true
-                    ) else source
-                    val output = ByteArrayOutputStream()
-                    if (!resized.compress(Bitmap.CompressFormat.JPEG, 86, output)) {
-                        throw IllegalStateException("No se pudo procesar la imagen.")
-                    }
+                    val photoBytes = readProfilePhotoBytes(context.contentResolver, uri)
                     val result = authService.uploadProfilePhoto(
                         profile?.userId ?: throw IllegalStateException("No se ha cargado tu cuenta."),
-                        output.toByteArray(),
+                        photoBytes,
                         "image/jpeg"
                     )
                     refresh()
                     notice = if (result == "UNCHANGED") "La imagen ya era tu foto actual; no se consumió el cambio." else "Foto de perfil actualizada."
-                    if (resized !== source) resized.recycle()
-                    if (source !== resized) source.recycle()
                 } catch (failure: Exception) {
                     error = failure.message ?: "No se pudo actualizar la foto."
                 } finally {
