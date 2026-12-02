@@ -12,6 +12,7 @@ on:
       - feat/phase-3-4-user-profiles
       - feat/phase-4-social-admin
       - feat/phase-4-2-notifications
+      - feat/phase-4-3-admin-panel
   pull_request:
     branches:
       - main
@@ -22,6 +23,8 @@ on:
       - feat/phase-3-3-accreditations-progress
       - feat/phase-3-4-user-profiles
       - feat/phase-4-social-admin
+      - feat/phase-4-2-notifications
+      - feat/phase-4-3-admin-panel
   workflow_dispatch:
 
 permissions:
