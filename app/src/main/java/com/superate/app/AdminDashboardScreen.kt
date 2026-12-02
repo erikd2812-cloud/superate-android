@@ -19,8 +19,10 @@ import androidx.compose.ui.unit.dp
 internal fun AdminDashboardScreen(
     canManageUsers: Boolean,
     canReviewRegistrations: Boolean,
+    canManageAccountStates: Boolean,
     onUsers: () -> Unit,
     onRegistrations: () -> Unit,
+    onAccountStates: () -> Unit,
     onBack: () -> Unit
 ) {
     Column(
@@ -47,6 +49,16 @@ internal fun AdminDashboardScreen(
                     Text("Revisa las solicitudes de nuevas cuentas y aprueba o rechaza cada registro.",
                         style = MaterialTheme.typography.bodySmall)
                     Button(onClick = onRegistrations, modifier = Modifier.fillMaxWidth()) { Text("Revisar registros") }
+                }
+            }
+        }
+        if (canManageAccountStates) {
+            Card(Modifier.fillMaxWidth()) {
+                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Estados de cuenta", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    Text("Suspensión, bloqueo y reactivación con revocación de sesiones activas.",
+                        style = MaterialTheme.typography.bodySmall)
+                    Button(onClick = onAccountStates, modifier = Modifier.fillMaxWidth()) { Text("Administrar estados") }
                 }
             }
         }
