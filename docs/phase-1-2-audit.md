@@ -17,7 +17,7 @@
 - `BadgeAssetStore` mantiene caché privada por versión, valida SHA-256/JPEG, prepara una carpeta staging y recupera swaps interrumpidos. Las descargas faltantes se realizan con concurrencia limitada a seis conexiones.
 - Room cambia de versión solo después de instalar el conjunto completo de insignias y revalidar el manifiesto firmado; si el catálogo cambió durante la descarga, no publica los datos nuevos y conserva Room anterior. Las versiones anteriores permanecen disponibles para el catálogo anterior.
 - La versión autoritativa ya no depende de `specialties.updated_at`: `public.app_catalog_state` y siete triggers actualizan la versión ante cambios en especialidades, categorías, niveles, prerrequisitos o contenido del manifiesto.
-- La Edge Function `catalog-badge-manifest` está ACTIVE en DEV, versión 8, con `verify_jwt=true`; obtiene el estado de versión, pagina las lecturas y exige cobertura exacta y sin duplicados del catálogo.
+- La Edge Function `catalog-badge-manifest` está ACTIVE en DEV, versión 9, con `verify_jwt=true` y respuesta `Cache-Control: no-store`; obtiene el estado de versión, pagina las lecturas y exige cobertura exacta y sin duplicados del catálogo.
 - El validador remoto admite cambios futuros en cantidad de especialidades/categorías/prerrequisitos sin relajar formato de códigos, niveles oficiales, referencias, ciclos ni correspondencia exacta de insignias. El seed incluido en la APK conserva validación estricta de 519/11/5/106.
 - Lectura de insignias endurecida: solo usa el directorio de la versión que corresponde a la fila de Room; no recurre a una imagen plana heredada sin vinculación a esa versión.
 
