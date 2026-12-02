@@ -42,6 +42,14 @@ data class DeviceSessionInfo(
     val lastSeenAt: String
 )
 
+data class UserProfileRecord(
+    val userId: String,
+    val username: String,
+    val displayName: String,
+    val status: String,
+    val adminRole: String
+)
+
 class DeviceSessionLimitException(
     val activeSessions: List<DeviceSessionInfo>
 ) : IllegalStateException("Has alcanzado el límite de dispositivos. Elige cuál desconectar para continuar.")
@@ -497,6 +505,78 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
         }
     }
 
+
+    suspend fun fetchUserManagementPermissionLevel(): Int = withContext(Dispatchers.IO) {
+        val session = store.read() ?: throw IllegalStateException("La sesión ya no está disponible.")
+        check(!store.isOfflineMode()) { "La gestión de usuarios requiere conexión." }
+        val access = request(
+            "/rest/v1/user_access?select=admin_role,status&user_id=eq.${session.userId}",
+            "GET", JSONObject(), session.accessToken
+        )
+        if (access.code !in 200..299) throw IllegalStateException("No se pudo verificar el rol administrativo.")
+        val accessRow = org.json.JSONArray(access.raw).optJSONObject(0) ?: return@withContext 0
+        if (accessRow.optString("status") != "approved") return@withContext 0
+        val role = accessRow.optString("admin_role", "USER")
+        if (role == "USER" || role.isBlank()) return@withContext 0
+        val primary = request(
+            "/rest/v1/user_access?select=user_id&status=eq.approved&admin_role=eq.PRIMARY_ADMIN&limit=1",
+            "GET", JSONObject(), session.accessToken
+        )
+        if (primary.code !in 200..299) throw IllegalStateException("No se pudo verificar al administrador principal.")
+        val primaryAdminId = org.json.JSONArray(primary.raw).optJSONObject(0)?.optString("user_id")
+        if ((role == "PRIMARY_ADMIN" && primaryAdminId != session.userId) ||
+            (role != "PRIMARY_ADMIN" && primaryAdminId == session.userId)) return@withContext 0
+        val definitions = request(
+            "/rest/v1/admin_role_permissions?select=permission_level&role=eq.${URLEncoder.encode(role, "UTF-8")}&area=eq.USERS",
+            "GET", JSONObject(), session.accessToken
+        )
+        if (definitions.code !in 200..299) throw IllegalStateException("No se pudieron consultar los permisos de usuarios.")
+        val base = when (org.json.JSONArray(definitions.raw).optJSONObject(0)?.optString("permission_level")) {
+            "VIEW" -> 1
+            "MANAGE" -> 2
+            "ADMINISTER" -> 3
+            else -> 0
+        }
+        if (base == 0) return@withContext 0
+        val overrides = request(
+            "/rest/v1/admin_permission_overrides?select=mode,maximum_level&user_id=eq.${session.userId}&area=eq.USERS",
+            "GET", JSONObject(), session.accessToken
+        )
+        if (overrides.code !in 200..299) throw IllegalStateException("No se pudieron verificar las restricciones administrativas.")
+        val override = org.json.JSONArray(overrides.raw).optJSONObject(0) ?: return@withContext base
+        when (override.optString("mode")) {
+            "DENY" -> 0
+            "LIMIT" -> minOf(base, when (override.optString("maximum_level")) {
+                "VIEW" -> 1
+                "MANAGE" -> 2
+                "ADMINISTER" -> 3
+                else -> 0
+            })
+            else -> base
+        }
+    }
+
+    suspend fun fetchManagedUsers(): List<UserProfileRecord> = withContext(Dispatchers.IO) {
+        val session = store.read() ?: throw IllegalStateException("La sesión ya no está disponible.")
+        check(!store.isOfflineMode()) { "La gestión de usuarios requiere conexión." }
+        val result = request(
+            "/rest/v1/user_access?select=user_id,username,public_name,display_name,status,admin_role&order=username.asc",
+            "GET", JSONObject(), session.accessToken
+        )
+        if (result.code !in 200..299) throw IllegalStateException("No se pudo cargar la lista de usuarios.")
+        val rows = org.json.JSONArray(result.raw)
+        List(rows.length()) { index ->
+            val row = rows.getJSONObject(index)
+            UserProfileRecord(
+                userId = row.getString("user_id"),
+                username = row.optString("username"),
+                displayName = row.optString("public_name").ifBlank { row.optString("display_name") }.ifBlank { row.optString("username") },
+                status = row.optString("status"),
+                adminRole = row.optString("admin_role")
+            )
+        }
+    }
+
     suspend fun fetchPendingSpecialtyRequests(): List<AdminSpecialtyRequestRecord> = withContext(Dispatchers.IO) {
         val session = store.read() ?: throw IllegalStateException("La sesión ya no está disponible.")
         check(!store.isOfflineMode()) { "La revisión de solicitudes requiere conexión." }
@@ -534,6 +614,117 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
                 })
             }
         }
+
+
+    suspend fun fetchMyProfile(): UserProfileRecord = withContext(Dispatchers.IO) {
+        val session = store.read() ?: throw IllegalStateException("La sesión ya no está disponible.")
+        val result = request(
+            "/rest/v1/user_access?select=user_id,username,public_name,display_name,status,admin_role&user_id=eq.${session.userId}",
+            "GET", JSONObject(), session.accessToken
+        )
+        if (result.code !in 200..299) throw IllegalStateException("No se pudo cargar tu cuenta.")
+        val row = org.json.JSONArray(result.raw).optJSONObject(0)
+            ?: throw IllegalStateException("No se encontró el perfil de esta cuenta.")
+        UserProfileRecord(
+            userId = row.optString("user_id"),
+            username = row.optString("username"),
+            displayName = row.optString("public_name").ifBlank { row.optString("display_name") }.ifBlank { row.optString("username") },
+            status = row.optString("status"),
+            adminRole = row.optString("admin_role")
+        )
+    }
+
+
+    suspend fun downloadProfilePhoto(targetUserId: String): ByteArray? = withContext(Dispatchers.IO) {
+        val session = store.read() ?: throw IllegalStateException("La sesión ya no está disponible.")
+        val encodedId = URLEncoder.encode(targetUserId, "UTF-8")
+        val connection = (URL("$baseUrl/functions/v1/profile-photo?user_id=$encodedId").openConnection() as HttpURLConnection).apply {
+            requestMethod = "GET"
+            connectTimeout = 15000
+            readTimeout = 25000
+            setRequestProperty("apikey", anonKey)
+            setRequestProperty("Authorization", "Bearer ${session.accessToken}")
+        }
+        try {
+            when (connection.responseCode) {
+                200 -> connection.inputStream.use { it.readBytes() }
+                404 -> null
+                else -> {
+                    val detail = connection.errorStream?.bufferedReader()?.use { it.readText() }.orEmpty()
+                    throw IllegalStateException(
+                        runCatching { JSONObject(detail).optString("error") }.getOrNull()
+                            .orEmpty().ifBlank { "No se pudo cargar la foto de perfil." }
+                    )
+                }
+            }
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    suspend fun uploadProfilePhoto(targetUserId: String, bytes: ByteArray, mimeType: String): String =
+        withContext(Dispatchers.IO) {
+            require(bytes.isNotEmpty() && bytes.size <= 5 * 1024 * 1024) { "La foto debe pesar como máximo 5 MB." }
+            require(mimeType in setOf("image/jpeg", "image/png", "image/webp")) { "Formato de imagen no compatible." }
+            val session = store.read() ?: throw IllegalStateException("La sesión ya no está disponible.")
+            check(!store.isOfflineMode()) { "Necesitas conexión para actualizar tu foto." }
+            val encodedId = URLEncoder.encode(targetUserId, "UTF-8")
+            val connection = (URL("$baseUrl/functions/v1/profile-photo?user_id=$encodedId").openConnection() as HttpURLConnection).apply {
+                requestMethod = "POST"
+                connectTimeout = 15000
+                readTimeout = 30000
+                doOutput = true
+                setRequestProperty("apikey", anonKey)
+                setRequestProperty("Authorization", "Bearer ${session.accessToken}")
+                setRequestProperty("Content-Type", mimeType)
+            }
+            try {
+                connection.outputStream.use { it.write(bytes) }
+                val code = connection.responseCode
+                val response = (if (code in 200..299) connection.inputStream else connection.errorStream)
+                    ?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+                if (code !in 200..299) {
+                    val serverCode = runCatching { JSONObject(response).optString("error") }.getOrNull().orEmpty()
+                    val message = when (serverCode) {
+                        "PHOTO_CHANGE_COOLDOWN" -> "Solo puedes cambiar tu foto una vez cada 30 días."
+                        "IMAGE_TOO_LARGE" -> "La foto supera el límite de 5 MB."
+                        "UNSUPPORTED_IMAGE_TYPE" -> "El formato de imagen no es compatible."
+                        else -> "No se pudo actualizar la foto de perfil ($serverCode)."
+                    }
+                    throw IllegalStateException(message)
+                }
+                if (JSONObject(response).optBoolean("unchanged")) "UNCHANGED" else "UPDATED"
+            } finally {
+                connection.disconnect()
+            }
+        }
+
+    suspend fun removeProfilePhoto(targetUserId: String) = withContext(Dispatchers.IO) {
+        val session = store.read() ?: throw IllegalStateException("La sesión ya no está disponible.")
+        check(!store.isOfflineMode()) { "Necesitas conexión para eliminar la foto." }
+        val encodedId = URLEncoder.encode(targetUserId, "UTF-8")
+        val connection = (URL("$baseUrl/functions/v1/profile-photo?user_id=$encodedId").openConnection() as HttpURLConnection).apply {
+            requestMethod = "DELETE"
+            connectTimeout = 15000
+            readTimeout = 25000
+            setRequestProperty("apikey", anonKey)
+            setRequestProperty("Authorization", "Bearer ${session.accessToken}")
+        }
+        try {
+            val code = connection.responseCode
+            if (code !in 200..299) {
+                val detail = connection.errorStream?.bufferedReader()?.use { it.readText() }.orEmpty()
+                val serverCode = runCatching { JSONObject(detail).optString("error") }.getOrNull().orEmpty()
+                val message = when (serverCode) {
+                    "PHOTO_CHANGE_COOLDOWN" -> "Solo puedes cambiar o eliminar tu foto una vez cada 30 días."
+                    else -> "No se pudo eliminar la foto de perfil ($serverCode)."
+                }
+                throw IllegalStateException(message)
+            }
+        } finally {
+            connection.disconnect()
+        }
+    }
 
     private data class HttpResult(val code: Int, val body: JSONObject, val raw: String)
 

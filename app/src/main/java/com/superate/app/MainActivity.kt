@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -18,6 +19,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.DrawerValue
+import androidx.compose.material3.ModalDrawerSheet
+import androidx.compose.material3.ModalNavigationDrawer
+import androidx.compose.material3.NavigationDrawerItem
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -30,6 +35,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -533,11 +539,16 @@ private fun AuthenticatedScreen(
     var showSpecialtyRequests by rememberSaveable { mutableStateOf(false) }
     var showSpecialtyReview by rememberSaveable { mutableStateOf(false) }
     var showAccreditationProgress by rememberSaveable { mutableStateOf(false) }
+    var showMyAccount by rememberSaveable { mutableStateOf(false) }
+    var showAdminUsers by rememberSaveable { mutableStateOf(false) }
+    var canManageUsers by remember { mutableStateOf(false) }
     var canOpenSpecialtyReview by remember { mutableStateOf(false) }
 
     LaunchedEffect(isOfflineSession) {
         canOpenSpecialtyReview = if (isOfflineSession) false else
             runCatching { authService.fetchAccreditationPermissionLevel() > 0 }.getOrDefault(false)
+        canManageUsers = if (isOfflineSession) false else
+            runCatching { authService.fetchUserManagementPermissionLevel() > 0 }.getOrDefault(false)
     }
 
     if (showSpecialtyReview) {
@@ -563,12 +574,81 @@ private fun AuthenticatedScreen(
         return
     }
 
+    if (showMyAccount) {
+        MyAccountScreen(authService = authService, onBack = { showMyAccount = false })
+        return
+    }
+
+    if (showAdminUsers) {
+        AdminUserProfilesScreen(authService = authService, onBack = { showAdminUsers = false })
+        return
+    }
+
+    val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
+    ModalNavigationDrawer(
+        drawerState = drawerState,
+        drawerContent = {
+            ModalDrawerSheet {
+                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    HomeProfilePhoto(authService)
+                    Text("Supérate", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                    NavigationDrawerItem(
+                        label = { Text("Mi cuenta") },
+                        selected = false,
+                        onClick = { scope.launch { drawerState.close(); showMyAccount = true } }
+                    )
+                    NavigationDrawerItem(
+                        label = { Text("Mis especialidades y solicitudes") },
+                        selected = false,
+                        onClick = { scope.launch { drawerState.close(); showSpecialtyRequests = true } }
+                    )
+                    NavigationDrawerItem(
+                        label = { Text("Mis acreditaciones y progreso") },
+                        selected = false,
+                        onClick = { scope.launch { drawerState.close(); showAccreditationProgress = true } }
+                    )
+                    if (canOpenSpecialtyReview) {
+                        NavigationDrawerItem(
+                            label = { Text("Revisar solicitudes") },
+                            selected = false,
+                            onClick = { scope.launch { drawerState.close(); showSpecialtyReview = true } }
+                        )
+                    }
+                    if (canManageUsers) {
+                        NavigationDrawerItem(
+                            label = { Text("Gestión de usuarios") },
+                            selected = false,
+                            onClick = { scope.launch { drawerState.close(); showAdminUsers = true } }
+                        )
+                    }
+                }
+            }
+        }
+    ) {
     AuthPage(
         title = "Sesión iniciada",
         subtitle = if (isOfflineSession) "Autorización offline verificada en este dispositivo." else "Tu cuenta y este dispositivo han sido autorizados por Supabase.",
         onBack = onBack,
         showBack = false
     ) {
+        TextButton(onClick = { scope.launch { drawerState.open() } }, enabled = !busy) { Text("☰ Menú") }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            HomeProfilePhoto(authService)
+            Column {
+                Text("Tu cuenta", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Text("Perfil y fotografía", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        OutlinedButton(
+            onClick = { showMyAccount = true },
+            enabled = !busy,
+            modifier = Modifier.fillMaxWidth()
+        ) { Text("Mi cuenta") }
+        Spacer(modifier = Modifier.height(12.dp))
         Text(
             if (isOfflineSession) {
                 "Estás trabajando sin conexión con un permiso firmado y limitado a siete días. Las acciones que requieren al servidor permanecerán bloqueadas hasta recuperar la conexión."
@@ -600,6 +680,12 @@ private fun AuthenticatedScreen(
             }
             Spacer(modifier = Modifier.height(12.dp))
         }
+        if (canManageUsers) {
+            OutlinedButton(onClick = { showAdminUsers = true }, enabled = !busy && !isOfflineSession, modifier = Modifier.fillMaxWidth()) {
+                Text("Gestión de usuarios")
+            }
+            Spacer(modifier = Modifier.height(12.dp))
+        }
         Button(
             onClick = {
                 busy = true
@@ -622,6 +708,7 @@ private fun AuthenticatedScreen(
         message?.let {
             Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 12.dp))
         }
+    }
     }
 }
  
