@@ -213,7 +213,7 @@ internal fun AdminUserProfilesScreen(
                             } else if (user.status in setOf("suspended", "blocked")) {
                                 TextButton(onClick = { profileStatusReason = ""; profileStatusTarget = "approved" }) { Text("Reactivar") }
                             }
-                            if (permission >= 3 && (user.adminRole != "OPERATIONS_ADMIN" || actorRole == "PRIMARY_ADMIN")) {
+                            if (permission >= 3 && user.status == "approved" && (user.adminRole != "OPERATIONS_ADMIN" || actorRole == "PRIMARY_ADMIN")) {
                                 TextButton(onClick = { roleSelection = user.adminRole; showRoleEdit = true }) { Text("Cambiar rol") }
                             }
                         }
