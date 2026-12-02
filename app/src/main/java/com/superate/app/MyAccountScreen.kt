@@ -1,6 +1,7 @@
 package com.superate.app
 
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
@@ -129,7 +130,7 @@ internal fun MyAccountScreen(
             ) { Text("Eliminar foto") }
         }
         Text(
-            "Puedes cambiar tu foto una vez cada 30 días. Si seleccionas exactamente la misma imagen, no se consume el cambio. La foto anterior se elimina al sustituirla.",
+            "Puedes cambiar o eliminar tu foto una vez cada 30 días. Seleccionar exactamente la misma imagen no consume el cambio. La foto anterior se elimina al sustituirla.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
