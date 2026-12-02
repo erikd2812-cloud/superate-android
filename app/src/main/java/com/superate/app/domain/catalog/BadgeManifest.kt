@@ -24,6 +24,9 @@ class VerifiedBadgeManifest internal constructor(
 
     fun expectedSha256(code: String): String? = hashesByCode[code]
     fun specialtyCodes(): Set<String> = hashesByCode.keys
+
+    fun matches(other: VerifiedBadgeManifest): Boolean =
+        catalogVersion == other.catalogVersion && hashesByCode == other.hashesByCode
 }
 
 class BadgeManifestVerifier(
