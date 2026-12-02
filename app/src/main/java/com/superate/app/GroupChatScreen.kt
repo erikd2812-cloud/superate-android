@@ -38,6 +38,9 @@ import com.superate.app.data.chat.ChatRepository
 import com.superate.app.domain.chat.ChatMessage
 import com.superate.app.domain.chat.ChatMessageRules
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.snapshotFlow
 import java.time.Duration
 import java.time.Instant
 import java.util.UUID
@@ -97,6 +100,19 @@ fun GroupChatScreen(
             listState.scrollToItem(messages.lastIndex)
             initialPositioned = true
             scrollToBottomAfterUpdate = false
+        }
+    }
+
+    LaunchedEffect(repository, isOfflineSession) {
+        if (!isOfflineSession) {
+            snapshotFlow {
+                val total = listState.layoutInfo.totalItemsCount
+                total > 0 && listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index == total - 1
+            }.distinctUntilChanged().collect { atBottom ->
+                if (atBottom) {
+                    runCatching { repository.markRead(); unreadCount = 0L }
+                }
+            }
         }
     }
 
