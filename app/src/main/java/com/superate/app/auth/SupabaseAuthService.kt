@@ -52,6 +52,16 @@ data class UserProfileRecord(
     val adminRole: String
 )
 
+data class AdminRegistrationRecord(
+    val userId: String,
+    val username: String,
+    val displayName: String,
+    val email: String,
+    val submittedAt: String,
+    val birthDate: String,
+    val phone: String
+)
+
 class DeviceSessionLimitException(
     val activeSessions: List<DeviceSessionInfo>
 ) : IllegalStateException("Has alcanzado el límite de dispositivos. Elige cuál desconectar para continuar.")
@@ -679,6 +689,97 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
             }
         }
 
+
+
+    suspend fun fetchPermissionLevel(area: String): Int = withContext(Dispatchers.IO) {
+        val allowedAreas = setOf("USERS", "REGISTRATIONS", "SPECIALTIES", "ACCREDITATIONS", "CHAT",
+            "COMMUNICATIONS", "NOTIFICATIONS", "SESSIONS", "REPORTS", "RESOURCES", "AUDIT", "FEEDBACK")
+        require(area in allowedAreas) { "Área administrativa no válida." }
+        val session = store.read() ?: throw IllegalStateException("La sesión ya no está disponible.")
+        check(!store.isOfflineMode()) { "El panel administrativo requiere conexión." }
+        val access = request(
+            "/rest/v1/user_access?select=admin_role,status&user_id=eq.${session.userId}",
+            "GET", JSONObject(), session.accessToken
+        )
+        if (access.code !in 200..299) throw IllegalStateException("No se pudo verificar el rol administrativo.")
+        val accessRow = org.json.JSONArray(access.raw).optJSONObject(0) ?: return@withContext 0
+        if (accessRow.optString("status") != "approved") return@withContext 0
+        val role = accessRow.optString("admin_role", "USER")
+        if (role == "USER" || role.isBlank()) return@withContext 0
+        val primary = request(
+            "/rest/v1/user_access?select=user_id&status=eq.approved&admin_role=eq.PRIMARY_ADMIN&limit=1",
+            "GET", JSONObject(), session.accessToken
+        )
+        if (primary.code !in 200..299) throw IllegalStateException("No se pudo verificar al administrador principal.")
+        val primaryAdminId = org.json.JSONArray(primary.raw).optJSONObject(0)?.optString("user_id")
+        if ((role == "PRIMARY_ADMIN" && primaryAdminId != session.userId) ||
+            (role != "PRIMARY_ADMIN" && primaryAdminId == session.userId)) return@withContext 0
+        val encodedArea = URLEncoder.encode(area, "UTF-8")
+        val definitions = request(
+            "/rest/v1/admin_role_permissions?select=permission_level&role=eq.${URLEncoder.encode(role, "UTF-8")}&area=eq.$encodedArea",
+            "GET", JSONObject(), session.accessToken
+        )
+        if (definitions.code !in 200..299) throw IllegalStateException("No se pudieron consultar los permisos administrativos.")
+        val base = when (org.json.JSONArray(definitions.raw).optJSONObject(0)?.optString("permission_level")) {
+            "VIEW" -> 1
+            "MANAGE" -> 2
+            "ADMINISTER" -> 3
+            else -> 0
+        }
+        if (base == 0) return@withContext 0
+        val overrides = request(
+            "/rest/v1/admin_permission_overrides?select=mode,maximum_level&user_id=eq.${session.userId}&area=eq.$encodedArea",
+            "GET", JSONObject(), session.accessToken
+        )
+        if (overrides.code !in 200..299) throw IllegalStateException("No se pudieron verificar las restricciones administrativas.")
+        val override = org.json.JSONArray(overrides.raw).optJSONObject(0) ?: return@withContext base
+        when (override.optString("mode")) {
+            "DENY" -> 0
+            "LIMIT" -> minOf(base, when (override.optString("maximum_level")) {
+                "VIEW" -> 1
+                "MANAGE" -> 2
+                "ADMINISTER" -> 3
+                else -> 0
+            })
+            else -> base
+        }
+    }
+
+    suspend fun fetchPendingRegistrations(): List<AdminRegistrationRecord> = withContext(Dispatchers.IO) {
+        val session = store.read() ?: throw IllegalStateException("La sesión ya no está disponible.")
+        check(!store.isOfflineMode()) { "La revisión de registros requiere conexión." }
+        val result = request(
+            "/rest/v1/user_access?select=user_id,username,public_name,display_name,email,created_at,birth_date,country_code,phone_number&status=eq.pending&order=created_at.asc",
+            "GET", JSONObject(), session.accessToken
+        )
+        if (result.code !in 200..299) throw IllegalStateException("No se pudieron cargar los registros pendientes.")
+        val rows = org.json.JSONArray(result.raw)
+        List(rows.length()) { index ->
+            val row = rows.getJSONObject(index)
+            AdminRegistrationRecord(
+                userId = row.getString("user_id"),
+                username = row.optString("username"),
+                displayName = row.optString("public_name").ifBlank { row.optString("display_name") }.ifBlank { row.optString("username") },
+                email = row.optString("email"),
+                submittedAt = row.optString("created_at"),
+                birthDate = row.optString("birth_date"),
+                phone = listOf(row.optString("country_code"), row.optString("phone_number")).filter { it.isNotBlank() }.joinToString(" ")
+            )
+        }
+    }
+
+    suspend fun reviewRegistration(userId: String, status: String) = withContext(Dispatchers.IO) {
+        require(status == "approved" || status == "rejected") { "Estado de registro no válido." }
+        val session = store.read() ?: throw IllegalStateException("La sesión ya no está disponible.")
+        check(!store.isOfflineMode()) { "La revisión de registros requiere conexión." }
+        val body = JSONObject().put("p_user_id", userId).put("p_status", status)
+        val result = request("/rest/v1/rpc/review_user_access", "POST", body, session.accessToken)
+        if (result.code !in 200..299) {
+            throw IllegalStateException(result.body.optString("message").ifBlank {
+                result.body.optString("details").ifBlank { "No se pudo procesar el registro." }
+            })
+        }
+    }
 
     suspend fun fetchMyProfile(): UserProfileRecord = withContext(Dispatchers.IO) {
         val session = store.read() ?: throw IllegalStateException("La sesión ya no está disponible.")
