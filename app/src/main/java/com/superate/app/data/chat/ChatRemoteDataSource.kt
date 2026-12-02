@@ -64,14 +64,14 @@ class ChatRemoteDataSource(
         rpcBoolean("chat_toggle_reaction", JSONObject()
             .put("p_message_id", messageId).put("p_emoji", emoji))
 
-    suspend fun markRead() {
+    suspend fun markRead() = withContext(Dispatchers.IO) {
         val credentials = authService.chatSessionCredentials()
         rpc("chat_mark_read", JSONObject(), credentials.accessToken)
     }
 
-    suspend fun unreadCount(): Long {
+    suspend fun unreadCount(): Long = withContext(Dispatchers.IO) {
         val credentials = authService.chatSessionCredentials()
-        return rpc("chat_unread_count", JSONObject(), credentials.accessToken)
+        rpc("chat_unread_count", JSONObject(), credentials.accessToken)
             .trim().trim('"').toLongOrNull() ?: 0L
     }
 
@@ -95,9 +95,9 @@ class ChatRemoteDataSource(
             .put("p_reason", reason ?: JSONObject.NULL)
     )
 
-    private suspend fun rpcBoolean(function: String, payload: JSONObject): Boolean {
+    private suspend fun rpcBoolean(function: String, payload: JSONObject): Boolean = withContext(Dispatchers.IO) {
         val credentials = authService.chatSessionCredentials()
-        return rpc(function, payload, credentials.accessToken).trim().toBooleanStrictOrNull()
+        rpc(function, payload, credentials.accessToken).trim().toBooleanStrictOrNull()
             ?: throw IllegalStateException("Respuesta no válida del servidor.")
     }
 
