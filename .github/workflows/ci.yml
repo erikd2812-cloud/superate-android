@@ -10,6 +10,7 @@ on:
       - feat/phase-3-2-specialty-review
       - feat/phase-3-3-accreditations-progress
       - feat/phase-3-4-user-profiles
+      - feat/phase-4-social-admin
   pull_request:
     branches:
       - main
@@ -19,6 +20,7 @@ on:
       - feat/phase-3-2-specialty-review
       - feat/phase-3-3-accreditations-progress
       - feat/phase-3-4-user-profiles
+      - feat/phase-4-social-admin
   workflow_dispatch:
 
 permissions:
