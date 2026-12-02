@@ -80,7 +80,7 @@ class CatalogSyncCoordinatorTest {
     ) : CatalogRemoteDataSource {
         var downloadCount = 0
         override suspend fun fetchSignedBadgeManifest() = manifest
-        override suspend fun fetchCatalogSnapshot() = snapshot
+        override suspend fun fetchCatalogSnapshot(catalogVersion: Long) = snapshot
         override suspend fun downloadBadge(specialtyCode: String): ByteArray {
             downloadCount++
             return byteArrayOf(1, 2, 3)
