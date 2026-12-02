@@ -10,11 +10,14 @@ import com.superate.app.core.security.DatabaseKeyProvider
 import com.superate.app.data.local.dao.CachedMessageDao
 import com.superate.app.data.local.dao.OutboxDao
 import com.superate.app.data.local.dao.SpecialtyDao
+import com.superate.app.data.local.dao.UserSpecialtyProgressDao
 import com.superate.app.data.local.entity.CachedMessageEntity
 import com.superate.app.data.local.entity.AccountEntity
 import com.superate.app.data.local.entity.DeviceSessionEntity
 import com.superate.app.data.local.entity.PendingOperationEntity
 import com.superate.app.data.local.entity.SpecialtyEntity
+import com.superate.app.data.local.entity.UserSpecialtyAccreditationEntity
+import com.superate.app.data.local.entity.UserSpecialtyRequestEntity
 import net.sqlcipher.database.SupportFactory
 
 @Database(
@@ -23,15 +26,18 @@ import net.sqlcipher.database.SupportFactory
         PendingOperationEntity::class,
         CachedMessageEntity::class,
         AccountEntity::class,
-        DeviceSessionEntity::class
+        DeviceSessionEntity::class,
+        UserSpecialtyRequestEntity::class,
+        UserSpecialtyAccreditationEntity::class
     ],
-    version = 2,
+    version = 3,
     exportSchema = true
 )
 abstract class SuperateDatabase : RoomDatabase() {
     abstract fun specialtyDao(): SpecialtyDao
     abstract fun outboxDao(): OutboxDao
     abstract fun cachedMessageDao(): CachedMessageDao
+    abstract fun userSpecialtyProgressDao(): UserSpecialtyProgressDao
 
     companion object {
         private const val DATABASE_NAME = "superate_local.db"
@@ -47,6 +53,17 @@ abstract class SuperateDatabase : RoomDatabase() {
             }
         }
 
+
+        private val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                database.execSQL("CREATE TABLE IF NOT EXISTS user_specialty_requests (id INTEGER NOT NULL PRIMARY KEY, userId TEXT NOT NULL, specialtyId INTEGER NOT NULL, status TEXT NOT NULL, submittedAt TEXT NOT NULL, reviewedAt TEXT, reviewedBy TEXT, reviewNote TEXT)")
+                database.execSQL("CREATE INDEX IF NOT EXISTS index_user_specialty_requests_userId_specialtyId ON user_specialty_requests(userId, specialtyId)")
+                database.execSQL("CREATE INDEX IF NOT EXISTS index_user_specialty_requests_userId_status ON user_specialty_requests(userId, status)")
+                database.execSQL("CREATE TABLE IF NOT EXISTS user_specialty_accreditations (id TEXT NOT NULL PRIMARY KEY, userId TEXT NOT NULL, specialtyId INTEGER NOT NULL, accreditedAt TEXT NOT NULL, origin TEXT NOT NULL, approvedBy TEXT, sourceRequestId INTEGER)")
+                database.execSQL("CREATE INDEX IF NOT EXISTS index_user_specialty_accreditations_userId_specialtyId ON user_specialty_accreditations(userId, specialtyId)")
+                database.execSQL("CREATE INDEX IF NOT EXISTS index_user_specialty_accreditations_userId_accreditedAt ON user_specialty_accreditations(userId, accreditedAt)")
+            }
+        }
 
         @Volatile
         private var instance: SuperateDatabase? = null
@@ -65,7 +82,7 @@ abstract class SuperateDatabase : RoomDatabase() {
                 DATABASE_NAME
             )
                 .openHelperFactory(factory)
-                .addMigrations(MIGRATION_1_2)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                 .build()
         }
     }
