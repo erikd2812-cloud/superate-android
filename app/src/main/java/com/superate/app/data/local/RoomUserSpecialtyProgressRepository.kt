@@ -39,7 +39,9 @@ class RoomUserSpecialtyProgressRepository(
                 UserSpecialtyAccreditationEntity(
                     id = row.id, userId = userId, specialtyId = row.specialtyId,
                     accreditedAt = row.accreditedAt, origin = row.origin,
-                    approvedBy = row.approvedBy, sourceRequestId = row.sourceRequestId
+                    approvedBy = row.approvedBy, sourceRequestId = row.sourceRequestId,
+                    revokedAt = row.revokedAt, revokedBy = row.revokedBy,
+                    revocationReason = row.revocationReason
                 )
             })
         }
@@ -50,6 +52,7 @@ class RoomUserSpecialtyProgressRepository(
     )
 
     private fun UserSpecialtyAccreditationEntity.toDomain() = UserSpecialtyAccreditation(
-        id, specialtyId, accreditedAt, origin, approvedBy, sourceRequestId
+        id, specialtyId, accreditedAt, origin, approvedBy, sourceRequestId,
+        revokedAt, revokedBy, revocationReason
     )
 }
