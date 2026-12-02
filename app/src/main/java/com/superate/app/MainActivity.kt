@@ -541,6 +541,7 @@ private fun AuthenticatedScreen(
     var showAccreditationProgress by rememberSaveable { mutableStateOf(false) }
     var showMyAccount by rememberSaveable { mutableStateOf(false) }
     var showAdminUsers by rememberSaveable { mutableStateOf(false) }
+    var showGroupChat by rememberSaveable { mutableStateOf(false) }
     var canManageUsers by remember { mutableStateOf(false) }
     var canOpenSpecialtyReview by remember { mutableStateOf(false) }
 
@@ -584,6 +585,15 @@ private fun AuthenticatedScreen(
         return
     }
 
+    if (showGroupChat) {
+        GroupChatScreen(
+            application = application,
+            authService = authService,
+            onBack = { showGroupChat = false }
+        )
+        return
+    }
+
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     ModalNavigationDrawer(
         drawerState = drawerState,
@@ -596,6 +606,11 @@ private fun AuthenticatedScreen(
                         label = { Text("Mi cuenta") },
                         selected = false,
                         onClick = { scope.launch { drawerState.close(); showMyAccount = true } }
+                    )
+                    NavigationDrawerItem(
+                        label = { Text("Chat grupal") },
+                        selected = false,
+                        onClick = { scope.launch { drawerState.close(); showGroupChat = true } }
                     )
                     NavigationDrawerItem(
                         label = { Text("Mis especialidades y solicitudes") },
@@ -648,6 +663,12 @@ private fun AuthenticatedScreen(
             enabled = !busy,
             modifier = Modifier.fillMaxWidth()
         ) { Text("Mi cuenta") }
+        Spacer(modifier = Modifier.height(12.dp))
+        OutlinedButton(
+            onClick = { showGroupChat = true },
+            enabled = !busy && !isOfflineSession,
+            modifier = Modifier.fillMaxWidth()
+        ) { Text("Chat grupal") }
         Spacer(modifier = Modifier.height(12.dp))
         Text(
             if (isOfflineSession) {
