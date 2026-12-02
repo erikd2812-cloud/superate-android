@@ -87,7 +87,20 @@ class ChatRealtimeClient {
                         }
 
                         override fun onMessage(webSocket: WebSocket, text: String) {
-                            if (text.contains("\"postgres_changes\"")) onChange()
+                            val message = runCatching { JSONObject(text) }.getOrNull() ?: return
+                            when (message.optString("event")) {
+                                "phx_reply" -> {
+                                    val status = message.optJSONObject("payload")?.optString("status")
+                                    if (status == "ok") {
+                                        retrySeconds = 1L
+                                        onConnectionState(true)
+                                    } else if (status == "error") {
+                                        onConnectionState(false)
+                                        webSocket.close(4001, "Realtime subscription rejected")
+                                    }
+                                }
+                                "postgres_changes" -> onChange()
+                            }
                         }
 
                         override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
