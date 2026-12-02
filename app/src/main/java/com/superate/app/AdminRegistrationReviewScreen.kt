@@ -48,6 +48,9 @@ internal fun AdminRegistrationReviewScreen(
     var selected by remember { mutableStateOf<Pair<AdminRegistrationRecord, String>?>(null) }
     var reviewNote by remember { mutableStateOf("") }
     var batchStatus by remember { mutableStateOf<String?>(null) }
+    var historyMode by remember { mutableStateOf(false) }
+    var registrationHistory by remember { mutableStateOf<org.json.JSONArray?>(null) }
+    var historyLoading by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
     suspend fun refresh() {
@@ -114,12 +117,46 @@ internal fun AdminRegistrationReviewScreen(
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = onBack, enabled = !busy) { Text("Volver") }
             OutlinedButton(onClick = { scope.launch { refresh() } }, enabled = !loading && !busy) { Text("Actualizar") }
+            if (permission > 0) OutlinedButton(onClick = {
+                if (historyMode) {
+                    historyMode = false
+                } else {
+                    historyMode = true
+                    historyLoading = true
+                    scope.launch {
+                        try { registrationHistory = authService.fetchAdminRegistrationHistory() }
+                        catch (failure: Exception) { error = failure.message ?: "No se pudo cargar el historial." }
+                        finally { historyLoading = false }
+                    }
+                }
+            }, enabled = !busy) { Text(if (historyMode) "Pendientes" else "Historial") }
         }
         notice?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
         error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         when {
             loading -> Text("Cargando registros…")
             permission == 0 -> Text("Tu cuenta no tiene permiso para revisar registros.", color = MaterialTheme.colorScheme.error)
+            historyMode && historyLoading -> Text("Cargando historial…")
+            historyMode && registrationHistory == null -> Text("No se pudo cargar el historial. Pulsa Historial para reintentar.")
+            historyMode -> {
+                val history = registrationHistory ?: org.json.JSONArray()
+                Text("Registros revisados: ${history.length()}", fontWeight = FontWeight.SemiBold)
+                if (history.length() == 0) Text("Todavía no hay registros revisados.")
+                else for (i in 0 until history.length()) {
+                    val item = history.optJSONObject(i) ?: continue
+                    Card(Modifier.fillMaxWidth()) {
+                        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(item.optString("display_name"), fontWeight = FontWeight.SemiBold)
+                            Text("@${item.optString("username")} · ${item.optString("status")}")
+                            Text(item.optString("email"), style = MaterialTheme.typography.bodySmall)
+                            Text("Enviado: ${item.optString("submitted_at").take(10)} · Revisado: ${item.optString("reviewed_at").take(10)}",
+                                style = MaterialTheme.typography.bodySmall)
+                            Text("Revisó: ${item.optString("reviewer_name")}", style = MaterialTheme.typography.bodySmall)
+                            item.optString("review_note").takeIf { it.isNotBlank() && it != "null" }?.let { Text("Motivo: $it") }
+                        }
+                    }
+                }
+            }
             registrations.isEmpty() -> Text("No hay registros pendientes.")
             else -> {
                 Text("Pendientes: ${registrations.size}", fontWeight = FontWeight.SemiBold)
