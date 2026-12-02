@@ -569,6 +569,7 @@ private fun AuthenticatedScreen(
     var showAdminUsers by rememberSaveable { mutableStateOf(false) }
     var showAdminDashboard by rememberSaveable { mutableStateOf(false) }
     var showAdminRegistrations by rememberSaveable { mutableStateOf(false) }
+    var showAdminAccountStatus by rememberSaveable { mutableStateOf(false) }
     var showGroupChat by rememberSaveable { mutableStateOf(false) }
     var showNotifications by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(openNotifications) {
@@ -579,6 +580,7 @@ private fun AuthenticatedScreen(
     }
     var canManageUsers by remember { mutableStateOf(false) }
     var canReviewRegistrations by remember { mutableStateOf(false) }
+    var canManageAccountStates by remember { mutableStateOf(false) }
     var canOpenSpecialtyReview by remember { mutableStateOf(false) }
     var chatUnreadCount by remember { mutableStateOf(0L) }
     var notificationUnreadCount by remember { mutableStateOf(0) }
@@ -629,6 +631,8 @@ private fun AuthenticatedScreen(
             runCatching { authService.fetchPermissionLevel("USERS") > 0 }.getOrDefault(false)
         canReviewRegistrations = if (isOfflineSession) false else
             runCatching { authService.fetchPermissionLevel("REGISTRATIONS") > 0 }.getOrDefault(false)
+        canManageAccountStates = if (isOfflineSession) false else
+            runCatching { authService.fetchPermissionLevel("USERS") >= 2 }.getOrDefault(false)
     }
 
     if (showSpecialtyReview) {
@@ -664,6 +668,11 @@ private fun AuthenticatedScreen(
         return
     }
 
+    if (showAdminAccountStatus) {
+        AdminAccountStatusScreen(authService = authService, onBack = { showAdminAccountStatus = false })
+        return
+    }
+
     if (showAdminRegistrations) {
         AdminRegistrationReviewScreen(authService = authService, onBack = { showAdminRegistrations = false })
         return
@@ -673,8 +682,10 @@ private fun AuthenticatedScreen(
         AdminDashboardScreen(
             canManageUsers = canManageUsers,
             canReviewRegistrations = canReviewRegistrations,
+            canManageAccountStates = canManageAccountStates,
             onUsers = { showAdminDashboard = false; showAdminUsers = true },
             onRegistrations = { showAdminDashboard = false; showAdminRegistrations = true },
+            onAccountStates = { showAdminDashboard = false; showAdminAccountStatus = true },
             onBack = { showAdminDashboard = false }
         )
         return
