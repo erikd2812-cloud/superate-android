@@ -567,6 +567,10 @@ private fun AuthenticatedScreen(
     var showAccreditationProgress by rememberSaveable { mutableStateOf(false) }
     var showMyAccount by rememberSaveable { mutableStateOf(false) }
     var showAdminUsers by rememberSaveable { mutableStateOf(false) }
+    var showAdminDashboard by rememberSaveable { mutableStateOf(false) }
+    var showAdminRegistrations by rememberSaveable { mutableStateOf(false) }
+    var showAdminAccountStatus by rememberSaveable { mutableStateOf(false) }
+    var showAdminPermissions by rememberSaveable { mutableStateOf(false) }
     var showGroupChat by rememberSaveable { mutableStateOf(false) }
     var showNotifications by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(openNotifications) {
@@ -576,6 +580,9 @@ private fun AuthenticatedScreen(
         }
     }
     var canManageUsers by remember { mutableStateOf(false) }
+    var canReviewRegistrations by remember { mutableStateOf(false) }
+    var canManageAccountStates by remember { mutableStateOf(false) }
+    var canManagePermissions by remember { mutableStateOf(false) }
     var canOpenSpecialtyReview by remember { mutableStateOf(false) }
     var chatUnreadCount by remember { mutableStateOf(0L) }
     var notificationUnreadCount by remember { mutableStateOf(0) }
@@ -623,7 +630,13 @@ private fun AuthenticatedScreen(
         canOpenSpecialtyReview = if (isOfflineSession) false else
             runCatching { authService.fetchAccreditationPermissionLevel() > 0 }.getOrDefault(false)
         canManageUsers = if (isOfflineSession) false else
-            runCatching { authService.fetchUserManagementPermissionLevel() > 0 }.getOrDefault(false)
+            runCatching { authService.fetchPermissionLevel("USERS") > 0 }.getOrDefault(false)
+        canReviewRegistrations = if (isOfflineSession) false else
+            runCatching { authService.fetchPermissionLevel("REGISTRATIONS") > 0 }.getOrDefault(false)
+        canManageAccountStates = if (isOfflineSession) false else
+            runCatching { authService.fetchPermissionLevel("USERS") >= 2 }.getOrDefault(false)
+        canManagePermissions = if (isOfflineSession) false else
+            runCatching { authService.fetchPermissionLevel("USERS") >= 3 }.getOrDefault(false)
     }
 
     if (showSpecialtyReview) {
@@ -656,6 +669,36 @@ private fun AuthenticatedScreen(
 
     if (showAdminUsers) {
         AdminUserProfilesScreen(authService = authService, onBack = { showAdminUsers = false })
+        return
+    }
+
+    if (showAdminPermissions) {
+        AdminPermissionsScreen(authService = authService, onBack = { showAdminPermissions = false })
+        return
+    }
+
+    if (showAdminAccountStatus) {
+        AdminAccountStatusScreen(authService = authService, onBack = { showAdminAccountStatus = false })
+        return
+    }
+
+    if (showAdminRegistrations) {
+        AdminRegistrationReviewScreen(authService = authService, onBack = { showAdminRegistrations = false })
+        return
+    }
+
+    if (showAdminDashboard) {
+        AdminDashboardScreen(
+            canManageUsers = canManageUsers,
+            canReviewRegistrations = canReviewRegistrations,
+            canManageAccountStates = canManageAccountStates,
+            canManagePermissions = canManagePermissions,
+            onUsers = { showAdminDashboard = false; showAdminUsers = true },
+            onRegistrations = { showAdminDashboard = false; showAdminRegistrations = true },
+            onAccountStates = { showAdminDashboard = false; showAdminAccountStatus = true },
+            onPermissions = { showAdminDashboard = false; showAdminPermissions = true },
+            onBack = { showAdminDashboard = false }
+        )
         return
     }
 
@@ -722,11 +765,11 @@ private fun AuthenticatedScreen(
                             onClick = { scope.launch { drawerState.close(); showSpecialtyReview = true } }
                         )
                     }
-                    if (canManageUsers) {
+                    if (canManageUsers || canReviewRegistrations) {
                         NavigationDrawerItem(
-                            label = { Text("Gestión de usuarios") },
+                            label = { Text("Panel administrativo") },
                             selected = false,
-                            onClick = { scope.launch { drawerState.close(); showAdminUsers = true } }
+                            onClick = { scope.launch { drawerState.close(); showAdminDashboard = true } }
                         )
                     }
                 }
@@ -811,9 +854,9 @@ private fun AuthenticatedScreen(
             }
             Spacer(modifier = Modifier.height(12.dp))
         }
-        if (canManageUsers) {
-            OutlinedButton(onClick = { showAdminUsers = true }, enabled = !busy && !isOfflineSession, modifier = Modifier.fillMaxWidth()) {
-                Text("Gestión de usuarios")
+        if (canManageUsers || canReviewRegistrations) {
+            OutlinedButton(onClick = { showAdminDashboard = true }, enabled = !busy && !isOfflineSession, modifier = Modifier.fillMaxWidth()) {
+                Text("Panel administrativo")
             }
             Spacer(modifier = Modifier.height(12.dp))
         }
