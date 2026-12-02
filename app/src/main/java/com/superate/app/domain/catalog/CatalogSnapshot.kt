@@ -15,22 +15,60 @@ data class CatalogValidationReport(
     val isValid: Boolean get() = errors.isEmpty()
 }
 
+/** Optional fixed shape for validating the immutable catalog seed packaged in the APK. */
+data class CatalogShapeExpectation(
+    val specialties: Int,
+    val categories: Int,
+    val levels: Int,
+    val prerequisites: Int
+)
+
 object CatalogSnapshotValidator {
     const val EXPECTED_SPECIALTIES = 519
     const val EXPECTED_CATEGORIES = 11
     const val EXPECTED_LEVELS = 5
     const val EXPECTED_PREREQUISITES = 106
 
+    val OFFICIAL_SEED_EXPECTATION = CatalogShapeExpectation(
+        specialties = EXPECTED_SPECIALTIES,
+        categories = EXPECTED_CATEGORIES,
+        levels = EXPECTED_LEVELS,
+        prerequisites = EXPECTED_PREREQUISITES
+    )
+
     private val officialLevels = setOf("I", "II", "III", "IV", "V")
     private val codePattern = Regex("[A-Z]{2}[0-9]{3}")
 
-    fun validate(snapshot: CatalogSnapshot): CatalogValidationReport {
+    /**
+     * Remote snapshots are validated structurally and against the signed badge manifest,
+     * without freezing future catalog size/category/prerequisite counts. The bundled seed
+     * passes OFFICIAL_SEED_EXPECTATION to retain its exact audited shape.
+     */
+    fun validate(
+        snapshot: CatalogSnapshot,
+        expectedShape: CatalogShapeExpectation? = null
+    ): CatalogValidationReport {
         val errors = mutableListOf<String>()
         val items = snapshot.specialties
+        val categories = items.map { it.category }.toSet()
+        val presentLevels = items.mapNotNull { it.level }.toSet()
+        val prerequisiteCount = items.sumOf { it.prerequisiteCodes.size }
 
         if (snapshot.version <= 0) errors += "La versión del catálogo debe ser positiva."
-        if (items.size != EXPECTED_SPECIALTIES) {
-            errors += "El catálogo debe contener exactamente $EXPECTED_SPECIALTIES especialidades."
+        if (items.isEmpty()) errors += "El catálogo remoto está vacío."
+        expectedShape?.let { expected ->
+            if (items.size != expected.specialties) {
+                errors += "El catálogo inicial debe contener exactamente ${expected.specialties} especialidades."
+            }
+            if (categories.size != expected.categories) {
+                errors += "El catálogo inicial debe contener exactamente ${expected.categories} categorías."
+            }
+            if (presentLevels.size != expected.levels) {
+                errors += "El catálogo inicial debe contener exactamente ${expected.levels} niveles."
+            }
+            if (prerequisiteCount != expected.prerequisites) {
+                errors += "El catálogo inicial debe contener exactamente ${expected.prerequisites} relaciones de prerrequisitos."
+            }
         }
         if (items.map { it.id }.distinct().size != items.size) errors += "Hay identificadores duplicados."
         if (items.map { it.code }.distinct().size != items.size) errors += "Hay códigos duplicados."
@@ -39,7 +77,6 @@ object CatalogSnapshotValidator {
             if (!codePattern.matches(item.code)) errors += "Código inválido: ${item.code}"
             if (item.name.isBlank()) errors += "Hay una especialidad sin nombre."
             if (item.category.isBlank()) errors += "Hay una especialidad sin categoría."
-            // El nivel es opcional en el catálogo maestro; si está informado, debe ser oficial.
             if (item.level != null && item.level !in officialLevels) {
                 errors += "Nivel inválido en ${item.code}."
             }
@@ -52,17 +89,8 @@ object CatalogSnapshotValidator {
             }
         }
 
-        if (items.map { it.category }.toSet().size != EXPECTED_CATEGORIES) {
-            errors += "El catálogo debe contener exactamente $EXPECTED_CATEGORIES categorías."
-        }
-        val presentLevels = items.mapNotNull { it.level }.toSet()
-        if (presentLevels != officialLevels) {
-            errors += "Los niveles informados deben pertenecer al conjunto oficial I–V y contener los cinco niveles."
-        }
-
-        val prerequisiteCount = items.sumOf { it.prerequisiteCodes.size }
-        if (prerequisiteCount != EXPECTED_PREREQUISITES) {
-            errors += "Se esperaban exactamente $EXPECTED_PREREQUISITES relaciones de prerrequisitos."
+        if (presentLevels.any { it !in officialLevels }) {
+            errors += "Hay niveles fuera del conjunto oficial I–V."
         }
 
         val knownCodes = items.map { it.code }.toSet()
