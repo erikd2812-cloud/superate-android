@@ -4,6 +4,7 @@ import com.superate.app.domain.model.Specialty
 import com.superate.app.domain.repository.SpecialtyRepository
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
+import java.util.concurrent.atomic.AtomicInteger
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -100,7 +101,8 @@ class CatalogSyncCoordinatorTest {
         private val snapshot: CatalogSnapshot
     ) : CatalogRemoteDataSource {
         constructor(manifest: SignedBadgeManifest, snapshot: CatalogSnapshot) : this(listOf(manifest), snapshot)
-        var downloadCount = 0
+        private val downloads = AtomicInteger()
+        val downloadCount: Int get() = downloads.get()
         private var manifestIndex = 0
         override suspend fun fetchSignedBadgeManifest(): SignedBadgeManifest {
             val result = manifests[minOf(manifestIndex, manifests.lastIndex)]
@@ -109,7 +111,7 @@ class CatalogSyncCoordinatorTest {
         }
         override suspend fun fetchCatalogSnapshot(catalogVersion: Long) = snapshot
         override suspend fun downloadBadge(specialtyCode: String): ByteArray {
-            downloadCount++
+            downloads.incrementAndGet()
             return byteArrayOf(1, 2, 3)
         }
     }
