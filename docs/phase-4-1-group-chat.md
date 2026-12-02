@@ -54,9 +54,19 @@ La APK debe reproducir el chat grupal único de Supérate Web, conservando sus f
 - Pantalla nativa conectada desde el menú autenticado. No muestra fotos de perfil, avatares ni enlaces a perfiles. Incluye respuestas, edición/eliminación, reacciones, fijados, comunicados y controles de moderación.
 - Límite de texto: 2.000 caracteres, validado en cliente y servidor.
 
-## Validación pendiente
+## Validación de Fase 4.1 (2 dic 2026)
 
-- CI Android del PR #16 está ejecutándose; no declarar compilación ni pruebas aprobadas hasta que termine.
-- Falta validar el protocolo Realtime con sesión de prueba autorizada, reconciliación tras reconexión y paginación/scroll en ejecución integrada.
-- Falta verificar las RPCs con cuentas sintéticas y restricciones simuladas; no se han realizado acciones de moderación sobre usuarios ni mensajes reales.
-- Las pruebas físicas y E2E quedan reservadas para Fase 5.
+- CI Android del commit `380261ac76fa43e79b9e8a737b03f9ad5b15ef66`: **correcto**. Pasaron pruebas unitarias, compilación debug, compilación release y verificación del APK firmado.
+- Auditoría de Supabase DEV: las nueve RPCs `chat_*` existen; todas son SECURITY DEFINER con `search_path` vacío; EXECUTE está concedido a `authenticated` y no a `anon`.
+- Las tablas de chat mantienen RLS habilitado. `authenticated` solo tiene SELECT donde corresponde; no tiene INSERT, UPDATE ni DELETE directos sobre tablas de chat.
+- Las políticas de lectura exigen sesión de dispositivo activa y bloquean la lectura a cuentas bloqueadas. La restricción individual solo permite al usuario leer su propio estado.
+- Las tablas `community_messages` y `community_message_reactions` están publicadas en `supabase_realtime`.
+- Las cuatro migraciones de Fase 4.1 aparecen registradas en el historial de Supabase DEV.
+- Se detectó y corrigió una condición en el cliente Realtime: respuestas Phoenix ajenas al `join` (por ejemplo, heartbeat) ya no pueden marcar la suscripción como conectada. Se añadieron pruebas unitarias para aceptar solo el ACK del `join` vigente y detectar su rechazo.
+- No se ejecutaron operaciones de moderación ni se alteraron mensajes reales.
+
+## Validación reservada para Fase 5
+
+- Prueba integrada con cuentas sintéticas autorizadas: envío/recepción real, renovación/reconexión, deduplicación extremo a extremo, permisos efectivos y restricciones.
+- Pruebas de paginación, scroll y caché en ejecución integrada, además de pruebas físicas en Android.
+- No se han creado usuarios sintéticos ni se han ejecutado operaciones reales de moderación durante esta fase, de acuerdo con los límites de desarrollo.
