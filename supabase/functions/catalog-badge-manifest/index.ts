@@ -50,9 +50,9 @@ Deno.serve(async (request: Request) => {
     }
 
     const headers = { apikey: serviceKey, Authorization: `Bearer ${serviceKey}` };
-    const [catalogRows, manifestRows] = await Promise.all([
-      fetchAllRows<{ code: string; updated_at: string }>(
-        `${supabaseUrl}/rest/v1/specialties?select=code,updated_at&order=code.asc`,
+    const [catalogRows, manifestRows, stateRows] = await Promise.all([
+      fetchAllRows<{ code: string }>(
+        `${supabaseUrl}/rest/v1/specialties?select=code&order=code.asc`,
         headers,
       ),
       fetchAllRows<{
@@ -63,13 +63,18 @@ Deno.serve(async (request: Request) => {
         `${supabaseUrl}/rest/v1/app_badge_manifest?select=specialty_code,sha256,catalog_version&order=specialty_code.asc`,
         headers,
       ),
+      fetchAllRows<{ version: number }>(
+        `${supabaseUrl}/rest/v1/app_catalog_state?select=version&singleton=eq.true`,
+        headers,
+      ),
     ]);
     if (catalogRows.length === 0 || catalogRows.length !== manifestRows.length) {
       throw new Error(`Catalog and manifest row counts do not match: ${catalogRows.length} and ${manifestRows.length}.`);
     }
-
-    const catalogVersion = Math.max(...catalogRows.map((row) => Date.parse(row.updated_at)));
-    if (!Number.isFinite(catalogVersion) || catalogVersion <= 0) throw new Error("Invalid catalog version.");
+    if (stateRows.length !== 1 || !Number.isSafeInteger(stateRows[0].version) || stateRows[0].version <= 0) {
+      throw new Error("Catalog version state is missing or invalid.");
+    }
+    const catalogVersion = stateRows[0].version;
     if (manifestRows.some((row) => row.catalog_version !== catalogVersion)) {
       throw new Error("The stored badge manifest is not for the current catalog version.");
     }
