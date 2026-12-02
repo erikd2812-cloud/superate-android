@@ -26,6 +26,8 @@ class SuperateApplication : Application() {
         RoomSpecialtyRepository(database)
     }
 
+    val chatMessageCacheDao by lazy { database.chatMessageCacheDao() }
+
     val outboxRepository: RoomOutboxRepository by lazy {
         RoomOutboxRepository(database.outboxDao())
     }
