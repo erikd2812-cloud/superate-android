@@ -50,10 +50,12 @@ class ChatRealtimeClient {
                     val request = Request.Builder().url(url).build()
                     val socket = client.newWebSocket(request, object : WebSocketListener() {
                         private var heartbeatJob: Job? = null
+                        private var expectedJoinRef: String? = null
 
                         override fun onOpen(webSocket: WebSocket, response: Response) {
                             onConnectionState(false)
                             val joinRef = ref.getAndIncrement().toString()
+                            expectedJoinRef = joinRef
                             val changes = JSONArray()
                                 .put(JSONObject().put("event", "*").put("schema", "public").put("table", "community_messages"))
                                 .put(JSONObject().put("event", "*").put("schema", "public").put("table", "community_message_reactions"))
@@ -91,10 +93,20 @@ class ChatRealtimeClient {
                             when (message.optString("event")) {
                                 "phx_reply" -> {
                                     val status = message.optJSONObject("payload")?.optString("status")
-                                    if (status == "ok") {
+                                    val isJoinReply = ChatRealtimeProtocol.isJoinReply(
+                                        messageRef = message.optString("ref").takeIf { it.isNotBlank() },
+                                        expectedJoinRef = expectedJoinRef,
+                                        status = status
+                                    )
+                                    val isJoinRejected = ChatRealtimeProtocol.isJoinRejected(
+                                        messageRef = message.optString("ref").takeIf { it.isNotBlank() },
+                                        expectedJoinRef = expectedJoinRef,
+                                        status = status
+                                    )
+                                    if (isJoinReply) {
                                         retrySeconds = 1L
                                         onConnectionState(true)
-                                    } else if (status == "error") {
+                                    } else if (isJoinRejected) {
                                         onConnectionState(false)
                                         webSocket.close(4001, "Realtime subscription rejected")
                                     }
