@@ -14,14 +14,17 @@ import com.superate.app.R
 import com.superate.app.auth.SecureAuthStore
 import com.superate.app.auth.SupabaseAuthService
 import com.superate.app.data.notifications.NotificationRemoteDataSource
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 
 class SuperateFirebaseMessagingService : FirebaseMessagingService() {
     override fun onNewToken(token: String) {
         super.onNewToken(token)
         if (FirebaseApp.getApps(this).isEmpty()) return
-        runCatching {
-            runBlocking {
+        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+            runCatching {
                 NotificationRemoteDataSource(
                     SupabaseAuthService(SecureAuthStore(this@SuperateFirebaseMessagingService))
                 ).registerPushToken(token)
