@@ -18,6 +18,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.DrawerValue
+import androidx.compose.material3.ModalDrawerSheet
+import androidx.compose.material3.ModalNavigationDrawer
+import androidx.compose.material3.NavigationDrawerItem
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -30,6 +34,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -578,12 +583,54 @@ private fun AuthenticatedScreen(
         return
     }
 
+    val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
+    ModalNavigationDrawer(
+        drawerState = drawerState,
+        drawerContent = {
+            ModalDrawerSheet {
+                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    HomeProfilePhoto(authService)
+                    Text("Supérate", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                    NavigationDrawerItem(
+                        label = { Text("Mi cuenta") },
+                        selected = false,
+                        onClick = { scope.launch { drawerState.close(); showMyAccount = true } }
+                    )
+                    NavigationDrawerItem(
+                        label = { Text("Mis especialidades y solicitudes") },
+                        selected = false,
+                        onClick = { scope.launch { drawerState.close(); showSpecialtyRequests = true } }
+                    )
+                    NavigationDrawerItem(
+                        label = { Text("Mis acreditaciones y progreso") },
+                        selected = false,
+                        onClick = { scope.launch { drawerState.close(); showAccreditationProgress = true } }
+                    )
+                    if (canOpenSpecialtyReview) {
+                        NavigationDrawerItem(
+                            label = { Text("Revisar solicitudes") },
+                            selected = false,
+                            onClick = { scope.launch { drawerState.close(); showSpecialtyReview = true } }
+                        )
+                    }
+                    if (canManageUsers) {
+                        NavigationDrawerItem(
+                            label = { Text("Gestión de usuarios") },
+                            selected = false,
+                            onClick = { scope.launch { drawerState.close(); showAdminUsers = true } }
+                        )
+                    }
+                }
+            }
+        }
+    ) {
     AuthPage(
         title = "Sesión iniciada",
         subtitle = if (isOfflineSession) "Autorización offline verificada en este dispositivo." else "Tu cuenta y este dispositivo han sido autorizados por Supabase.",
         onBack = onBack,
         showBack = false
     ) {
+        TextButton(onClick = { scope.launch { drawerState.open() } }, enabled = !busy) { Text("☰ Menú") }
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -660,6 +707,7 @@ private fun AuthenticatedScreen(
         message?.let {
             Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 12.dp))
         }
+    }
     }
 }
  
