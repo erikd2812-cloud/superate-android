@@ -24,7 +24,7 @@ class RsaOfflineLeaseSignatureVerifier : OfflineLeaseSignatureVerifier {
     }
 
     private companion object {
-        // Replaced with the public half of the dedicated OFFLINE_LEASE keypair before release.
-        const val OFFLINE_LEASE_PUBLIC_KEY_DER_BASE64 = "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA0mUV+QS6M6hRmP1MkcoX2YpGNK8JbAASnTIq0DNfZagDuP6UgEiOPUe5b3Fwo6V8Bb/IKQbkoXnbbu2REbVoVPb1WKSeOwkVoFUMw5oTTsUM/d761IVRILY+eWg4HDV8F8vGUaf0iTcLF3YoXRrTUFzqgCPCkDmC+YT6BDs57BWYmpcQqOjGsDsVLNI5IQI/3dPSJN6bs9f9Lr5+rF1/jVuQXBMW9JNlFBfTcdnKeXOLbniFzC/B+u6tY2xhcm3VbzMigw55YIk6j5/RB616YkPmOTaHkDdJwY8ibbAeaMH9qGrnXzxV0XUvfLXlzQ3R323Q1PM3CRLwmzeskjDgUwIDAQAB"
+        // Dedicated offline-lease public key (SPKI DER, RSA-3072).
+        const val OFFLINE_LEASE_PUBLIC_KEY_DER_BASE64 = "MIIBojANBgkqhkiG9w0BAQEFAAOCAY8AMIIBigKCAYEAtYDhAxupFmlqEk2/mRJ4P9fTn4cg7cwFwYhB9Gp6J/09mt2jVGX2Al0rZ96048155JRbeuHutH542p57N1u/cryQcuCyS87Zedf/AtcBhHEpl0DiVxbG5X9kctAcHPe/A5dnIjrOaD4sBpFj1bwmeYdAY+U/8Uucma2QcGMqLLQ7WiBWmwT0iyU6NlRQkxDJE/VknthhBRx8fvMlVGYVR0e4y/8KrSAE7pW2sY9AputFzG6iKSkn+u7YaGD86fXV7NQ/sjxHVOkXfESzv1vlsLHZIzNcS4BQJekF7HbYHeIfikPfYeGPn5x9inzSgEkDXXlCeAaDPaEdNMkY2noP6qtt7YMFFGyMnJzxh6Un9Qb6uZ/0t1OgJKKMRGV5Dph4f8JCwjWcY7nE4ZfvLcj8lhjOQtys9Q7J+otdyHlzUaiLIPvUK2ytWR12NivEhbv8Gnp8+kx7Sdq47HzFq1JC1wReQOX7XwZNppN5ndVwZTCtxnaN4+RK8gXe3Ph/qLcrAgMBAAE="
     }
 }
