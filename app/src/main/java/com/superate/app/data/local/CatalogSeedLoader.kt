@@ -39,7 +39,7 @@ class CatalogSeedLoader(
             specialties = specialties,
             availableBadgeFiles = specialties.mapNotNull { it.badgeAssetName }.toSet()
         )
-        val validation = CatalogSnapshotValidator.validate(snapshot)
+        val validation = CatalogSnapshotValidator.validate(snapshot, CatalogSnapshotValidator.OFFICIAL_SEED_EXPECTATION)
         require(validation.isValid) {
             "El catálogo inicial incluido en la APK no superó la validación: " +
                 validation.errors.joinToString(" ")
