@@ -715,7 +715,11 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
             if (code !in 200..299) {
                 val detail = connection.errorStream?.bufferedReader()?.use { it.readText() }.orEmpty()
                 val serverCode = runCatching { JSONObject(detail).optString("error") }.getOrNull().orEmpty()
-                throw IllegalStateException("No se pudo eliminar la foto de perfil ($serverCode).")
+                val message = when (serverCode) {
+                    "PHOTO_CHANGE_COOLDOWN" -> "Solo puedes cambiar o eliminar tu foto una vez cada 30 días."
+                    else -> "No se pudo eliminar la foto de perfil ($serverCode)."
+                }
+                throw IllegalStateException(message)
             }
         } finally {
             connection.disconnect()
