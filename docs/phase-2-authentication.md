@@ -101,3 +101,12 @@ La validación física en el teléfono queda aplazada por decisión del usuario.
 4. Recuperar las 15 migraciones SQL históricas aplicadas en DEV pero sin fuente versionada. No reconstruirlas a ciegas.
 5. Activar la protección de contraseñas filtradas en Supabase Auth.
 6. Las pruebas de integración y las pruebas físicas en Android se realizarán únicamente al final, antes de la migración completa a producción, según decisión del usuario.
+
+
+## Endurecimiento RLS de tablas auxiliares — 1 de diciembre de 2026
+
+En el proyecto DEV se auditaron 11 tablas públicas auxiliares (chat, insignias comunitarias, metadatos de fotografías y tablas históricas de importación). Todas tenían RLS habilitado pero carecían de políticas; además, los roles API `anon` y `authenticated` conservaban privilegios directos CRUD. La ausencia de políticas impedía el acceso normal a filas, pero los grants eran excesivos y constituían una configuración latente de riesgo.
+
+Se aplicó la migración `20261201223000_harden_unpolicied_public_tables.sql`: revoca los privilegios directos de esos dos roles sobre las 11 tablas y revoca los privilegios predeterminados de tablas para futuras tablas creadas por `postgres`. La verificación confirmó que RLS sigue habilitado, que los roles API no tienen CRUD y que `postgres`/ `service_role` conservan acceso. No se crearon políticas genéricas ni se modificó Storage.
+
+Los datos de staging/importación permanecen intactos (510 y 470 filas). Las tablas de chat y fotos aún requieren políticas específicas antes de habilitar acceso desde la APK. El propietario `supabase_admin` conserva sus privilegios predeterminados de tabla porque la conexión disponible no tiene membresía para alterarlos; queda como pendiente administrativo independiente.
