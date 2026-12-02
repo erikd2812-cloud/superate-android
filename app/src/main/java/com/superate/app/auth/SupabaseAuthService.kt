@@ -462,11 +462,11 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
         if (accessRow.optString("status") != "approved") return@withContext 0
         val role = accessRow.optString("admin_role", "USER")
         if (role == "USER" || role.isBlank()) return@withContext 0
-        if (role == "PRIMARY_ADMIN") {
-            val primary = request("/rest/v1/user_access?select=user_id&status=eq.approved&admin_role=eq.PRIMARY_ADMIN&limit=1", "GET", JSONObject(), session.accessToken)
-            if (primary.code !in 200..299) throw IllegalStateException("No se pudo verificar al administrador principal.")
-            if (org.json.JSONArray(primary.raw).optJSONObject(0)?.optString("user_id") != session.userId) return@withContext 0
-        }
+        val primary = request("/rest/v1/user_access?select=user_id&status=eq.approved&admin_role=eq.PRIMARY_ADMIN&limit=1", "GET", JSONObject(), session.accessToken)
+        if (primary.code !in 200..299) throw IllegalStateException("No se pudo verificar al administrador principal.")
+        val primaryAdminId = org.json.JSONArray(primary.raw).optJSONObject(0)?.optString("user_id")
+        if ((role == "PRIMARY_ADMIN" && primaryAdminId != session.userId) ||
+            (role != "PRIMARY_ADMIN" && primaryAdminId == session.userId)) return@withContext 0
         val definitions = request(
             "/rest/v1/admin_role_permissions?select=permission_level&role=eq.${URLEncoder.encode(role, "UTF-8")}&area=eq.ACCREDITATIONS",
             "GET", JSONObject(), session.accessToken
