@@ -166,13 +166,13 @@ internal fun AdminRegistrationReviewScreen(
                 Text("Pendientes: ${registrations.size}", fontWeight = FontWeight.SemiBold)
                 if (permission >= 2) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        TextButton(onClick = { selectedIds = registrations.map { it.userId }.toSet() }, enabled = !busy) {
-                            Text("Seleccionar todos")
+                        TextButton(onClick = { selectedIds = registrations.take(100).map { it.userId }.toSet() }, enabled = !busy) {
+                            Text("Seleccionar hasta 100")
                         }
                         TextButton(onClick = { selectedIds = emptySet() }, enabled = !busy) { Text("Limpiar") }
                     }
                     if (selectedIds.isNotEmpty()) {
-                        Text("Seleccionados: ${selectedIds.size}", fontWeight = FontWeight.SemiBold)
+                        Text("Seleccionados: ${selectedIds.size}/100", fontWeight = FontWeight.SemiBold)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Button(onClick = { batchStatus = "approved"; reviewNote = ""; privateNote = "" }, enabled = !busy) {
                                 Text("Aprobar seleccionados")
@@ -195,7 +195,10 @@ internal fun AdminRegistrationReviewScreen(
                                     Checkbox(
                                         checked = item.userId in selectedIds,
                                         onCheckedChange = { checked ->
-                                            selectedIds = if (checked) selectedIds + item.userId else selectedIds - item.userId
+                                            selectedIds = if (checked && selectedIds.size < 100) selectedIds + item.userId
+                                                else if (checked) selectedIds
+                                                else selectedIds - item.userId
+                                            if (checked && selectedIds.size >= 100) error = "El máximo por lote es de 100 registros."
                                         },
                                         enabled = !busy
                                     )
