@@ -653,6 +653,23 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
         }
     }
 
+    suspend fun fetchAdminUserProfileDetail(userId: String): JSONObject = withContext(Dispatchers.IO) {
+        val session = store.read() ?: throw IllegalStateException("La sesión ya no está disponible.")
+        check(!store.isOfflineMode()) { "La ficha administrativa requiere conexión." }
+        val result = request(
+            "/rest/v1/rpc/admin_get_user_profile_detail",
+            "POST",
+            JSONObject().put("p_user_id", userId),
+            session.accessToken
+        )
+        if (result.code !in 200..299) {
+            throw IllegalStateException(result.body.optString("message").ifBlank {
+                result.body.optString("details").ifBlank { "No se pudo cargar la ficha administrativa." }
+            })
+        }
+        JSONObject(result.raw)
+    }
+
     suspend fun fetchPendingSpecialtyRequests(): List<AdminSpecialtyRequestRecord> = withContext(Dispatchers.IO) {
         val session = store.read() ?: throw IllegalStateException("La sesión ya no está disponible.")
         check(!store.isOfflineMode()) { "La revisión de solicitudes requiere conexión." }
