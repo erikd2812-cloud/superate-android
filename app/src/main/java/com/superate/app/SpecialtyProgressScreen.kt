@@ -45,7 +45,11 @@ internal fun SpecialtyProgressScreen(
     onBack: () -> Unit
 ) {
     val specialties by application.specialtyRepository.observeCatalog().collectAsState(initial = emptyList())
-    var progress by remember { mutableStateOf<UserSpecialtyProgress?>(null) }
+    val userId = authService.currentUserId()
+    val cachedProgress by application.userSpecialtyProgressRepository
+        .observeForUser(userId ?: "")
+        .collectAsState(initial = UserSpecialtyProgress(emptyList(), emptyList()))
+    var progress by remember(userId) { mutableStateOf<UserSpecialtyProgress?>(null) }
     var loading by remember { mutableStateOf(true) }
     var submitting by remember { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
@@ -71,7 +75,9 @@ internal fun SpecialtyProgressScreen(
             loading = true
             error = false
             try {
-                progress = authService.loadMySpecialtyProgress()
+                val loaded = authService.loadMySpecialtyProgress()
+                progress = loaded
+                userId?.let { application.userSpecialtyProgressRepository.replaceForUser(it, loaded) }
                 message = null
             } catch (e: Exception) {
                 error = true
@@ -82,11 +88,16 @@ internal fun SpecialtyProgressScreen(
         }
     }
 
-    LaunchedEffect(authService, isOfflineSession) {
+    LaunchedEffect(authService, isOfflineSession, cachedProgress) {
         if (isOfflineSession) {
+            progress = cachedProgress
             loading = false
-            message = "Sin conexión: se conserva el catálogo local. El progreso y las solicitudes necesitan sincronizarse al recuperar conexión."
-        } else {
+            message = if (cachedProgress.requests.isEmpty() && cachedProgress.accreditations.isEmpty()) {
+                "Sin conexión. Todavía no hay progreso personal guardado en este dispositivo."
+            } else {
+                "Mostrando el último progreso guardado localmente. Las solicitudes nuevas requieren conexión."
+            }
+        } else if (progress == null) {
             refresh()
         }
     }
@@ -186,7 +197,9 @@ internal fun SpecialtyProgressScreen(
                                 val ids = validation.specialties.map { it.id.toLongOrNull() ?: throw IllegalStateException("Identificador de especialidad inválido.") }
                                 authService.submitSpecialtyRequests(ids)
                                 selectedCodes = emptySet()
-                                progress = authService.loadMySpecialtyProgress()
+                                val refreshed = authService.loadMySpecialtyProgress()
+                                progress = refreshed
+                                userId?.let { application.userSpecialtyProgressRepository.replaceForUser(it, refreshed) }
                                 message = "Solicitudes enviadas correctamente. Cada especialidad quedó registrada por separado."
                             } catch (e: Exception) {
                                 error = true
