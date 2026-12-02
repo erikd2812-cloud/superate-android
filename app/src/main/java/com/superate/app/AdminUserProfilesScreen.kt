@@ -9,6 +9,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -22,6 +24,7 @@ import com.superate.app.auth.SupabaseAuthService
 import com.superate.app.auth.UserProfileRecord
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import org.json.JSONObject
 
 @Composable
 internal fun AdminUserProfilesScreen(
@@ -34,6 +37,9 @@ internal fun AdminUserProfilesScreen(
     var permission by remember { mutableIntStateOf(0) }
     var selected by remember { mutableStateOf<UserProfileRecord?>(null) }
     var detailPhoto by remember { mutableStateOf<Bitmap?>(null) }
+    var detail by remember { mutableStateOf<JSONObject?>(null) }
+    var detailLoading by remember { mutableStateOf(false) }
+    var detailError by remember { mutableStateOf<String?>(null) }
     var targetUserId by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -138,10 +144,20 @@ internal fun AdminUserProfilesScreen(
                         canManage = permission >= 2 && !busy,
                         onOpen = {
                             selected = user
+                            detail = null
+                            detailError = null
+                            detailLoading = true
                             scope.launch {
                                 detailPhoto = runCatching {
                                     authService.downloadProfilePhoto(user.userId)?.let { BitmapFactory.decodeByteArray(it, 0, it.size) }
                                 }.getOrNull()
+                                try {
+                                    detail = authService.fetchAdminUserProfileDetail(user.userId)
+                                } catch (failure: Exception) {
+                                    detailError = failure.message ?: "No se pudo cargar el detalle."
+                                } finally {
+                                    detailLoading = false
+                                }
                             }
                         },
                         onChangePhoto = {
@@ -156,10 +172,13 @@ internal fun AdminUserProfilesScreen(
 
     selected?.let { user ->
         AlertDialog(
-            onDismissRequest = { if (!busy) { selected = null; detailPhoto = null } },
+            onDismissRequest = { if (!busy) { selected = null; detailPhoto = null; detail = null } },
             title = { Text("Ficha de usuario") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Column(
+                    Modifier.heightIn(max = 520.dp).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
                     if (detailPhoto != null) {
                         Image(detailPhoto!!.asImageBitmap(), "Foto de ${user.displayName}",
                             Modifier.size(96.dp).clip(CircleShape), contentScale = ContentScale.Crop)
@@ -171,9 +190,45 @@ internal fun AdminUserProfilesScreen(
                     if (user.email.isNotBlank()) Text(user.email)
                     Text("Estado: ${user.status}")
                     Text("Rol: ${user.adminRole}")
+                    if (detailLoading) Text("Cargando actividad, especialidades y dispositivos…")
+                    detailError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                    detail?.let { data ->
+                        val profile = data.optJSONObject("user")
+                        profile?.optString("birth_date")?.takeIf { it.isNotBlank() }?.let { Text("Nacimiento: $it") }
+                        val phone = listOf(profile?.optString("country_code").orEmpty(), profile?.optString("phone_number").orEmpty())
+                            .filter { it.isNotBlank() }.joinToString(" ")
+                        if (phone.isNotBlank()) Text("Teléfono: $phone")
+                        profile?.optString("created_at")?.takeIf { it.isNotBlank() }?.let { Text("Registro: ${it.take(10)}") }
+                        data.optString("last_activity").takeIf { it.isNotBlank() && it != "null" }?.let { Text("Última actividad: ${it.replace("T", " ").take(16)}") }
+                        profile?.optString("status_reason")?.takeIf { it.isNotBlank() }?.let { Text("Motivo del estado: $it") }
+                        Text("Especialidades acreditadas", fontWeight = FontWeight.SemiBold)
+                        val accreditations = data.optJSONArray("accreditations")
+                        if (accreditations == null || accreditations.length() == 0) Text("Sin acreditaciones registradas.")
+                        else for (i in 0 until accreditations.length()) {
+                            val item = accreditations.optJSONObject(i) ?: continue
+                            val revoked = item.optString("revoked_at").let { it.isNotBlank() && it != "null" }
+                            Text("• ${item.optString("specialty_name")} · ${item.optString("category_name")} · ${if (revoked) "Revocada" else "Acreditada"}")
+                        }
+                        Text("Historial de solicitudes", fontWeight = FontWeight.SemiBold)
+                        val requests = data.optJSONArray("requests")
+                        if (requests == null || requests.length() == 0) Text("Sin solicitudes registradas.")
+                        else for (i in 0 until requests.length()) {
+                            val item = requests.optJSONObject(i) ?: continue
+                            Text("• ${item.optString("specialty_name")} · ${item.optString("status")} · ${item.optString("submitted_at").take(10)}")
+                            item.optString("review_note").takeIf { it.isNotBlank() && it != "null" }?.let { Text("   Observación: $it", style = MaterialTheme.typography.bodySmall) }
+                        }
+                        Text("Dispositivos y sesiones", fontWeight = FontWeight.SemiBold)
+                        val sessions = data.optJSONArray("sessions")
+                        if (sessions == null || sessions.length() == 0) Text("Sin sesiones registradas.")
+                        else for (i in 0 until sessions.length()) {
+                            val item = sessions.optJSONObject(i) ?: continue
+                            val revoked = item.optString("revoked_at").let { it.isNotBlank() && it != "null" }
+                            Text("• ${item.optString("device_label")} · ${if (revoked) "Revocada" else "Activa"} · última actividad ${item.optString("last_seen_at").replace("T", " ").take(16)}")
+                        }
+                    }
                 }
             },
-            confirmButton = { TextButton(onClick = { selected = null; detailPhoto = null }) { Text("Cerrar") } }
+            confirmButton = { TextButton(onClick = { selected = null; detailPhoto = null; detail = null }) { Text("Cerrar") } }
         )
     }
 }
