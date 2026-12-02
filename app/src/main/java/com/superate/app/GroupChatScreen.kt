@@ -27,6 +27,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -63,9 +64,9 @@ fun GroupChatScreen(
     val messages by repository.observeLatest(200).collectAsState(initial = emptyList())
     val scope = rememberCoroutineScope()
     val listState = rememberLazyListState()
-    var draft by remember { mutableStateOf("") }
-    var pendingSendRequestId by remember { mutableStateOf<String?>(null) }
-    var pendingSendFingerprint by remember { mutableStateOf<String?>(null) }
+    var draft by rememberSaveable { mutableStateOf("") }
+    var pendingSendRequestId by rememberSaveable { mutableStateOf<String?>(null) }
+    var pendingSendFingerprint by rememberSaveable { mutableStateOf<String?>(null) }
     var replyingTo by remember { mutableStateOf<ChatMessage?>(null) }
     var editingMessage by remember { mutableStateOf<ChatMessage?>(null) }
     var busy by remember { mutableStateOf(false) }
