@@ -136,20 +136,11 @@ internal fun SpecialtyRequestsScreen(
             }
         }
         Spacer(Modifier.height(10.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(
-                selected = true,
-                onClick = {},
-                label = { Text("Catálogo") },
-                enabled = false
-            )
-            FilterChip(
-                selected = false,
-                onClick = { /* history is shown below */ },
-                label = { Text("Historial: ${requests.size}") },
-                enabled = false
-            )
-        }
+        Text(
+            "Historial: ${requests.size} · Acreditadas: ${accreditedIds.size} · En cola: ${queuedForThisDevice.size}",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
         Spacer(Modifier.height(8.dp))
         OutlinedTextField(
             value = query,
@@ -408,11 +399,18 @@ internal fun SpecialtyRequestsScreen(
             requests.take(5).forEach { request ->
                 val name = allSpecialties.firstOrNull { it.id == request.specialtyId }?.name ?: "Especialidad"
                 Text(
-                    "$name · ${request.status}" +
+                    "$name · ${request.status.toSpanishRequestStatus()}" +
                         (request.reviewNote?.let { " · $it" } ?: ""),
                     style = MaterialTheme.typography.bodySmall
                 )
             }
         }
     }
+}
+
+private fun String.toSpanishRequestStatus(): String = when (lowercase()) {
+    "pending" -> "Pendiente"
+    "approved" -> "Aprobada"
+    "rejected" -> "Rechazada"
+    else -> this
 }
