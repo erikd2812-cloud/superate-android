@@ -47,6 +47,7 @@ internal fun AdminRegistrationReviewScreen(
     var notice by remember { mutableStateOf<String?>(null) }
     var selected by remember { mutableStateOf<Pair<AdminRegistrationRecord, String>?>(null) }
     var reviewNote by remember { mutableStateOf("") }
+    var privateNote by remember { mutableStateOf("") }
     var batchStatus by remember { mutableStateOf<String?>(null) }
     var historyMode by remember { mutableStateOf(false) }
     var registrationHistory by remember { mutableStateOf<org.json.JSONArray?>(null) }
@@ -75,9 +76,10 @@ internal fun AdminRegistrationReviewScreen(
         busy = true
         scope.launch {
             try {
-                authService.reviewRegistration(item.userId, status, note.takeIf { status == "rejected" })
+                authService.reviewRegistration(item.userId, status, note.takeIf { status == "rejected" }, privateNote)
                 selected = null
                 reviewNote = ""
+                privateNote = ""
                 notice = if (status == "approved") "Registro aprobado." else "Registro rechazado y motivo guardado."
                 refresh()
             } catch (failure: Exception) {
@@ -93,10 +95,11 @@ internal fun AdminRegistrationReviewScreen(
         busy = true
         scope.launch {
             try {
-                authService.reviewRegistrationsBatch(ids, status, note.takeIf { status == "rejected" })
+                authService.reviewRegistrationsBatch(ids, status, note.takeIf { status == "rejected" }, privateNote)
                 selectedIds = emptySet()
                 batchStatus = null
                 reviewNote = ""
+                privateNote = ""
                 notice = "Se procesaron ${ids.size} registros en una sola operación."
                 refresh()
             } catch (failure: Exception) {
@@ -153,6 +156,7 @@ internal fun AdminRegistrationReviewScreen(
                                 style = MaterialTheme.typography.bodySmall)
                             Text("Revisó: ${item.optString("reviewer_name")}", style = MaterialTheme.typography.bodySmall)
                             item.optString("review_note").takeIf { it.isNotBlank() && it != "null" }?.let { Text("Motivo: $it") }
+                            item.optString("private_note").takeIf { it.isNotBlank() && it != "null" }?.let { Text("Observación privada: $it", style = MaterialTheme.typography.bodySmall) }
                         }
                     }
                 }
@@ -170,10 +174,10 @@ internal fun AdminRegistrationReviewScreen(
                     if (selectedIds.isNotEmpty()) {
                         Text("Seleccionados: ${selectedIds.size}", fontWeight = FontWeight.SemiBold)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Button(onClick = { batchStatus = "approved"; reviewNote = "" }, enabled = !busy) {
+                            Button(onClick = { batchStatus = "approved"; reviewNote = ""; privateNote = "" }, enabled = !busy) {
                                 Text("Aprobar seleccionados")
                             }
-                            OutlinedButton(onClick = { batchStatus = "rejected"; reviewNote = "" }, enabled = !busy) {
+                            OutlinedButton(onClick = { batchStatus = "rejected"; reviewNote = ""; privateNote = "" }, enabled = !busy) {
                                 Text("Rechazar seleccionados")
                             }
                         }
@@ -204,8 +208,8 @@ internal fun AdminRegistrationReviewScreen(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant)
                             if (permission >= 2) {
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Button(onClick = { reviewNote = ""; selected = item to "approved" }, enabled = !busy) { Text("Aprobar") }
-                                    OutlinedButton(onClick = { reviewNote = ""; selected = item to "rejected" }, enabled = !busy) { Text("Rechazar") }
+                                    Button(onClick = { reviewNote = ""; privateNote = ""; selected = item to "approved" }, enabled = !busy) { Text("Aprobar") }
+                                    OutlinedButton(onClick = { reviewNote = ""; privateNote = ""; selected = item to "rejected" }, enabled = !busy) { Text("Rechazar") }
                                 }
                             } else {
                                 Text("Permiso de solo lectura", style = MaterialTheme.typography.labelMedium)
@@ -231,6 +235,11 @@ internal fun AdminRegistrationReviewScreen(
                         label = { Text("Motivo de rechazo (obligatorio)") },
                         supportingText = { Text("${reviewNote.length}/500") }, minLines = 3
                     )
+                    OutlinedTextField(
+                        value = privateNote, onValueChange = { if (it.length <= 1000) privateNote = it },
+                        label = { Text("Observación privada (solo administradores)") },
+                        supportingText = { Text("${privateNote.length}/1000") }, minLines = 2
+                    )
                 }
             },
             confirmButton = {
@@ -254,6 +263,11 @@ internal fun AdminRegistrationReviewScreen(
                         value = reviewNote, onValueChange = { if (it.length <= 500) reviewNote = it },
                         label = { Text("Motivo común (obligatorio)") },
                         supportingText = { Text("${reviewNote.length}/500") }, minLines = 3
+                    )
+                    OutlinedTextField(
+                        value = privateNote, onValueChange = { if (it.length <= 1000) privateNote = it },
+                        label = { Text("Observación privada del lote (solo administradores)") },
+                        supportingText = { Text("${privateNote.length}/1000") }, minLines = 2
                     )
                 }
             },
