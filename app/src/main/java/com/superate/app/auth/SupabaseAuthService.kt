@@ -25,6 +25,17 @@ data class SpecialtyRequestRecord(
     val reviewNote: String?
 )
 
+data class AdminSpecialtyRequestRecord(
+    val requestId: Long,
+    val userId: String,
+    val username: String,
+    val displayName: String,
+    val specialtyId: Long,
+    val specialtyName: String,
+    val categoryName: String,
+    val submittedAt: String
+)
+
 data class DeviceSessionInfo(
     val sessionId: String,
     val deviceLabel: String,
@@ -437,6 +448,92 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
         val ids = org.json.JSONArray(result.raw)
         List(ids.length()) { index -> ids.getLong(index) }
     }
+
+
+    suspend fun fetchAccreditationPermissionLevel(): Int = withContext(Dispatchers.IO) {
+        val session = store.read() ?: throw IllegalStateException("La sesión ya no está disponible.")
+        check(!store.isOfflineMode()) { "La gestión de solicitudes requiere conexión." }
+        val access = request(
+            "/rest/v1/user_access?select=admin_role,status&user_id=eq.${session.userId}",
+            "GET", JSONObject(), session.accessToken
+        )
+        if (access.code !in 200..299) throw IllegalStateException("No se pudo verificar el rol administrativo.")
+        val accessRow = org.json.JSONArray(access.raw).optJSONObject(0) ?: return@withContext 0
+        if (accessRow.optString("status") != "approved") return@withContext 0
+        val role = accessRow.optString("admin_role", "USER")
+        if (role == "USER" || role.isBlank()) return@withContext 0
+        if (role == "PRIMARY_ADMIN") {
+            val primary = request("/rest/v1/user_access?select=user_id&status=eq.approved&admin_role=eq.PRIMARY_ADMIN&limit=1", "GET", JSONObject(), session.accessToken)
+            if (primary.code !in 200..299) throw IllegalStateException("No se pudo verificar al administrador principal.")
+            if (org.json.JSONArray(primary.raw).optJSONObject(0)?.optString("user_id") != session.userId) return@withContext 0
+        }
+        val definitions = request(
+            "/rest/v1/admin_role_permissions?select=permission_level&role=eq.${URLEncoder.encode(role, "UTF-8")}&area=eq.ACCREDITATIONS",
+            "GET", JSONObject(), session.accessToken
+        )
+        if (definitions.code !in 200..299) throw IllegalStateException("No se pudieron consultar los permisos administrativos.")
+        val base = when (org.json.JSONArray(definitions.raw).optJSONObject(0)?.optString("permission_level")) {
+            "VIEW" -> 1
+            "MANAGE" -> 2
+            "ADMINISTER" -> 3
+            else -> 0
+        }
+        if (base == 0) return@withContext 0
+        val overrides = request(
+            "/rest/v1/admin_permission_overrides?select=mode,maximum_level&user_id=eq.${session.userId}&area=eq.ACCREDITATIONS",
+            "GET", JSONObject(), session.accessToken
+        )
+        if (overrides.code !in 200..299) throw IllegalStateException("No se pudieron verificar las restricciones administrativas.")
+        val override = org.json.JSONArray(overrides.raw).optJSONObject(0) ?: return@withContext base
+        when (override.optString("mode")) {
+            "DENY" -> 0
+            "LIMIT" -> minOf(base, when (override.optString("maximum_level")) {
+                "VIEW" -> 1
+                "MANAGE" -> 2
+                "ADMINISTER" -> 3
+                else -> 0
+            })
+            else -> base
+        }
+    }
+
+    suspend fun fetchPendingSpecialtyRequests(): List<AdminSpecialtyRequestRecord> = withContext(Dispatchers.IO) {
+        val session = store.read() ?: throw IllegalStateException("La sesión ya no está disponible.")
+        check(!store.isOfflineMode()) { "La revisión de solicitudes requiere conexión." }
+        val result = request("/rest/v1/rpc/list_pending_specialty_requests", "POST", JSONObject(), session.accessToken)
+        if (result.code !in 200..299) {
+            throw IllegalStateException(result.body.optString("message").ifBlank { "No se pudieron cargar las solicitudes pendientes." })
+        }
+        val rows = org.json.JSONArray(result.raw)
+        List(rows.length()) { index ->
+            val row = rows.getJSONObject(index)
+            AdminSpecialtyRequestRecord(
+                requestId = row.getLong("request_id"),
+                userId = row.getString("user_id"),
+                username = row.optString("username"),
+                displayName = row.optString("display_name"),
+                specialtyId = row.getLong("specialty_id"),
+                specialtyName = row.optString("specialty_name"),
+                categoryName = row.optString("category_name"),
+                submittedAt = row.optString("submitted_at")
+            )
+        }
+    }
+
+    suspend fun reviewSpecialtyRequest(requestId: Long, status: String, reviewNote: String? = null) =
+        withContext(Dispatchers.IO) {
+            require(status == "approved" || status == "rejected") { "Estado de revisión no válido." }
+            if (status == "rejected") require(!reviewNote.isNullOrBlank()) { "Debes indicar el motivo del rechazo." }
+            val session = store.read() ?: throw IllegalStateException("La sesión ya no está disponible.")
+            check(!store.isOfflineMode()) { "La revisión de solicitudes requiere conexión." }
+            val body = JSONObject().put("p_request_id", requestId).put("p_status", status).put("p_review_note", reviewNote)
+            val result = request("/rest/v1/rpc/review_specialty_request", "POST", body, session.accessToken)
+            if (result.code !in 200..299) {
+                throw IllegalStateException(result.body.optString("message").ifBlank {
+                    result.body.optString("details").ifBlank { "El servidor no pudo procesar la revisión." }
+                })
+            }
+        }
 
     private data class HttpResult(val code: Int, val body: JSONObject, val raw: String)
 
