@@ -35,6 +35,17 @@ class ChatMessageRulesTest {
     }
 
     @Test
+    fun normalizeBodyRejectsMoreThanTwoThousandCharacters() {
+        val error = runCatching { ChatMessageRules.normalizeBody("x".repeat(2001)) }.exceptionOrNull()
+        assertTrue(error is IllegalArgumentException)
+    }
+
+    @Test
+    fun normalizeBodyAcceptsTwoThousandCharacters() {
+        assertEquals(2000, ChatMessageRules.normalizeBody("x".repeat(2000)).length)
+    }
+
+    @Test
     fun onlyAuthorCanEditLiveMessage() {
         assertTrue(ChatMessageRules.canEdit(message(), "user-1"))
         assertFalse(ChatMessageRules.canEdit(message(), "user-2"))
@@ -43,6 +54,7 @@ class ChatMessageRulesTest {
 
     @Test
     fun moderatorCanDeleteAnotherLiveMessage() {
+        assertTrue(ChatMessageRules.canDelete(message(), "user-1", canModerateChat = false))
         assertTrue(ChatMessageRules.canDelete(message(), "user-2", canModerateChat = true))
         assertFalse(ChatMessageRules.canDelete(message(), "user-2", canModerateChat = false))
         assertFalse(ChatMessageRules.canDelete(message(deletedAt = "2026-12-02T12:01:00Z"), "user-1", canModerateChat = true))
