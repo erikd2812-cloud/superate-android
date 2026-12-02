@@ -208,7 +208,8 @@ internal fun AdminUserProfilesScreen(
                     }
                     Text(user.displayName, fontWeight = FontWeight.SemiBold)
                     Text("@${user.username}")
-                    if (permission >= 2 && user.adminRole != "PRIMARY_ADMIN" && user.userId != actorUserId) {
+                    if (permission >= 2 && user.adminRole != "PRIMARY_ADMIN" && user.userId != actorUserId &&
+                        (user.adminRole != "OPERATIONS_ADMIN" || actorRole == "PRIMARY_ADMIN")) {
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             if (user.status == "approved") {
                                 TextButton(onClick = { profileStatusReason = ""; profileSuspendedUntil = ""; profileStatusTarget = "suspended" }) { Text("Suspender") }
