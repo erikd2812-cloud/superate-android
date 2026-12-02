@@ -32,3 +32,13 @@
 
 ## Validación
 Durante el desarrollo se permiten revisión estática, compilación CI y pruebas unitarias automatizadas. Las pruebas reales, físicas en Android y de integración extremo a extremo quedan aplazadas hasta la ronda final anterior a la migración completa a producción.
+
+## Implementación iniciada — entrega 3.1
+
+- La navegación autenticada incorpora la pantalla **Mi progreso**.
+- La app consulta las solicitudes y acreditaciones del usuario autenticado mediante las tablas `specialty_requests` y `specialty_accreditations`, usando el JWT de la sesión; RLS limita la lectura a los datos propios (o permisos administrativos existentes).
+- Las solicitudes se envían mediante `public.submit_specialty_requests`, que ejecuta la validación definitiva en servidor y crea un registro por especialidad.
+- La selección local bloquea especialidades acreditadas o con solicitud pendiente/aprobada, valida prerrequisitos y limita el lote a 20.
+- La base Room/SQLCipher pasa a versión 3 y conserva localmente solicitudes y acreditaciones para consulta offline. La caché se reemplaza por usuario dentro de una transacción.
+- Las solicitudes nuevas siguen requiriendo conexión. No se simula éxito offline ni se da por sincronizada una operación que aún no llegó al servidor.
+- No se han ejecutado pruebas físicas ni de integración. La compilación CI de esta entrega está en curso.
