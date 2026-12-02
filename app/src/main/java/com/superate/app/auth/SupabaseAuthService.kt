@@ -782,6 +782,54 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
     }
 
 
+
+    suspend fun assignManagedUserRole(userId: String, role: String) = withContext(Dispatchers.IO) {
+        require(role in setOf("USER", "VIEWER", "MODERATOR", "COMMUNICATIONS", "SPECIALTY_MANAGER", "OPERATIONS_ADMIN")) {
+            "Rol administrativo no válido."
+        }
+        val session = store.read() ?: throw IllegalStateException("La sesión ya no está disponible.")
+        check(!store.isOfflineMode()) { "La gestión de roles requiere conexión." }
+        val body = JSONObject().put("p_user_id", userId).put("p_role", role)
+        val result = request("/rest/v1/rpc/assign_admin_role", "POST", body, session.accessToken)
+        if (result.code !in 200..299) {
+            throw IllegalStateException(result.body.optString("message").ifBlank {
+                result.body.optString("details").ifBlank { "No se pudo asignar el rol." }
+            })
+        }
+    }
+
+    suspend fun setManagedPermissionOverride(userId: String, area: String, mode: String, maximumLevel: String) =
+        withContext(Dispatchers.IO) {
+            require(area in setOf("USERS", "REGISTRATIONS", "SPECIALTIES", "ACCREDITATIONS", "CHAT",
+                "COMMUNICATIONS", "NOTIFICATIONS", "SESSIONS", "REPORTS", "RESOURCES", "AUDIT", "FEEDBACK"))
+            require(mode in setOf("DENY", "LIMIT"))
+            require(maximumLevel in setOf("NONE", "VIEW", "MANAGE", "ADMINISTER"))
+            val session = store.read() ?: throw IllegalStateException("La sesión ya no está disponible.")
+            check(!store.isOfflineMode()) { "La gestión de permisos requiere conexión." }
+            val body = JSONObject().put("p_user_id", userId).put("p_area", area)
+                .put("p_mode", mode).put("p_maximum_level", maximumLevel)
+            val result = request("/rest/v1/rpc/set_admin_permission_override", "POST", body, session.accessToken)
+            if (result.code !in 200..299) {
+                throw IllegalStateException(result.body.optString("message").ifBlank {
+                    result.body.optString("details").ifBlank { "No se pudo guardar la restricción." }
+                })
+            }
+        }
+
+    suspend fun clearManagedPermissionOverride(userId: String, area: String) = withContext(Dispatchers.IO) {
+        require(area in setOf("USERS", "REGISTRATIONS", "SPECIALTIES", "ACCREDITATIONS", "CHAT",
+            "COMMUNICATIONS", "NOTIFICATIONS", "SESSIONS", "REPORTS", "RESOURCES", "AUDIT", "FEEDBACK"))
+        val session = store.read() ?: throw IllegalStateException("La sesión ya no está disponible.")
+        check(!store.isOfflineMode()) { "La gestión de permisos requiere conexión." }
+        val body = JSONObject().put("p_user_id", userId).put("p_area", area)
+        val result = request("/rest/v1/rpc/clear_admin_permission_override", "POST", body, session.accessToken)
+        if (result.code !in 200..299) {
+            throw IllegalStateException(result.body.optString("message").ifBlank {
+                result.body.optString("details").ifBlank { "No se pudo quitar la restricción." }
+            })
+        }
+    }
+
     suspend fun setManagedUserStatus(userId: String, status: String, reason: String) = withContext(Dispatchers.IO) {
         require(status in setOf("approved", "suspended", "blocked")) { "Estado de cuenta no válido." }
         if (status != "approved") require(reason.trim().length >= 3) { "Indica un motivo de al menos 3 caracteres." }
