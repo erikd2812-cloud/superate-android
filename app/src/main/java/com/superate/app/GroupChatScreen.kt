@@ -43,6 +43,7 @@ import kotlinx.coroutines.launch
 fun GroupChatScreen(
     application: SuperateApplication,
     authService: SupabaseAuthService,
+    isOfflineSession: Boolean,
     onBack: () -> Unit
 ) {
     val currentUserId = remember { authService.currentUserId().orEmpty() }
@@ -70,15 +71,20 @@ fun GroupChatScreen(
     var initialPositioned by remember { mutableStateOf(false) }
     var scrollToBottomAfterUpdate by remember { mutableStateOf(false) }
 
-    LaunchedEffect(repository) {
-        runCatching {
-            val page = repository.refreshLatest()
-            olderCursor = page.nextOlderCursor
-            hasMore = page.hasMore
-            repository.markRead()
-            unreadCount = repository.unreadCount()
-        }.onFailure { error = it.message ?: "No se pudo cargar el chat." }
-        canModerate = runCatching { authService.fetchChatPermissionLevel() >= 2 }.getOrDefault(false)
+    LaunchedEffect(repository, isOfflineSession) {
+        if (!isOfflineSession) {
+            runCatching {
+                val page = repository.refreshLatest()
+                olderCursor = page.nextOlderCursor
+                hasMore = page.hasMore
+                repository.markRead()
+                unreadCount = repository.unreadCount()
+            }.onFailure { error = it.message ?: "No se pudo cargar el chat." }
+            canModerate = runCatching { authService.fetchChatPermissionLevel() >= 2 }.getOrDefault(false)
+        } else {
+            canModerate = false
+            error = "Modo sin conexión: solo puedes consultar mensajes que ya estén guardados en este dispositivo."
+        }
     }
 
     LaunchedEffect(messages.size) {
@@ -89,8 +95,8 @@ fun GroupChatScreen(
         }
     }
 
-    DisposableEffect(repository) {
-        val realtime = ChatRealtimeClient().start(
+    DisposableEffect(repository, isOfflineSession) {
+        val realtime = if (isOfflineSession) null else ChatRealtimeClient().start(
             tokenProvider = { authService.chatSessionCredentials().accessToken },
             onChange = {
                 scope.launch {
@@ -103,7 +109,7 @@ fun GroupChatScreen(
             },
             onConnectionState = { realtimeConnected = it }
         )
-        onDispose { realtime.close() }
+        onDispose { realtime?.close() }
     }
 
     fun runAction(action: suspend () -> Unit) {
@@ -134,7 +140,7 @@ fun GroupChatScreen(
             Column(horizontalAlignment = Alignment.End) {
                 Text("Chat grupal", style = MaterialTheme.typography.titleLarge)
                 Text(
-                    if (realtimeConnected) "En tiempo real" else "Reconectando…",
+                    if (isOfflineSession) "Historial local" else if (realtimeConnected) "En tiempo real" else "Reconectando…",
                     style = MaterialTheme.typography.labelSmall,
                     color = if (realtimeConnected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -164,7 +170,7 @@ fun GroupChatScreen(
                         }
                     }
                 },
-                enabled = !busy && !loadingOlder
+                enabled = !busy && !loadingOlder && !isOfflineSession
             ) { Text(if (loadingOlder) "Cargando…" else "Cargar mensajes anteriores") }
         }
         LazyColumn(
@@ -177,7 +183,7 @@ fun GroupChatScreen(
                     message = message,
                     ownMessage = message.authorUserId == currentUserId,
                     canModerate = canModerate,
-                    busy = busy,
+                    busy = busy || isOfflineSession,
                     onReply = { replyingTo = message; editingMessage = null },
                     onEdit = {
                         editingMessage = message
@@ -215,7 +221,7 @@ fun GroupChatScreen(
             value = draft,
             onValueChange = { draft = it; error = null },
             modifier = Modifier.fillMaxWidth(),
-            enabled = !busy,
+            enabled = !busy && !isOfflineSession,
             label = { Text(if (editingMessage == null) "Escribe un mensaje" else "Editar mensaje") },
             maxLines = 4
         )
@@ -242,7 +248,7 @@ fun GroupChatScreen(
                         }
                     }
                 },
-                enabled = !busy && draft.isNotBlank()
+                enabled = !busy && !isOfflineSession && draft.isNotBlank()
             ) { Text(if (busy) "Enviando…" else if (editingMessage == null) "Enviar" else "Guardar") }
             if (editingMessage != null || replyingTo != null) {
                 TextButton(onClick = { editingMessage = null; replyingTo = null; draft = "" }, enabled = !busy) {
