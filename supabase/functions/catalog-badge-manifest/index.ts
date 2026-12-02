@@ -11,6 +11,27 @@ const cors = {
   "Cache-Control": "public, max-age=300",
 };
 
+const PAGE_SIZE = 500;
+const MAX_CATALOG_ROWS = 50000;
+
+async function fetchAllRows<T>(url: string, headers: Record<string, string>): Promise<T[]> {
+  const rows: T[] = [];
+  for (let start = 0; ; start += PAGE_SIZE) {
+    if (start >= MAX_CATALOG_ROWS) throw new Error("Catalog exceeds the supported row limit.");
+    const response = await fetch(url, {
+      headers: {
+        ...headers,
+        "Range-Unit": "items",
+        Range: `${start}-${start + PAGE_SIZE - 1}`,
+      },
+    });
+    if (!response.ok) throw new Error(`Catalog query failed: HTTP ${response.status}`);
+    const page = await response.json() as T[];
+    rows.push(...page);
+    if (page.length < PAGE_SIZE) return rows;
+  }
+}
+
 function decodeBase64(value: string): Uint8Array {
   const binary = atob(value);
   return Uint8Array.from(binary, (character) => character.charCodeAt(0));
@@ -29,21 +50,22 @@ Deno.serve(async (request: Request) => {
     }
 
     const headers = { apikey: serviceKey, Authorization: `Bearer ${serviceKey}` };
-    const [catalogResponse, manifestResponse] = await Promise.all([
-      fetch(`${supabaseUrl}/rest/v1/specialties?select=code,updated_at&order=code.asc`, { headers }),
-      fetch(`${supabaseUrl}/rest/v1/app_badge_manifest?select=specialty_code,sha256,catalog_version&order=specialty_code.asc`, { headers }),
+    const [catalogRows, manifestRows] = await Promise.all([
+      fetchAllRows<{ code: string; updated_at: string }>(
+        `${supabaseUrl}/rest/v1/specialties?select=code,updated_at&order=code.asc`,
+        headers,
+      ),
+      fetchAllRows<{
+        specialty_code: string;
+        sha256: string;
+        catalog_version: number;
+      }>(
+        `${supabaseUrl}/rest/v1/app_badge_manifest?select=specialty_code,sha256,catalog_version&order=specialty_code.asc`,
+        headers,
+      ),
     ]);
-    if (!catalogResponse.ok) throw new Error(`Catalog query failed: HTTP ${catalogResponse.status}`);
-    if (!manifestResponse.ok) throw new Error(`Badge manifest query failed: HTTP ${manifestResponse.status}`);
-
-    const catalogRows = await catalogResponse.json() as Array<{ code: string; updated_at: string }>;
-    const manifestRows = await manifestResponse.json() as Array<{
-      specialty_code: string;
-      sha256: string;
-      catalog_version: number;
-    }>;
-    if (catalogRows.length !== 519 || manifestRows.length !== 519) {
-      throw new Error(`Expected 519 catalog and manifest rows; received ${catalogRows.length} and ${manifestRows.length}.`);
+    if (catalogRows.length === 0 || catalogRows.length !== manifestRows.length) {
+      throw new Error(`Catalog and manifest row counts do not match: ${catalogRows.length} and ${manifestRows.length}.`);
     }
 
     const catalogVersion = Math.max(...catalogRows.map((row) => Date.parse(row.updated_at)));
@@ -58,7 +80,11 @@ Deno.serve(async (request: Request) => {
       sha256: row.sha256.toLowerCase(),
     }));
     const manifestCodes = entries.map((entry) => entry.specialtyCode).sort();
-    if (catalogCodes.some((code, index) => code !== manifestCodes[index])) {
+    if (
+      new Set(catalogCodes).size !== catalogCodes.length ||
+      new Set(manifestCodes).size !== manifestCodes.length ||
+      catalogCodes.some((code, index) => code !== manifestCodes[index])
+    ) {
       throw new Error("The stored badge manifest does not cover the exact current catalog.");
     }
     if (entries.some((entry) =>
