@@ -26,6 +26,8 @@ class SuperateApplication : Application() {
         RoomSpecialtyRepository(database)
     }
 
+    val specialtyProgressCache by lazy { RoomSpecialtyProgressCache(database) }
+
     val specialtyRequestDao by lazy { database.specialtyRequestDao() }
 
     val specialtyAccreditationDao by lazy { database.specialtyAccreditationDao() }
