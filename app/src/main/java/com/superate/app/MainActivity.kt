@@ -555,7 +555,7 @@ private fun AuthenticatedScreen(
         Spacer(modifier = Modifier.height(20.dp))
         OutlinedButton(
             onClick = onOpenProgress,
-            enabled = !busy && !isOfflineSession,
+            enabled = !busy,
             modifier = Modifier.fillMaxWidth()
         ) {
             Text("Mis especialidades y solicitudes")
