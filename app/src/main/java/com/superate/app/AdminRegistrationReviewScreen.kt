@@ -150,7 +150,7 @@ internal fun AdminRegistrationReviewScreen(
                     Card(Modifier.fillMaxWidth()) {
                         Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text(item.optString("display_name"), fontWeight = FontWeight.SemiBold)
-                            Text("@${item.optString("username")} · ${item.optString("status")}")
+                            Text("@${item.optString("username")} · decisión: ${item.optString("review_decision").removePrefix("REGISTRATION_").lowercase()} · cuenta: ${item.optString("current_status")}")
                             Text(item.optString("email"), style = MaterialTheme.typography.bodySmall)
                             Text("Enviado: ${item.optString("submitted_at").take(10)} · Revisado: ${item.optString("reviewed_at").take(10)}",
                                 style = MaterialTheme.typography.bodySmall)
