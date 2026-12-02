@@ -1,6 +1,12 @@
 package com.superate.app.domain.catalog
 
 import com.superate.app.domain.repository.SpecialtyRepository
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 
 /** Read-only network boundary for the Supérate APK DEV catalog backend. */
 interface CatalogRemoteDataSource {
@@ -42,11 +48,18 @@ class CatalogSyncCoordinator(
             val normalized = snapshot.copy(availableBadgeFiles = expectedFiles)
             val validation = CatalogSnapshotValidator.validate(normalized)
             if (!validation.isValid) return CatalogSyncResult.Failed(validation.errors.joinToString(" "))
-            val pendingBadges = linkedMapOf<String, ByteArray>()
-            for (code in codes.sorted()) {
-                if (!badgeCache.containsValidBadge(code, verified)) {
-                    pendingBadges[code] = remote.downloadBadge(code)
-                }
+            val missingCodes = codes.sorted().filterNot { code ->
+                badgeCache.containsValidBadge(code, verified)
+            }
+            val pendingBadges = coroutineScope {
+                val downloadLimit = Semaphore(6)
+                missingCodes.map { code ->
+                    async(Dispatchers.IO) {
+                        downloadLimit.withPermit {
+                            code to remote.downloadBadge(code)
+                        }
+                    }
+                }.awaitAll().toMap(linkedMapOf())
             }
             // The cache validates every hash before swapping the complete directory.
             // Room is updated only after the verified badge set is safely installed.
