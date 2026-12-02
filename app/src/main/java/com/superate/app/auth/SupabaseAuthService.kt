@@ -664,9 +664,9 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
         val session = store.read() ?: throw IllegalStateException("La sesión ya no está disponible.")
         check(!store.isOfflineMode()) { "La edición administrativa requiere conexión." }
         val body = JSONObject().put("p_user_id", userId).put("p_display_name", displayName.trim())
-            .put("p_birth_date", birthDate?.takeIf { it.isNotBlank() })
-            .put("p_country_code", countryCode?.takeIf { it.isNotBlank() })
-            .put("p_phone_number", phoneNumber?.takeIf { it.isNotBlank() })
+            .put("p_birth_date", birthDate?.takeIf { it.isNotBlank() } ?: JSONObject.NULL)
+            .put("p_country_code", countryCode?.takeIf { it.isNotBlank() } ?: JSONObject.NULL)
+            .put("p_phone_number", phoneNumber?.takeIf { it.isNotBlank() } ?: JSONObject.NULL)
         val result = request("/rest/v1/rpc/admin_update_user_profile", "POST", body, session.accessToken)
         if (result.code !in 200..299) throw IllegalStateException(result.body.optString("message").ifBlank {
             result.body.optString("details").ifBlank { "No se pudo actualizar el perfil." }
