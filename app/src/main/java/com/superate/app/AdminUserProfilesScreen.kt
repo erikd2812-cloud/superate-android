@@ -40,6 +40,14 @@ internal fun AdminUserProfilesScreen(
     var detail by remember { mutableStateOf<JSONObject?>(null) }
     var detailLoading by remember { mutableStateOf(false) }
     var detailError by remember { mutableStateOf<String?>(null) }
+    var showEdit by remember { mutableStateOf(false) }
+    var editName by remember { mutableStateOf("") }
+    var editBirthDate by remember { mutableStateOf("") }
+    var editCountryCode by remember { mutableStateOf("") }
+    var editPhone by remember { mutableStateOf("") }
+    var auditHistory by remember { mutableStateOf<org.json.JSONArray?>(null) }
+    var auditLoading by remember { mutableStateOf(false) }
+    var auditError by remember { mutableStateOf<String?>(null) }
     var targetUserId by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -146,6 +154,8 @@ internal fun AdminUserProfilesScreen(
                             selected = user
                             detail = null
                             detailError = null
+                            auditHistory = null
+                            auditError = null
                             detailLoading = true
                             scope.launch {
                                 detailPhoto = runCatching {
@@ -187,6 +197,27 @@ internal fun AdminUserProfilesScreen(
                     }
                     Text(user.displayName, fontWeight = FontWeight.SemiBold)
                     Text("@${user.username}")
+                    if (permission >= 2) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            TextButton(onClick = {
+                                val profile = detail?.optJSONObject("user")
+                                editName = profile?.optString("display_name").orEmpty().ifBlank { user.displayName }
+                                editBirthDate = profile?.optString("birth_date").orEmpty().takeUnless { it == "null" }.orEmpty()
+                                editCountryCode = profile?.optString("country_code").orEmpty().takeUnless { it == "null" }.orEmpty()
+                                editPhone = profile?.optString("phone_number").orEmpty().takeUnless { it == "null" }.orEmpty()
+                                showEdit = true
+                            }) { Text("Editar datos") }
+                            TextButton(onClick = {
+                                auditLoading = true
+                                auditError = null
+                                scope.launch {
+                                    try { auditHistory = authService.fetchAdminUserAuditHistory(user.userId) }
+                                    catch (failure: Exception) { auditError = failure.message ?: "No se pudo cargar el historial." }
+                                    finally { auditLoading = false }
+                                }
+                            }) { Text("Historial administrativo") }
+                        }
+                    }
                     if (user.email.isNotBlank()) Text(user.email)
                     Text("Estado: ${user.status}")
                     Text("Rol: ${user.adminRole}")
@@ -225,10 +256,63 @@ internal fun AdminUserProfilesScreen(
                             val revoked = item.optString("revoked_at").let { it.isNotBlank() && it != "null" }
                             Text("• ${item.optString("device_label")} · ${if (revoked) "Revocada" else "Activa"} · última actividad ${item.optString("last_seen_at").replace("T", " ").take(16)}")
                         }
+                        auditError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                        if (auditLoading) Text("Cargando historial administrativo…")
+                        auditHistory?.let { history ->
+                            Text("Historial administrativo", fontWeight = FontWeight.SemiBold)
+                            if (history.length() == 0) Text("Sin acciones administrativas registradas.")
+                            else for (i in 0 until history.length()) {
+                                val event = history.optJSONObject(i) ?: continue
+                                Text("• ${event.optString("action")} · ${event.optString("created_at").replace("T", " ").take(16)}")
+                                event.optString("note").takeIf { it.isNotBlank() && it != "null" }?.let {
+                                    Text("   $it", style = MaterialTheme.typography.bodySmall)
+                                }
+                            }
+                        }
                     }
                 }
             },
             confirmButton = { TextButton(onClick = { selected = null; detailPhoto = null; detail = null }) { Text("Cerrar") } }
+        )
+    }
+
+    if (showEdit && selected != null) {
+        val user = selected!!
+        AlertDialog(
+            onDismissRequest = { if (!busy) showEdit = false },
+            title = { Text("Editar datos del usuario") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Solo se modifican nombre público, nacimiento y teléfono. El correo y el nombre de usuario no son editables aquí.")
+                    OutlinedTextField(value = editName, onValueChange = { if (it.length <= 80) editName = it },
+                        label = { Text("Nombre público") }, singleLine = true)
+                    OutlinedTextField(value = editBirthDate, onValueChange = { if (it.length <= 10) editBirthDate = it },
+                        label = { Text("Fecha de nacimiento (AAAA-MM-DD)") }, singleLine = true)
+                    OutlinedTextField(value = editCountryCode, onValueChange = { if (it.length <= 5) editCountryCode = it },
+                        label = { Text("Código de país (+1)") }, singleLine = true)
+                    OutlinedTextField(value = editPhone, onValueChange = { if (it.length <= 25) editPhone = it },
+                        label = { Text("Teléfono") }, singleLine = true)
+                }
+            },
+            confirmButton = {
+                TextButton(enabled = !busy && editName.trim().length >= 2 &&
+                    (editBirthDate.isBlank() || editBirthDate.matches(Regex("\\d{4}-\\d{2}-\\d{2}"))), onClick = {
+                    busy = true
+                    scope.launch {
+                        try {
+                            authService.updateManagedUserProfile(user.userId, editName, editBirthDate, editCountryCode, editPhone)
+                            showEdit = false
+                            notice = "Datos actualizados y acción registrada en auditoría."
+                            users = authService.fetchManagedUsers()
+                            detail = authService.fetchAdminUserProfileDetail(user.userId)
+                            selected = users.firstOrNull { it.userId == user.userId } ?: user.copy(displayName = editName.trim())
+                        } catch (failure: Exception) {
+                            error = failure.message ?: "No se pudieron guardar los datos."
+                        } finally { busy = false }
+                    }
+                }) { Text(if (busy) "Guardando…" else "Guardar cambios") }
+            },
+            dismissButton = { TextButton(enabled = !busy, onClick = { showEdit = false }) { Text("Cancelar") } }
         )
     }
 }
