@@ -153,10 +153,8 @@ private fun AuthenticationFlow(application: SuperateApplication, recoveryLink: S
             onBack = { screen = AuthScreen.WELCOME }
         )
         AuthScreen.AUTHENTICATED -> AuthenticatedScreen(
-            application = application,
             authService = authService,
             onOpenProgress = { screen = AuthScreen.SPECIALTY_PROGRESS },
-
             isOfflineSession = authService.isOfflineSession(),
             onBack = { screen = AuthScreen.WELCOME },
             onLogout = { message -> welcomeNotice = message; screen = AuthScreen.WELCOME }
@@ -530,7 +528,6 @@ private fun RecoveryScreen(authService: SupabaseAuthService, onBack: () -> Unit)
 
 @Composable
 private fun AuthenticatedScreen(
-    application: SuperateApplication,
     authService: SupabaseAuthService,
     onOpenProgress: () -> Unit,
     isOfflineSession: Boolean,
