@@ -1,11 +1,16 @@
 package com.superate.app
 
 import android.content.Intent
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
 import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -43,6 +48,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.superate.app.auth.SecureAuthStore
+import com.superate.app.data.notifications.NotificationRemoteDataSource
+import com.google.firebase.FirebaseApp
+import com.google.firebase.messaging.FirebaseMessaging
+import androidx.core.content.ContextCompat
 import com.superate.app.auth.SupabaseAuthService
 import com.superate.app.auth.DeviceSessionInfo
 import com.superate.app.auth.DeviceSessionLimitException
@@ -55,17 +64,24 @@ private enum class AuthScreen {
 
 class MainActivity : ComponentActivity() {
     private val recoveryLink = mutableStateOf<String?>(null)
+    private val openNotifications = mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         recoveryLink.value = intent?.dataString
+        openNotifications.value = intent?.getBooleanExtra("open_notifications", false) == true
         setContent {
             SuperateTheme {
                 Surface(
                     modifier = Modifier.fillMaxSize(),
                     color = MaterialTheme.colorScheme.background
                 ) {
-                    AuthenticationFlow(application as SuperateApplication, recoveryLink.value)
+                    AuthenticationFlow(
+                        application as SuperateApplication,
+                        recoveryLink.value,
+                        openNotifications.value,
+                        onConsumeNotificationIntent = { openNotifications.value = false }
+                    )
                 }
             }
         }
@@ -75,11 +91,17 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         recoveryLink.value = intent.dataString
+        openNotifications.value = intent.getBooleanExtra("open_notifications", false)
     }
 }
 
 @Composable
-private fun AuthenticationFlow(application: SuperateApplication, recoveryLink: String?) {
+private fun AuthenticationFlow(
+    application: SuperateApplication,
+    recoveryLink: String?,
+    openNotifications: Boolean,
+    onConsumeNotificationIntent: () -> Unit
+) {
     val incomingUri = remember(recoveryLink) { recoveryLink?.let(Uri::parse) }
     val incomingFlow = incomingUri?.takeIf { it.scheme == "superate" && it.host == "auth" }?.getQueryParameter("flow")
     val incomingFragment = incomingUri?.fragment
@@ -162,7 +184,9 @@ private fun AuthenticationFlow(application: SuperateApplication, recoveryLink: S
             authService = authService,
             isOfflineSession = authService.isOfflineSession(),
             onBack = { screen = AuthScreen.WELCOME },
-            onLogout = { message -> welcomeNotice = message; screen = AuthScreen.WELCOME }
+            onLogout = { message -> welcomeNotice = message; screen = AuthScreen.WELCOME },
+            openNotifications = openNotifications,
+            onConsumeNotificationIntent = onConsumeNotificationIntent
         )
         AuthScreen.PASSWORD_RESET -> PasswordResetScreen(
             authService = authService,
@@ -531,7 +555,9 @@ private fun AuthenticatedScreen(
     authService: SupabaseAuthService,
     isOfflineSession: Boolean,
     onBack: () -> Unit,
-    onLogout: (String) -> Unit
+    onLogout: (String) -> Unit,
+    openNotifications: Boolean,
+    onConsumeNotificationIntent: () -> Unit
 ) {
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
@@ -542,9 +568,36 @@ private fun AuthenticatedScreen(
     var showMyAccount by rememberSaveable { mutableStateOf(false) }
     var showAdminUsers by rememberSaveable { mutableStateOf(false) }
     var showGroupChat by rememberSaveable { mutableStateOf(false) }
+    var showNotifications by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(openNotifications) {
+        if (openNotifications) {
+            showNotifications = true
+            onConsumeNotificationIntent()
+        }
+    }
     var canManageUsers by remember { mutableStateOf(false) }
     var canOpenSpecialtyReview by remember { mutableStateOf(false) }
     var chatUnreadCount by remember { mutableStateOf(0L) }
+    var notificationUnreadCount by remember { mutableStateOf(0) }
+
+    val pushConfigured = remember(application) { FirebaseApp.getApps(application).isNotEmpty() }
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { /* Permission is optional; the in-app inbox remains available. */ }
+
+    LaunchedEffect(isOfflineSession, pushConfigured) {
+        if (!isOfflineSession && pushConfigured) {
+            runCatching {
+                FirebaseMessaging.getInstance().token.addOnSuccessListener { token ->
+                    scope.launch {
+                        runCatching {
+                            NotificationRemoteDataSource(authService).registerPushToken(token)
+                        }
+                    }
+                }
+            }
+        }
+    }
 
     LaunchedEffect(showGroupChat, isOfflineSession) {
         if (!showGroupChat && !isOfflineSession) {
@@ -553,6 +606,16 @@ private fun AuthenticatedScreen(
             }.getOrDefault(0L)
         } else if (isOfflineSession) {
             chatUnreadCount = 0L
+        }
+    }
+
+    LaunchedEffect(showNotifications, isOfflineSession) {
+        if (!showNotifications && !isOfflineSession) {
+            notificationUnreadCount = runCatching {
+                NotificationRemoteDataSource(authService).unreadCount()
+            }.getOrDefault(0)
+        } else if (isOfflineSession) {
+            notificationUnreadCount = 0
         }
     }
 
@@ -596,6 +659,19 @@ private fun AuthenticatedScreen(
         return
     }
 
+    if (showNotifications) {
+        NotificationsScreen(
+            authService = authService,
+            isOfflineSession = isOfflineSession,
+            onBack = { showNotifications = false },
+            onOpenTarget = { targetType, _ ->
+                showNotifications = false
+                if (targetType == "chat_message") showGroupChat = true else showSpecialtyRequests = true
+            }
+        )
+        return
+    }
+
     if (showGroupChat) {
         GroupChatScreen(
             application = application,
@@ -618,6 +694,11 @@ private fun AuthenticatedScreen(
                         label = { Text("Mi cuenta") },
                         selected = false,
                         onClick = { scope.launch { drawerState.close(); showMyAccount = true } }
+                    )
+                    NavigationDrawerItem(
+                        label = { Text(if (notificationUnreadCount > 0) "Notificaciones · ${notificationUnreadCount.coerceAtMost(99)}" else "Notificaciones") },
+                        selected = false,
+                        onClick = { scope.launch { drawerState.close(); showNotifications = true } }
                     )
                     NavigationDrawerItem(
                         label = { Text(if (chatUnreadCount > 0) "Chat grupal · ${chatUnreadCount.coerceAtMost(99)}" else "Chat grupal") },
@@ -675,6 +756,23 @@ private fun AuthenticatedScreen(
             enabled = !busy,
             modifier = Modifier.fillMaxWidth()
         ) { Text("Mi cuenta") }
+        Spacer(modifier = Modifier.height(12.dp))
+        OutlinedButton(
+            onClick = { showNotifications = true },
+            enabled = !busy && !isOfflineSession,
+            modifier = Modifier.fillMaxWidth()
+        ) { Text(if (notificationUnreadCount > 0) "Notificaciones · ${notificationUnreadCount.coerceAtMost(99)}" else "Notificaciones") }
+
+        if (pushConfigured && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(application, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            Spacer(modifier = Modifier.height(8.dp))
+            OutlinedButton(
+                onClick = { notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS) },
+                enabled = !busy,
+                modifier = Modifier.fillMaxWidth()
+            ) { Text("Activar avisos del dispositivo") }
+        }
         Spacer(modifier = Modifier.height(12.dp))
         OutlinedButton(
             onClick = { showGroupChat = true },

@@ -11,6 +11,7 @@ on:
       - feat/phase-3-3-accreditations-progress
       - feat/phase-3-4-user-profiles
       - feat/phase-4-social-admin
+      - feat/phase-4-2-notifications
   pull_request:
     branches:
       - main
@@ -34,6 +35,12 @@ jobs:
   debug-build:
     name: Validate Android debug and release builds
     runs-on: ubuntu-latest
+    env:
+      FIREBASE_API_KEY: ${{ vars.FIREBASE_API_KEY }}
+      FIREBASE_APP_ID: ${{ vars.FIREBASE_APP_ID }}
+      FIREBASE_DEBUG_APP_ID: ${{ vars.FIREBASE_DEBUG_APP_ID }}
+      FIREBASE_PROJECT_ID: ${{ vars.FIREBASE_PROJECT_ID }}
+      FIREBASE_MESSAGING_SENDER_ID: ${{ vars.FIREBASE_MESSAGING_SENDER_ID }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -89,6 +96,32 @@ jobs:
             echo "Release signing secrets are not configured; assembleRelease will produce an unsigned APK."
           fi
 
+      - name: Validate Firebase build configuration
+        shell: bash
+        run: |
+          set -euo pipefail
+          for key in FIREBASE_API_KEY FIREBASE_APP_ID FIREBASE_PROJECT_ID FIREBASE_MESSAGING_SENDER_ID; do
+            if [[ -z "${!key:-}" ]]; then
+              echo "Required Firebase repository variable is missing: $key"
+              exit 1
+            fi
+          done
+          if [[ "$FIREBASE_PROJECT_ID" != "superate-apk" ]]; then
+            echo "FIREBASE_PROJECT_ID does not match the configured Supérate APK Firebase project."
+            exit 1
+          fi
+          if [[ "$FIREBASE_MESSAGING_SENDER_ID" != "986729417348" ]]; then
+            echo "FIREBASE_MESSAGING_SENDER_ID does not match the configured Supérate APK sender ID."
+            exit 1
+          fi
+          if [[ ! "$FIREBASE_APP_ID" =~ ^1:986729417348:android:[[:xdigit:]]+$ ]]; then
+            echo "FIREBASE_APP_ID has an unexpected format or belongs to another sender."
+            exit 1
+          fi
+          if [[ ! "$FIREBASE_API_KEY" =~ ^AIza[[:alnum:]_-]+$ ]]; then
+            echo "FIREBASE_API_KEY has an unexpected format."
+            exit 1
+          fi
       - name: Run unit tests and build debug APK
         run: gradle --no-daemon testDebugUnitTest assembleDebug assembleRelease
 
