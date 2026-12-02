@@ -342,11 +342,24 @@ internal fun SpecialtyRequestsScreen(
                         try {
                             val batch = application.outboxRepository.getNextBatch(100)
                                 .filter { it.userId == userId && it.deviceId == deviceId && it.operationType == SPECIALTY_REQUEST_OPERATION }
+                            // Reconcile with the server before retrying: a prior timeout may have
+                            // happened after the RPC committed, so blind retries would duplicate requests.
+                            val activeRequestIds = authService.fetchMySpecialtyRequests()
+                                .filter { it.status == "pending" || it.status == "approved" }
+                                .map { it.specialtyId }
+                                .toMutableSet()
+                            val accreditedSpecialtyIds = authService.fetchAccreditedSpecialtyIds().toMutableSet()
                             batch.forEach { operation ->
                                 try {
                                     val array = JSONObject(operation.payloadJson).getJSONArray("specialty_ids")
                                     val ids = List(array.length()) { index -> array.getLong(index) }
-                                    authService.submitSpecialtyRequests(ids)
+                                    val notYetRecorded = ids.filterNot { id ->
+                                        id.toString() in activeRequestIds || id.toString() in accreditedSpecialtyIds
+                                    }
+                                    if (notYetRecorded.isNotEmpty()) {
+                                        authService.submitSpecialtyRequests(notYetRecorded)
+                                        notYetRecorded.forEach { activeRequestIds += it.toString() }
+                                    }
                                     application.outboxRepository.markCompleted(operation.operationId)
                                     sent++
                                 } catch (error: Exception) {
