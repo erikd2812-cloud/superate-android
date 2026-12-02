@@ -16,6 +16,15 @@ import java.util.UUID
 
 private const val EMAIL_CONFIRMATION_REDIRECT = "superate://auth?flow=confirmation"
 
+data class SpecialtyRequestRecord(
+    val id: Long,
+    val specialtyId: String,
+    val status: String,
+    val submittedAt: String,
+    val reviewedAt: String?,
+    val reviewNote: String?
+)
+
 data class DeviceSessionInfo(
     val sessionId: String,
     val deviceLabel: String,
@@ -356,6 +365,77 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
                 row?.optString("session_id") == session.sessionId && row.isNull("revoked_at")
             }
         }
+    }
+
+
+    fun currentUserId(): String? = store.read()?.userId
+
+    fun currentDeviceId(): String = store.deviceId()
+
+    suspend fun fetchAccreditedSpecialtyCodes(): Set<String> = withContext(Dispatchers.IO) {
+        val session = store.read() ?: throw IllegalStateException("La sesión ya no está disponible.")
+        check(!store.isOfflineMode()) { "Conéctate para actualizar tus acreditaciones." }
+        val result = request(
+            "/rest/v1/specialty_accreditations?select=specialty_id&revoked_at=is.null",
+            "GET", JSONObject(), session.accessToken
+        )
+        if (result.code !in 200..299) {
+            throw IllegalStateException("No se pudieron consultar tus acreditaciones.")
+        }
+        val rows = org.json.JSONArray(result.raw)
+        val ids = buildSet {
+            for (index in 0 until rows.length()) add(rows.getJSONObject(index).getLong("specialty_id").toString())
+        }
+        ids
+    }
+
+    suspend fun fetchMySpecialtyRequests(): List<SpecialtyRequestRecord> = withContext(Dispatchers.IO) {
+        val session = store.read() ?: throw IllegalStateException("La sesión ya no está disponible.")
+        check(!store.isOfflineMode()) { "Conéctate para consultar el historial del servidor." }
+        val result = request(
+            "/rest/v1/specialty_requests?select=id,specialty_id,status,submitted_at,reviewed_at,review_note&order=submitted_at.desc",
+            "GET", JSONObject(), session.accessToken
+        )
+        if (result.code !in 200..299) {
+            throw IllegalStateException("No se pudo consultar el historial de solicitudes.")
+        }
+        val rows = org.json.JSONArray(result.raw)
+        List(rows.length()) { index ->
+            val row = rows.getJSONObject(index)
+            SpecialtyRequestRecord(
+                id = row.getLong("id"),
+                specialtyId = row.getLong("specialty_id").toString(),
+                status = row.getString("status"),
+                submittedAt = row.optString("submitted_at"),
+                reviewedAt = row.optString("reviewed_at").takeIf { it.isNotBlank() && it != "null" },
+                reviewNote = row.optString("review_note").takeIf { it.isNotBlank() && it != "null" }
+            )
+        }
+    }
+
+    suspend fun submitSpecialtyRequests(specialtyIds: List<Long>): List<Long> = withContext(Dispatchers.IO) {
+        require(specialtyIds.isNotEmpty() && specialtyIds.size <= 20) {
+            "Selecciona entre 1 y 20 especialidades."
+        }
+        require(specialtyIds.distinct().size == specialtyIds.size) {
+            "La selección contiene especialidades repetidas."
+        }
+        val session = store.read() ?: throw IllegalStateException("La sesión ya no está disponible.")
+        check(!store.isOfflineMode()) { "Las solicitudes se enviarán cuando recuperes la conexión." }
+        val result = request(
+            "/rest/v1/rpc/submit_specialty_requests",
+            "POST",
+            JSONObject().put("p_specialty_ids", org.json.JSONArray(specialtyIds)),
+            session.accessToken
+        )
+        if (result.code !in 200..299) {
+            val serverMessage = result.body.optString("message")
+                .ifBlank { result.body.optString("details") }
+                .ifBlank { "El servidor rechazó la solicitud." }
+            throw IllegalStateException(serverMessage)
+        }
+        val ids = org.json.JSONArray(result.raw)
+        List(ids.length()) { index -> ids.getLong(index) }
     }
 
     private data class HttpResult(val code: Int, val body: JSONObject, val raw: String)
