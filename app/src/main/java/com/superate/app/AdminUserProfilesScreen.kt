@@ -253,6 +253,7 @@ internal fun AdminUserProfilesScreen(
                         profile?.optString("created_at")?.takeIf { it.isNotBlank() }?.let { Text("Registro: ${it.take(10)}") }
                         data.optString("last_activity").takeIf { it.isNotBlank() && it != "null" }?.let { Text("Última actividad: ${it.replace("T", " ").take(16)}") }
                         profile?.optString("status_reason")?.takeIf { it.isNotBlank() }?.let { Text("Motivo del estado: $it") }
+                        profile?.optString("suspended_until")?.takeIf { it.isNotBlank() && it != "null" }?.let { Text("Suspensión temporal hasta (UTC): ${it.replace("T", " ").take(19)}") }
                         Text("Especialidades acreditadas", fontWeight = FontWeight.SemiBold)
                         val accreditations = data.optJSONArray("accreditations")
                         if (accreditations == null || accreditations.length() == 0) Text("Sin acreditaciones registradas.")
