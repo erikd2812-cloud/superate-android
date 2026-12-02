@@ -49,7 +49,8 @@ data class UserProfileRecord(
     val username: String,
     val displayName: String,
     val status: String,
-    val adminRole: String
+    val adminRole: String,
+    val email: String = ""
 )
 
 data class AdminRegistrationRecord(
@@ -634,7 +635,7 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
         val session = store.read() ?: throw IllegalStateException("La sesión ya no está disponible.")
         check(!store.isOfflineMode()) { "La gestión de usuarios requiere conexión." }
         val result = request(
-            "/rest/v1/user_access?select=user_id,username,public_name,display_name,status,admin_role&order=username.asc",
+            "/rest/v1/user_access?select=user_id,username,public_name,display_name,email,status,admin_role&order=username.asc",
             "GET", JSONObject(), session.accessToken
         )
         if (result.code !in 200..299) throw IllegalStateException("No se pudo cargar la lista de usuarios.")
@@ -646,7 +647,8 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
                 username = row.optString("username"),
                 displayName = row.optString("public_name").ifBlank { row.optString("display_name") }.ifBlank { row.optString("username") },
                 status = row.optString("status"),
-                adminRole = row.optString("admin_role")
+                adminRole = row.optString("admin_role"),
+                email = row.optString("email")
             )
         }
     }
