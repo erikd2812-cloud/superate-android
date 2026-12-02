@@ -532,6 +532,7 @@ private fun AuthenticatedScreen(
     val scope = rememberCoroutineScope()
     var showSpecialtyRequests by rememberSaveable { mutableStateOf(false) }
     var showSpecialtyReview by rememberSaveable { mutableStateOf(false) }
+    var showAccreditationProgress by rememberSaveable { mutableStateOf(false) }
     var canOpenSpecialtyReview by remember { mutableStateOf(false) }
 
     LaunchedEffect(isOfflineSession) {
@@ -549,6 +550,15 @@ private fun AuthenticatedScreen(
             application = application,
             authService = authService,
             onBack = { showSpecialtyRequests = false }
+        )
+        return
+    }
+
+    if (showAccreditationProgress) {
+        AccreditationProgressScreen(
+            application = application,
+            authService = authService,
+            onBack = { showAccreditationProgress = false }
         )
         return
     }
@@ -574,6 +584,14 @@ private fun AuthenticatedScreen(
             modifier = Modifier.fillMaxWidth()
         ) {
             Text("Mis especialidades y solicitudes")
+        }
+        Spacer(modifier = Modifier.height(12.dp))
+        OutlinedButton(
+            onClick = { showAccreditationProgress = true },
+            enabled = !busy,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text("Mis acreditaciones y progreso")
         }
         Spacer(modifier = Modifier.height(12.dp))
         if (canOpenSpecialtyReview) {

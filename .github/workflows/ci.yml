@@ -8,12 +8,15 @@ on:
       - feat/phase-2-authentication-accounts
       - feat/phase-3-1-specialty-requests
       - feat/phase-3-2-specialty-review
+      - feat/phase-3-3-accreditations-progress
   pull_request:
     branches:
       - main
       - fix/block-3-real-catalog-validation-and-data
       - feat/phase-2-authentication-accounts
       - feat/phase-3-1-specialty-requests
+      - feat/phase-3-2-specialty-review
+      - feat/phase-3-3-accreditations-progress
   workflow_dispatch:
 
 permissions:
