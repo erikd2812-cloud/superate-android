@@ -12,7 +12,7 @@ import kotlinx.coroutines.sync.withPermit
 interface CatalogRemoteDataSource {
     suspend fun fetchSignedBadgeManifest(): SignedBadgeManifest
     suspend fun fetchCatalogSnapshot(catalogVersion: Long): CatalogSnapshot
-    suspend fun downloadBadge(specialtyCode: String): ByteArray
+    suspend fun downloadBadge(specialtyCode: String, catalogVersion: Long): ByteArray
 }
 
 interface BadgeCache {
@@ -56,7 +56,7 @@ class CatalogSyncCoordinator(
                 missingCodes.map { code ->
                     async(Dispatchers.IO) {
                         downloadLimit.withPermit {
-                            code to remote.downloadBadge(code)
+                            code to remote.downloadBadge(code, verified.catalogVersion)
                         }
                     }
                 }.awaitAll().toMap(linkedMapOf())
