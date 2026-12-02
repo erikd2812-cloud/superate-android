@@ -372,7 +372,7 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
 
     fun currentDeviceId(): String = store.deviceId()
 
-    suspend fun fetchAccreditedSpecialtyCodes(): Set<String> = withContext(Dispatchers.IO) {
+    suspend fun fetchAccreditedSpecialtyIds(): Set<String> = withContext(Dispatchers.IO) {
         val session = store.read() ?: throw IllegalStateException("La sesión ya no está disponible.")
         check(!store.isOfflineMode()) { "Conéctate para actualizar tus acreditaciones." }
         val result = request(
