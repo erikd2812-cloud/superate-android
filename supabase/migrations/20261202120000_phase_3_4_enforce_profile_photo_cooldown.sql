@@ -38,7 +38,7 @@ begin
   end if;
   if v_new_key is not null and (
     length(v_new_key) > 180
-    or v_new_key !~ ('^' || v_target::text || '/[0-9a-fA-F-]{36}\\.(jpg|png|webp)$')
+    or v_new_key !~ ('^' || v_target::text || '/[0-9a-fA-F-]{36}[.](jpg|png|webp)$')
     or v_new_hash !~ '^[a-f0-9]{64}$'
   ) then
     raise exception 'Los datos de la fotografía no son válidos.' using errcode = '22023';
