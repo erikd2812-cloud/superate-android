@@ -44,7 +44,7 @@ import com.superate.app.ui.theme.SuperateTheme
 import kotlinx.coroutines.launch
 
 private enum class AuthScreen {
-    WELCOME, LOGIN, REGISTER, RECOVERY, CATALOG, AUTHENTICATED, PASSWORD_RESET, EMAIL_CONFIRMATION
+    WELCOME, LOGIN, REGISTER, RECOVERY, CATALOG, AUTHENTICATED, SPECIALTY_PROGRESS, PASSWORD_RESET, EMAIL_CONFIRMATION
 }
 
 class MainActivity : ComponentActivity() {
@@ -113,6 +113,7 @@ private fun AuthenticationFlow(application: SuperateApplication, recoveryLink: S
             AuthScreen.LOGIN, AuthScreen.REGISTER, AuthScreen.CATALOG, AuthScreen.AUTHENTICATED ->
                 AuthScreen.WELCOME
             AuthScreen.RECOVERY, AuthScreen.PASSWORD_RESET, AuthScreen.EMAIL_CONFIRMATION -> AuthScreen.LOGIN
+            AuthScreen.SPECIALTY_PROGRESS -> AuthScreen.AUTHENTICATED
             AuthScreen.WELCOME -> AuthScreen.WELCOME
         }
     }
@@ -152,10 +153,19 @@ private fun AuthenticationFlow(application: SuperateApplication, recoveryLink: S
             onBack = { screen = AuthScreen.WELCOME }
         )
         AuthScreen.AUTHENTICATED -> AuthenticatedScreen(
+            application = application,
             authService = authService,
+            onOpenProgress = { screen = AuthScreen.SPECIALTY_PROGRESS },
+
             isOfflineSession = authService.isOfflineSession(),
             onBack = { screen = AuthScreen.WELCOME },
             onLogout = { message -> welcomeNotice = message; screen = AuthScreen.WELCOME }
+        )
+        AuthScreen.SPECIALTY_PROGRESS -> SpecialtyProgressScreen(
+            application = application,
+            authService = authService,
+            isOfflineSession = authService.isOfflineSession(),
+            onBack = { screen = AuthScreen.AUTHENTICATED }
         )
         AuthScreen.PASSWORD_RESET -> PasswordResetScreen(
             authService = authService,
@@ -520,7 +530,9 @@ private fun RecoveryScreen(authService: SupabaseAuthService, onBack: () -> Unit)
 
 @Composable
 private fun AuthenticatedScreen(
+    application: SuperateApplication,
     authService: SupabaseAuthService,
+    onOpenProgress: () -> Unit,
     isOfflineSession: Boolean,
     onBack: () -> Unit,
     onLogout: (String) -> Unit
@@ -539,11 +551,18 @@ private fun AuthenticatedScreen(
             if (isOfflineSession) {
                 "Estás trabajando sin conexión con un permiso firmado y limitado a siete días. Las acciones que requieren al servidor permanecerán bloqueadas hasta recuperar la conexión."
             } else {
-                "La sesión está activa. Las funciones de usuario se habilitarán en las siguientes entregas de la Fase 2 y Fase 3."
+                "Tu cuenta está activa. Desde aquí puedes consultar tu progreso y gestionar tus solicitudes de especialidades."
             },
             style = MaterialTheme.typography.bodyMedium
         )
         Spacer(modifier = Modifier.height(20.dp))
+        OutlinedButton(
+            onClick = onOpenProgress,
+            enabled = !busy && !isOfflineSession,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text("Mis especialidades y solicitudes")
+        }
         Button(
             onClick = {
                 busy = true
