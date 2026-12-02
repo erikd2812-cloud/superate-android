@@ -108,7 +108,7 @@ fun GroupChatScreen(
                         repository.refreshLatest()
                         if (wasAtBottom) {
                             kotlinx.coroutines.yield()
-                            if (messages.isNotEmpty()) listState.animateScrollToItem(messages.lastIndex)
+                            if (listState.layoutInfo.totalItemsCount > 0) listState.animateScrollToItem(listState.layoutInfo.totalItemsCount - 1)
                             repository.markRead()
                         }
                         unreadCount = repository.unreadCount()
