@@ -63,3 +63,21 @@
 ## Estado
 
 La Fase 1 está implementada en su núcleo, con validación CI previa; la Fase 2 ha avanzado con restauración de sesión y selección de dispositivo. No se declara cerrada ninguna de las dos fases todavía.
+
+
+## Auditoría RLS adicional — 1 de diciembre de 2026
+
+Se revisaron en Supabase DEV las 11 tablas públicas siguientes: `community_badges`, `community_chat_reads`, `community_chat_restrictions`, `community_message_reactions`, `community_messages`, `community_user_badges`, `profile_photo_assets`, `profile_photo_metadata`, `specialties_catalog_staging_20261127`, `specialties_import` y `specialty_catalog_reconciliation`.
+
+- Las 11 tenían RLS activado y cero políticas.
+- Antes del endurecimiento, `anon` y `authenticated` tenían privilegios CRUD de tabla, aunque la ausencia de políticas RLS impedía el acceso normal a filas.
+- Se añadió y aplicó la migración `20261201223000_harden_unpolicied_public_tables.sql`.
+- La migración revoca todos los privilegios directos de tabla de `anon` y `authenticated` sobre esas 11 tablas. No crea políticas permisivas.
+- Verificación posterior: las 11 mantienen RLS activado; `anon` y `authenticated` ya no tienen SELECT/INSERT/UPDATE/DELETE; `postgres` y `service_role` conservan acceso.
+- Los datos de las tablas de importación se conservaron: 510 filas en `specialties_catalog_staging_20261127`, 470 en `specialties_import` y 0 en `specialty_catalog_reconciliation`.
+- Se revocaron también los privilegios predeterminados de tablas para `anon` y `authenticated` al crear tablas futuras por el rol `postgres`.
+- Pendiente: los privilegios predeterminados equivalentes del propietario `supabase_admin` no se pudieron cambiar con la conexión disponible; PostgreSQL rechazó esa operación por falta de membresía del rol. No se intentó eludir esa restricción.
+- Las tablas de chat/fotografías siguen sin políticas de acceso. Antes de habilitar esas funciones en la APK se deben diseñar políticas por usuario/administrador y comprobar su uso previsto. No se modificó el bucket privado `profile-photos` ni sus políticas.
+- Esta migración no borra filas ni altera la estructura o interfaz de la aplicación.
+
+La migración incrementa el inventario del repositorio a 9 archivos SQL; DEV pasa de 23 a 24 migraciones aplicadas.
