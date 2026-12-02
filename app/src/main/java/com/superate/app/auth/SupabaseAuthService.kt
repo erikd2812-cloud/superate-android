@@ -364,7 +364,7 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
             )
         }
         val accreditations = request(
-            "/rest/v1/specialty_accreditations?select=id,specialty_id,accredited_at,origin,approved_by,source_request_id&user_id=eq.$encodedUserId&revoked_at=is.null&order=accredited_at.desc",
+            "/rest/v1/specialty_accreditations?select=id,specialty_id,accredited_at,origin,approved_by,source_request_id,revoked_at,revoked_by,revocation_reason&user_id=eq.$encodedUserId&order=accredited_at.desc",
             "GET", JSONObject(), session.accessToken
         )
         if (accreditations.code !in 200..299) {
@@ -379,7 +379,10 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
                 accreditedAt = row.getString("accredited_at"),
                 origin = row.getString("origin"),
                 approvedBy = row.optString("approved_by").takeIf { it.isNotBlank() && it != "null" },
-                sourceRequestId = if (row.isNull("source_request_id")) null else row.getLong("source_request_id")
+                sourceRequestId = if (row.isNull("source_request_id")) null else row.getLong("source_request_id"),
+                revokedAt = row.optString("revoked_at").takeIf { it.isNotBlank() && it != "null" },
+                revokedBy = row.optString("revoked_by").takeIf { it.isNotBlank() && it != "null" },
+                revocationReason = row.optString("revocation_reason").takeIf { it.isNotBlank() && it != "null" }
             )
         }
         com.superate.app.domain.model.UserSpecialtyProgress(parsedRequests, parsedAccreditations)
