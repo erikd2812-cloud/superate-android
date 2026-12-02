@@ -337,6 +337,91 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
     }
 
 
+    suspend fun loadMySpecialtyProgress(): com.superate.app.domain.model.UserSpecialtyProgress = withContext(Dispatchers.IO) {
+        val session = requireOnlineSession()
+        val encodedUserId = URLEncoder.encode(session.userId, "UTF-8")
+        val requests = request(
+            "/rest/v1/specialty_requests?select=id,specialty_id,status,submitted_at,reviewed_at,reviewed_by,review_note&user_id=eq.$encodedUserId&order=submitted_at.desc",
+            "GET", JSONObject(), session.accessToken
+        )
+        if (requests.code !in 200..299) {
+            throw IllegalStateException("No se pudieron cargar tus solicitudes. Inténtalo de nuevo.")
+        }
+        val requestRows = org.json.JSONArray(requests.raw)
+        val parsedRequests = List(requestRows.length()) { index ->
+            val row = requestRows.getJSONObject(index)
+            com.superate.app.domain.model.UserSpecialtyRequest(
+                id = row.getLong("id"),
+                specialtyId = row.getLong("specialty_id"),
+                status = row.getString("status"),
+                submittedAt = row.getString("submitted_at"),
+                reviewedAt = row.optString("reviewed_at").takeIf { it.isNotBlank() && it != "null" },
+                reviewedBy = row.optString("reviewed_by").takeIf { it.isNotBlank() && it != "null" },
+                reviewNote = row.optString("review_note").takeIf { it.isNotBlank() && it != "null" }
+            )
+        }
+        val accreditations = request(
+            "/rest/v1/specialty_accreditations?select=id,specialty_id,accredited_at,origin,approved_by,source_request_id&user_id=eq.$encodedUserId&revoked_at=is.null&order=accredited_at.desc",
+            "GET", JSONObject(), session.accessToken
+        )
+        if (accreditations.code !in 200..299) {
+            throw IllegalStateException("No se pudieron cargar tus acreditaciones. Inténtalo de nuevo.")
+        }
+        val accreditationRows = org.json.JSONArray(accreditations.raw)
+        val parsedAccreditations = List(accreditationRows.length()) { index ->
+            val row = accreditationRows.getJSONObject(index)
+            com.superate.app.domain.model.UserSpecialtyAccreditation(
+                id = row.getString("id"),
+                specialtyId = row.getLong("specialty_id"),
+                accreditedAt = row.getString("accredited_at"),
+                origin = row.getString("origin"),
+                approvedBy = row.optString("approved_by").takeIf { it.isNotBlank() && it != "null" },
+                sourceRequestId = if (row.isNull("source_request_id")) null else row.getLong("source_request_id")
+            )
+        }
+        com.superate.app.domain.model.UserSpecialtyProgress(parsedRequests, parsedAccreditations)
+    }
+
+    suspend fun submitSpecialtyRequests(specialtyIds: List<Long>): List<Long> = withContext(Dispatchers.IO) {
+        require(specialtyIds.isNotEmpty() && specialtyIds.size <= 20) {
+            "Selecciona entre 1 y 20 especialidades."
+        }
+        require(specialtyIds.all { it > 0 } && specialtyIds.distinct().size == specialtyIds.size) {
+            "La selección contiene identificadores inválidos o repetidos."
+        }
+        val session = requireOnlineSession()
+        val result = request(
+            "/rest/v1/rpc/submit_specialty_requests",
+            "POST",
+            JSONObject().put("p_specialty_ids", org.json.JSONArray(specialtyIds)),
+            session.accessToken
+        )
+        if (result.code !in 200..299) {
+            val detail = result.body.optString("message", result.body.optString("details", ""))
+            val message = when {
+                result.code == 401 || result.code == 403 -> "Tu cuenta o este dispositivo ya no están autorizados."
+                result.code == 409 || result.code == 23505 || detail.contains("solicitud", true) ->
+                    "Una o más especialidades ya tienen una solicitud activa o están acreditadas."
+                detail.contains("requisito", true) || detail.contains("prerrequisito", true) ->
+                    "No puedes enviar la selección: faltan prerrequisitos acreditados."
+                else -> "El servidor rechazó las solicitudes. Actualiza tu progreso e inténtalo de nuevo."
+            }
+            throw IllegalStateException(message)
+        }
+        val rows = org.json.JSONArray(result.raw)
+        List(rows.length()) { index -> rows.getLong(index) }
+    }
+
+    private suspend fun requireOnlineSession(): StoredAuthSession {
+        if (store.isOfflineMode()) {
+            throw IllegalStateException("Esta acción necesita conexión y validación del servidor.")
+        }
+        if (!restoreSession() || store.isOfflineMode()) {
+            throw IllegalStateException("Tu sesión ya no está autorizada. Conéctate e inicia sesión de nuevo.")
+        }
+        return store.read() ?: throw IllegalStateException("No hay una sesión activa.")
+    }
+
     private fun listDeviceSessions(accessToken: String): List<DeviceSessionInfo> {
         val result = request("/rest/v1/rpc/list_device_sessions", "POST", JSONObject(), accessToken)
         if (result.code !in 200..299) {
