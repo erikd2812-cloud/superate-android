@@ -16,7 +16,6 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -36,9 +35,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.superate.app.auth.SupabaseAuthService
-import com.superate.app.data.local.entity.PendingOperationEntity
 import com.superate.app.domain.model.PendingOperation
-import com.superate.app.domain.model.Specialty
 import com.superate.app.domain.usecase.SpecialtySelectionResult
 import com.superate.app.domain.usecase.ValidateSpecialtyRequestSelection
 import kotlinx.coroutines.CancellationException
@@ -61,7 +58,7 @@ internal fun SpecialtyRequestsScreen(
     val offline = authService.isOfflineSession()
     var query by rememberSaveable { mutableStateOf("") }
     var selectedCategory by rememberSaveable { mutableStateOf<String?>(null) }
-    var selectedCodes by rememberSaveable { mutableStateOf(setOf<String>()) }
+    var selectedCodes by remember { mutableStateOf(setOf<String>()) }
     var accreditedIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     var requests by remember { mutableStateOf(emptyList<com.superate.app.auth.SpecialtyRequestRecord>()) }
     var remoteLoaded by remember { mutableStateOf(false) }
@@ -275,7 +272,7 @@ internal fun SpecialtyRequestsScreen(
             modifier = Modifier.fillMaxWidth(),
             enabled = !busy && selection is SpecialtySelectionResult.Valid && selectedCodes.none { code ->
                 val id = allSpecialties.firstOrNull { it.code == code }?.id
-                id != null && (id in requestBySpecialtyId || code in queuedCodes)
+                id != null && ((requestBySpecialtyId[id]?.status == "pending") || (requestBySpecialtyId[id]?.status == "approved") || code in queuedCodes)
             },
             onClick = {
                 busy = true
