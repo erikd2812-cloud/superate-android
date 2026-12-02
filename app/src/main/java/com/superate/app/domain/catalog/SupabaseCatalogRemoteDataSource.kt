@@ -85,13 +85,14 @@ class SupabaseCatalogRemoteDataSource : CatalogRemoteDataSource {
         )
     }
 
-    override suspend fun downloadBadge(specialtyCode: String): ByteArray = withContext(Dispatchers.IO) {
+    override suspend fun downloadBadge(specialtyCode: String, catalogVersion: Long): ByteArray = withContext(Dispatchers.IO) {
         require(specialtyCode.matches(Regex("[A-Z]{2}[0-9]{3}"))) { "Código de insignia inválido." }
         val connection = URL(
-            "$baseUrl/storage/v1/object/public/specialty-badges/$specialtyCode.jpg"
+            "$baseUrl/storage/v1/object/public/specialty-badges/$specialtyCode.jpg?v=$catalogVersion"
         ).openConnection() as HttpURLConnection
         try {
             connection.requestMethod = "GET"
+            connection.setRequestProperty("Cache-Control", "no-cache")
             connection.connectTimeout = CONNECT_TIMEOUT_MS
             connection.readTimeout = READ_TIMEOUT_MS
             check(connection.responseCode == HttpURLConnection.HTTP_OK) {
