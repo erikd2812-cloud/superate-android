@@ -10,18 +10,29 @@
 
 ## Fase 1 — Catálogo e insignias
 
-### Verificado en DEV / CI
-- 519 especialidades y 519 códigos únicos.
-- 519 registros de manifiesto con 519 códigos únicos.
-- 0 hashes con formato SHA-256 inválido.
-- 519 recursos de insignias comprobados por el paso de CI.
-- Catálogo local Room, validación de snapshots, manifiesto firmado RSA y verificación de recursos implementados.
-- CI anterior aprobó pruebas unitarias y compilación Debug.
+### Estado de implementación del punto 3
+- La APK carga el catálogo e insignias empaquetados antes de depender de la red.
+- `SuperateApplication` conecta el seed local y `CatalogSyncCoordinator` al inicio; la pantalla de catálogo también permite solicitar una sincronización manual.
+- `SupabaseCatalogRemoteDataSource` consulta el catálogo y prerrequisitos por HTTPS, obtiene el manifiesto firmado y descarga las insignias desde el bucket público.
+- `BadgeAssetStore` mantiene caché privada por versión, valida SHA-256/JPEG, prepara una carpeta staging y recupera swaps interrumpidos.
+- Room cambia de versión solo después de instalar el conjunto completo de insignias; las versiones anteriores permanecen disponibles para el catálogo anterior.
+- La versión autoritativa ya no depende de `specialties.updated_at`: `public.app_catalog_state` y siete triggers actualizan la versión ante cambios en especialidades, categorías, niveles, prerrequisitos o contenido del manifiesto.
+- La Edge Function `catalog-badge-manifest` está ACTIVE en DEV, versión 8, con `verify_jwt=true`; obtiene el estado de versión, pagina las lecturas y exige cobertura exacta y sin duplicados del catálogo.
+- El validador remoto admite cambios futuros en cantidad de especialidades/categorías/prerrequisitos sin relajar formato de códigos, niveles oficiales, referencias, ciclos ni correspondencia exacta de insignias. El seed incluido en la APK conserva validación estricta de 519/11/5/106.
+- Lectura de insignias endurecida: solo usa el directorio de la versión que corresponde a la fila de Room; no recurre a una imagen plana heredada sin vinculación a esa versión.
 
-### Pendiente técnico
-- Corregir la actualización no atómica entre la carpeta de insignias y la transacción Room mediante una estrategia versionada con recuperación tras interrupción.
-- Resolver la posible falta de atomicidad entre la actualización de insignias y Room.
-- Verificar una ejecución real del endpoint firmado y la correspondencia efectiva de `APK_CATALOG_PRIVATE_KEY` con la clave pública fijada en Android.
+### Estado del backend comprobado por consultas de solo lectura
+- 519 especialidades, 519 códigos únicos, 11 categorías y 106 prerrequisitos.
+- 519 entradas de manifiesto, todas en la versión vigente.
+- 519 objetos en Storage; ninguna insignia ausente.
+- 0 códigos de manifiesto huérfanos y 0 especialidades sin entrada de manifiesto.
+- La tabla `app_catalog_state` conserva una sola versión y el manifiesto tiene 519 filas alineadas con ella.
+- Se aplicó la migración `20261202014000_catalog_version_tracking.sql` en Supabase DEV.
+
+### Pendiente antes de declarar cerrado el punto 3
+- La invocación real de `catalog-badge-manifest`, la verificación de firma entre servidor y APK y el ciclo de descarga/instalación siguen reservados para la ronda final de pruebas, según la decisión del usuario.
+- No se ejecutaron pruebas físicas ni pruebas generales de integración durante esta etapa.
+- La sincronización está implementada y conectada; su validación extremo a extremo no se declara aprobada todavía.
 
 ## Fase 2 — Cuentas, autenticación y dispositivos
 
@@ -76,8 +87,8 @@ Se revisaron en Supabase DEV las 11 tablas públicas siguientes: `community_badg
 - Verificación posterior: las 11 mantienen RLS activado; `anon` y `authenticated` ya no tienen SELECT/INSERT/UPDATE/DELETE; `postgres` y `service_role` conservan acceso.
 - Los datos de las tablas de importación se conservaron: 510 filas en `specialties_catalog_staging_20261127`, 470 en `specialties_import` y 0 en `specialty_catalog_reconciliation`.
 - Se revocaron también los privilegios predeterminados de tablas para `anon` y `authenticated` al crear tablas futuras por el rol `postgres`.
-- Pendiente: los privilegios predeterminados equivalentes del propietario `supabase_admin` no se pudieron cambiar con la conexión disponible; PostgreSQL rechazó esa operación por falta de membresía del rol. No se intentó eludir esa restricción.
+- Cierre del subpunto `supabase_admin`: Supabase reserva ese rol interno y no permite modificar sus privilegios predeterminados desde la conexión SQL disponible. La consulta de diagnóstico no encontró objetos del esquema `public` propiedad de `supabase_admin`; se documenta como limitación del proveedor sin objetos actuales afectados. No se intentó eludir la restricción.
 - Las tablas de chat/fotografías siguen sin políticas de acceso. Antes de habilitar esas funciones en la APK se deben diseñar políticas por usuario/administrador y comprobar su uso previsto. No se modificó el bucket privado `profile-photos` ni sus políticas.
 - Esta migración no borra filas ni altera la estructura o interfaz de la aplicación.
 
-La migración incrementa el inventario del repositorio a 9 archivos SQL; DEV pasa de 23 a 24 migraciones aplicadas.
+La migración de endurecimiento RLS dejó 9 archivos SQL y 24 migraciones aplicadas; la migración de seguimiento de versión del catálogo añade el décimo archivo SQL versionado y la vigesimoquinta migración aplicada en DEV.
