@@ -533,6 +533,7 @@ private fun AuthenticatedScreen(
     var showSpecialtyRequests by rememberSaveable { mutableStateOf(false) }
     var showSpecialtyReview by rememberSaveable { mutableStateOf(false) }
     var showAccreditationProgress by rememberSaveable { mutableStateOf(false) }
+    var showMyAccount by rememberSaveable { mutableStateOf(false) }
     var canOpenSpecialtyReview by remember { mutableStateOf(false) }
 
     LaunchedEffect(isOfflineSession) {
@@ -563,12 +564,34 @@ private fun AuthenticatedScreen(
         return
     }
 
+    if (showMyAccount) {
+        MyAccountScreen(authService = authService, onBack = { showMyAccount = false })
+        return
+    }
+
     AuthPage(
         title = "Sesión iniciada",
         subtitle = if (isOfflineSession) "Autorización offline verificada en este dispositivo." else "Tu cuenta y este dispositivo han sido autorizados por Supabase.",
         onBack = onBack,
         showBack = false
     ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            HomeProfilePhoto(authService)
+            Column {
+                Text("Tu cuenta", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Text("Perfil y fotografía", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        OutlinedButton(
+            onClick = { showMyAccount = true },
+            enabled = !busy,
+            modifier = Modifier.fillMaxWidth()
+        ) { Text("Mi cuenta") }
+        Spacer(modifier = Modifier.height(12.dp))
         Text(
             if (isOfflineSession) {
                 "Estás trabajando sin conexión con un permiso firmado y limitado a siete días. Las acciones que requieren al servidor permanecerán bloqueadas hasta recuperar la conexión."
