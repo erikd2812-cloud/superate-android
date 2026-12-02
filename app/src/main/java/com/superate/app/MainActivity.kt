@@ -1,11 +1,16 @@
 package com.superate.app
 
 import android.content.Intent
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
 import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -44,6 +49,9 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.superate.app.auth.SecureAuthStore
 import com.superate.app.data.notifications.NotificationRemoteDataSource
+import com.google.firebase.FirebaseApp
+import com.google.firebase.messaging.FirebaseMessaging
+import androidx.core.content.ContextCompat
 import com.superate.app.auth.SupabaseAuthService
 import com.superate.app.auth.DeviceSessionInfo
 import com.superate.app.auth.DeviceSessionLimitException
@@ -549,6 +557,25 @@ private fun AuthenticatedScreen(
     var chatUnreadCount by remember { mutableStateOf(0L) }
     var notificationUnreadCount by remember { mutableStateOf(0) }
 
+    val pushConfigured = remember(application) { FirebaseApp.getApps(application).isNotEmpty() }
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { /* Permission is optional; the in-app inbox remains available. */ }
+
+    LaunchedEffect(isOfflineSession, pushConfigured) {
+        if (!isOfflineSession && pushConfigured) {
+            runCatching {
+                FirebaseMessaging.getInstance().token.addOnSuccessListener { token ->
+                    scope.launch {
+                        runCatching {
+                            NotificationRemoteDataSource(authService).registerPushToken(token)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     LaunchedEffect(showGroupChat, isOfflineSession) {
         if (!showGroupChat && !isOfflineSession) {
             chatUnreadCount = runCatching {
@@ -712,6 +739,17 @@ private fun AuthenticatedScreen(
             enabled = !busy && !isOfflineSession,
             modifier = Modifier.fillMaxWidth()
         ) { Text(if (notificationUnreadCount > 0) "Notificaciones · ${notificationUnreadCount.coerceAtMost(99)}" else "Notificaciones") }
+
+        if (pushConfigured && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(application, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            Spacer(modifier = Modifier.height(8.dp))
+            OutlinedButton(
+                onClick = { notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS) },
+                enabled = !busy,
+                modifier = Modifier.fillMaxWidth()
+            ) { Text("Activar avisos del dispositivo") }
+        }
         Spacer(modifier = Modifier.height(12.dp))
         OutlinedButton(
             onClick = { showGroupChat = true },
