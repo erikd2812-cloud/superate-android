@@ -198,9 +198,9 @@ internal fun AdminRegistrationReviewScreen(
                                             selectedIds = if (checked && selectedIds.size < 100) selectedIds + item.userId
                                                 else if (checked) selectedIds
                                                 else selectedIds - item.userId
-                                            if (checked && selectedIds.size >= 100) error = "El máximo por lote es de 100 registros."
+                                            if (!checked) error = null
                                         },
-                                        enabled = !busy
+                                        enabled = !busy && (item.userId in selectedIds || selectedIds.size < 100)
                                     )
                                 }
                             }
