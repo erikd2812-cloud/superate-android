@@ -52,8 +52,7 @@ class ChatRealtimeClient {
                         private var heartbeatJob: Job? = null
 
                         override fun onOpen(webSocket: WebSocket, response: Response) {
-                            onConnectionState(true)
-                            retrySeconds = 1L
+                            onConnectionState(false)
                             val joinRef = ref.getAndIncrement().toString()
                             val changes = JSONArray()
                                 .put(JSONObject().put("event", "*").put("schema", "public").put("table", "community_messages"))
