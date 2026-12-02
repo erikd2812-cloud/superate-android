@@ -5,6 +5,7 @@ import com.superate.app.data.local.BadgeAssetStore
 import com.superate.app.data.local.CatalogSeedLoader
 import com.superate.app.data.local.RoomOutboxRepository
 import com.superate.app.data.local.RoomSpecialtyRepository
+import com.superate.app.data.local.RoomUserSpecialtyProgressRepository
 import com.superate.app.data.local.SuperateDatabase
 import com.superate.app.domain.catalog.BadgeManifestVerifier
 import com.superate.app.domain.catalog.CatalogSyncCoordinator
@@ -24,6 +25,10 @@ class SuperateApplication : Application() {
 
     val specialtyRepository: RoomSpecialtyRepository by lazy {
         RoomSpecialtyRepository(database)
+    }
+
+    val userSpecialtyProgressRepository: RoomUserSpecialtyProgressRepository by lazy {
+        RoomUserSpecialtyProgressRepository(database, database.userSpecialtyProgressDao())
     }
 
     val outboxRepository: RoomOutboxRepository by lazy {
