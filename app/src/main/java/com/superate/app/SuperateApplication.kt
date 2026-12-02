@@ -6,6 +6,8 @@ import com.superate.app.data.local.CatalogSeedLoader
 import com.superate.app.data.local.RoomOutboxRepository
 import com.superate.app.data.local.RoomSpecialtyRepository
 import com.superate.app.data.local.SuperateDatabase
+import com.superate.app.data.remote.SupabaseSpecialtyProgressRemoteDataSource
+import com.superate.app.auth.SecureAuthStore
 import com.superate.app.domain.catalog.BadgeManifestVerifier
 import com.superate.app.domain.catalog.CatalogSyncCoordinator
 import com.superate.app.domain.catalog.RsaBadgeManifestSignatureVerifier
@@ -27,6 +29,8 @@ class SuperateApplication : Application() {
     }
 
     val specialtyProgressCache by lazy { RoomSpecialtyProgressCache(database) }
+
+    val specialtyProgressRemote by lazy { SupabaseSpecialtyProgressRemoteDataSource(SecureAuthStore(this)) }
 
     val specialtyRequestDao by lazy { database.specialtyRequestDao() }
 
