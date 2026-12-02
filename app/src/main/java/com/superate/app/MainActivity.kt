@@ -64,17 +64,24 @@ private enum class AuthScreen {
 
 class MainActivity : ComponentActivity() {
     private val recoveryLink = mutableStateOf<String?>(null)
+    private val openNotifications = mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         recoveryLink.value = intent?.dataString
+        openNotifications.value = intent?.getBooleanExtra("open_notifications", false) == true
         setContent {
             SuperateTheme {
                 Surface(
                     modifier = Modifier.fillMaxSize(),
                     color = MaterialTheme.colorScheme.background
                 ) {
-                    AuthenticationFlow(application as SuperateApplication, recoveryLink.value)
+                    AuthenticationFlow(
+                        application as SuperateApplication,
+                        recoveryLink.value,
+                        openNotifications.value,
+                        onConsumeNotificationIntent = { openNotifications.value = false }
+                    )
                 }
             }
         }
@@ -84,11 +91,17 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         recoveryLink.value = intent.dataString
+        openNotifications.value = intent.getBooleanExtra("open_notifications", false)
     }
 }
 
 @Composable
-private fun AuthenticationFlow(application: SuperateApplication, recoveryLink: String?) {
+private fun AuthenticationFlow(
+    application: SuperateApplication,
+    recoveryLink: String?,
+    openNotifications: Boolean,
+    onConsumeNotificationIntent: () -> Unit
+) {
     val incomingUri = remember(recoveryLink) { recoveryLink?.let(Uri::parse) }
     val incomingFlow = incomingUri?.takeIf { it.scheme == "superate" && it.host == "auth" }?.getQueryParameter("flow")
     val incomingFragment = incomingUri?.fragment
@@ -171,7 +184,9 @@ private fun AuthenticationFlow(application: SuperateApplication, recoveryLink: S
             authService = authService,
             isOfflineSession = authService.isOfflineSession(),
             onBack = { screen = AuthScreen.WELCOME },
-            onLogout = { message -> welcomeNotice = message; screen = AuthScreen.WELCOME }
+            onLogout = { message -> welcomeNotice = message; screen = AuthScreen.WELCOME },
+            openNotifications = openNotifications,
+            onConsumeNotificationIntent = onConsumeNotificationIntent
         )
         AuthScreen.PASSWORD_RESET -> PasswordResetScreen(
             authService = authService,
@@ -540,7 +555,9 @@ private fun AuthenticatedScreen(
     authService: SupabaseAuthService,
     isOfflineSession: Boolean,
     onBack: () -> Unit,
-    onLogout: (String) -> Unit
+    onLogout: (String) -> Unit,
+    openNotifications: Boolean,
+    onConsumeNotificationIntent: () -> Unit
 ) {
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
@@ -552,6 +569,12 @@ private fun AuthenticatedScreen(
     var showAdminUsers by rememberSaveable { mutableStateOf(false) }
     var showGroupChat by rememberSaveable { mutableStateOf(false) }
     var showNotifications by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(openNotifications) {
+        if (openNotifications) {
+            showNotifications = true
+            onConsumeNotificationIntent()
+        }
+    }
     var canManageUsers by remember { mutableStateOf(false) }
     var canOpenSpecialtyReview by remember { mutableStateOf(false) }
     var chatUnreadCount by remember { mutableStateOf(0L) }
