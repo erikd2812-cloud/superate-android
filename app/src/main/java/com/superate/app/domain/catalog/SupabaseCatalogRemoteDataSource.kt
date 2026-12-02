@@ -36,12 +36,12 @@ class SupabaseCatalogRemoteDataSource : CatalogRemoteDataSource {
     }
 
     override suspend fun fetchCatalogSnapshot(catalogVersion: Long): CatalogSnapshot = withContext(Dispatchers.IO) {
-        val specialtyRows = JSONArray(get(
-            "$baseUrl/rest/v1/specialties?select=id,code,name,badge_path,updated_at,category:specialty_categories(name),level:specialty_levels(code)&order=id.asc"
-        ))
-        val prerequisiteRows = JSONArray(get(
+        val specialtyRows = getPagedArray(
+            "$baseUrl/rest/v1/specialties?select=id,code,name,badge_path,category:specialty_categories(name),level:specialty_levels(code)&order=id.asc"
+        )
+        val prerequisiteRows = getPagedArray(
             "$baseUrl/rest/v1/specialty_prerequisites?select=specialty_id,prerequisite_specialty_id"
-        ))
+        )
 
         val codesById = mutableMapOf<String, String>()
         val parsed = ArrayList<Specialty>(specialtyRows.length())
@@ -107,13 +107,29 @@ class SupabaseCatalogRemoteDataSource : CatalogRemoteDataSource {
         }
     }
 
-    private fun get(url: String): String {
+    private fun getPagedArray(url: String): JSONArray {
+        val combined = JSONArray()
+        var start = 0
+        while (true) {
+            require(start < MAX_PAGED_ROWS) { "El catálogo supera el límite de filas admitido." }
+            val page = JSONArray(get(url, start))
+            for (index in 0 until page.length()) combined.put(page.get(index))
+            if (page.length() < PAGE_SIZE) return combined
+            start += PAGE_SIZE
+        }
+    }
+
+    private fun get(url: String, rangeStart: Int? = null): String {
         val connection = URL(url).openConnection() as HttpURLConnection
         try {
             connection.requestMethod = "GET"
             connection.setRequestProperty("apikey", anonKey)
             connection.setRequestProperty("Authorization", "Bearer $anonKey")
             connection.setRequestProperty("Accept", "application/json")
+            if (rangeStart != null) {
+                connection.setRequestProperty("Range-Unit", "items")
+                connection.setRequestProperty("Range", "$rangeStart-${rangeStart + PAGE_SIZE - 1}")
+            }
             connection.connectTimeout = CONNECT_TIMEOUT_MS
             connection.readTimeout = READ_TIMEOUT_MS
             val status = connection.responseCode
@@ -139,5 +155,7 @@ class SupabaseCatalogRemoteDataSource : CatalogRemoteDataSource {
         const val CONNECT_TIMEOUT_MS = 15_000
         const val READ_TIMEOUT_MS = 45_000
         const val MAX_BADGE_BYTES = 2 * 1024 * 1024
+        const val PAGE_SIZE = 500
+        const val MAX_PAGED_ROWS = 50_000
     }
 }
