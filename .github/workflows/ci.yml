@@ -9,6 +9,7 @@ on:
       - feat/phase-3-1-specialty-requests
       - feat/phase-3-2-specialty-review
       - feat/phase-3-3-accreditations-progress
+      - feat/phase-3-4-user-profiles
   pull_request:
     branches:
       - main
@@ -17,6 +18,7 @@ on:
       - feat/phase-3-1-specialty-requests
       - feat/phase-3-2-specialty-review
       - feat/phase-3-3-accreditations-progress
+      - feat/phase-3-4-user-profiles
   workflow_dispatch:
 
 permissions:
