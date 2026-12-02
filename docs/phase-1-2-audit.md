@@ -91,4 +91,4 @@ Se revisaron en Supabase DEV las 11 tablas públicas siguientes: `community_badg
 - Las tablas de chat/fotografías siguen sin políticas de acceso. Antes de habilitar esas funciones en la APK se deben diseñar políticas por usuario/administrador y comprobar su uso previsto. No se modificó el bucket privado `profile-photos` ni sus políticas.
 - Esta migración no borra filas ni altera la estructura o interfaz de la aplicación.
 
-La migración de endurecimiento RLS dejó 9 archivos SQL y 24 migraciones aplicadas; la migración de seguimiento de versión del catálogo añade el décimo archivo SQL versionado y la vigesimoquinta migración aplicada en DEV; el endurecimiento de privilegios de `app_catalog_state` añade el undécimo archivo SQL versionado y la vigesimosexta migración aplicada.
+El endurecimiento RLS dejó 9 archivos SQL; los dos cambios del catálogo elevan el repositorio a 11 archivos SQL versionados y DEV a 27 migraciones aplicadas. La diferencia entre archivos versionados y migraciones aplicadas sigue incluyendo migraciones históricas pendientes de recuperar.
