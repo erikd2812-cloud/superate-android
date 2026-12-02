@@ -544,6 +544,17 @@ private fun AuthenticatedScreen(
     var showGroupChat by rememberSaveable { mutableStateOf(false) }
     var canManageUsers by remember { mutableStateOf(false) }
     var canOpenSpecialtyReview by remember { mutableStateOf(false) }
+    var chatUnreadCount by remember { mutableStateOf(0L) }
+
+    LaunchedEffect(showGroupChat, isOfflineSession) {
+        if (!showGroupChat && !isOfflineSession) {
+            chatUnreadCount = runCatching {
+                com.superate.app.data.chat.ChatRemoteDataSource(authService).unreadCount()
+            }.getOrDefault(0L)
+        } else if (isOfflineSession) {
+            chatUnreadCount = 0L
+        }
+    }
 
     LaunchedEffect(isOfflineSession) {
         canOpenSpecialtyReview = if (isOfflineSession) false else
@@ -609,7 +620,7 @@ private fun AuthenticatedScreen(
                         onClick = { scope.launch { drawerState.close(); showMyAccount = true } }
                     )
                     NavigationDrawerItem(
-                        label = { Text("Chat grupal") },
+                        label = { Text(if (chatUnreadCount > 0) "Chat grupal · ${chatUnreadCount.coerceAtMost(99)}" else "Chat grupal") },
                         selected = false,
                         onClick = { scope.launch { drawerState.close(); showGroupChat = true } }
                     )
@@ -669,7 +680,7 @@ private fun AuthenticatedScreen(
             onClick = { showGroupChat = true },
             enabled = !busy,
             modifier = Modifier.fillMaxWidth()
-        ) { Text("Chat grupal") }
+        ) { Text(if (chatUnreadCount > 0) "Chat grupal · ${chatUnreadCount.coerceAtMost(99)}" else "Chat grupal") }
         Spacer(modifier = Modifier.height(12.dp))
         Text(
             if (isOfflineSession) {
