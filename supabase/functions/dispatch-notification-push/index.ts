@@ -70,9 +70,15 @@ Deno.serve(async (request: Request) => {
     return new Response(JSON.stringify({ error: "Method not allowed" }), { status: 405, headers: jsonHeaders });
   }
 
-  const webhookSecret = Deno.env.get("PUSH_WEBHOOK_SECRET") ?? "";
+  const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
+  const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+  const supabase = createClient(supabaseUrl, serviceRoleKey, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+  const { data: webhookSecret, error: secretError } = await supabase.rpc("get_push_webhook_secret");
   const providedSecret = request.headers.get("x-push-secret") ?? "";
-  if (!webhookSecret || !constantTimeEqual(webhookSecret, providedSecret)) {
+  if (secretError || typeof webhookSecret !== "string" ||
+      !constantTimeEqual(webhookSecret, providedSecret)) {
     return new Response(JSON.stringify({ error: "Unauthorized webhook" }), { status: 401, headers: jsonHeaders });
   }
 
@@ -91,12 +97,6 @@ Deno.serve(async (request: Request) => {
     if (!notification?.id || !notification?.recipient_user_id || !notification?.notification_type) {
       return new Response(JSON.stringify({ error: "Invalid notification event" }), { status: 400, headers: jsonHeaders });
     }
-
-    const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
-    const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
-    const supabase = createClient(supabaseUrl, serviceRoleKey, {
-      auth: { persistSession: false, autoRefreshToken: false },
-    });
 
     const { data: tokenRows, error: tokenError } = await supabase
       .rpc("get_active_push_tokens_for_notification", {
