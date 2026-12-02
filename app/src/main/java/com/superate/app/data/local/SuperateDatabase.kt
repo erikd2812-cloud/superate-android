@@ -65,6 +65,14 @@ abstract class SuperateDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                database.execSQL("ALTER TABLE user_specialty_accreditations ADD COLUMN revokedAt TEXT")
+                database.execSQL("ALTER TABLE user_specialty_accreditations ADD COLUMN revokedBy TEXT")
+                database.execSQL("ALTER TABLE user_specialty_accreditations ADD COLUMN revocationReason TEXT")
+            }
+        }
+
         @Volatile
         private var instance: SuperateDatabase? = null
 
@@ -82,7 +90,7 @@ abstract class SuperateDatabase : RoomDatabase() {
                 DATABASE_NAME
             )
                 .openHelperFactory(factory)
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
                 .build()
         }
     }
