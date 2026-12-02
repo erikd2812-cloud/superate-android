@@ -40,7 +40,7 @@ import com.superate.app.domain.chat.ChatMessageRules
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.collect
-import kotlinx.coroutines.flow.snapshotFlow
+import androidx.compose.runtime.snapshotFlow
 import java.time.Duration
 import java.time.Instant
 import java.util.UUID
