@@ -11,6 +11,7 @@ on:
       - feat/phase-3-3-accreditations-progress
       - feat/phase-3-4-user-profiles
       - feat/phase-4-social-admin
+      - feat/phase-4-2-notifications
   pull_request:
     branches:
       - main
@@ -37,6 +38,7 @@ jobs:
     env:
       FIREBASE_API_KEY: ${{ vars.FIREBASE_API_KEY }}
       FIREBASE_APP_ID: ${{ vars.FIREBASE_APP_ID }}
+      FIREBASE_DEBUG_APP_ID: ${{ vars.FIREBASE_DEBUG_APP_ID }}
       FIREBASE_PROJECT_ID: ${{ vars.FIREBASE_PROJECT_ID }}
       FIREBASE_MESSAGING_SENDER_ID: ${{ vars.FIREBASE_MESSAGING_SENDER_ID }}
     steps:
