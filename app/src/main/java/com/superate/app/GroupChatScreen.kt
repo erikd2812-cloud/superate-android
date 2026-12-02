@@ -38,6 +38,8 @@ import com.superate.app.data.chat.ChatRepository
 import com.superate.app.domain.chat.ChatMessage
 import com.superate.app.domain.chat.ChatMessageRules
 import kotlinx.coroutines.launch
+import java.time.Duration
+import java.time.Instant
 
 @Composable
 fun GroupChatScreen(
@@ -207,6 +209,30 @@ fun GroupChatScreen(
                             )
                             repository.refreshLatest()
                         }
+                    },
+                    onMute = {
+                        runAction {
+                            ChatRemoteDataSource(authService).setRestriction(
+                                message.authorUserId,
+                                Instant.now().plus(Duration.ofHours(24)).toString(),
+                                false,
+                                "Silenciado desde el chat"
+                            )
+                        }
+                    },
+                    onBlock = {
+                        runAction {
+                            ChatRemoteDataSource(authService).setRestriction(
+                                message.authorUserId, null, true, "Bloqueado desde el chat"
+                            )
+                        }
+                    },
+                    onUnrestrict = {
+                        runAction {
+                            ChatRemoteDataSource(authService).setRestriction(
+                                message.authorUserId, null, false, null
+                            )
+                        }
                     }
                 )
             }
@@ -272,7 +298,10 @@ private fun ChatMessageCard(
     onDelete: () -> Unit,
     onReact: (String) -> Unit,
     onPin: () -> Unit,
-    onAnnouncement: () -> Unit
+    onAnnouncement: () -> Unit,
+    onMute: () -> Unit,
+    onBlock: () -> Unit,
+    onUnrestrict: () -> Unit
 ) {
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -322,6 +351,11 @@ private fun ChatMessageCard(
                     TextButton(onClick = onPin, enabled = !busy) { Text(if (message.isPinned) "Desfijar" else "Fijar") }
                     TextButton(onClick = onAnnouncement, enabled = !busy) {
                         Text(if (message.isAnnouncement) "Quitar comunicado" else "Comunicado")
+                    }
+                    if (!ownMessage && !message.authorIsAdmin) {
+                        TextButton(onClick = onMute, enabled = !busy) { Text("Silenciar 24 h") }
+                        TextButton(onClick = onBlock, enabled = !busy) { Text("Bloquear") }
+                        TextButton(onClick = onUnrestrict, enabled = !busy) { Text("Quitar restricción") }
                     }
                 }
             }
