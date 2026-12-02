@@ -53,6 +53,8 @@ internal fun AdminPermissionsScreen(
     var users by remember { mutableStateOf<List<UserProfileRecord>>(emptyList()) }
     var selectedUserId by remember { mutableStateOf<String?>(null) }
     var selectedRole by remember { mutableStateOf("USER") }
+    var permissionGroups by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
+    var selectedGroupId by remember { mutableStateOf("") }
     var selectedArea by remember { mutableStateOf("CHAT") }
     var overrideMode by remember { mutableStateOf("DENY") }
     var maximumLevel by remember { mutableStateOf("NONE") }
@@ -63,6 +65,7 @@ internal fun AdminPermissionsScreen(
     var confirmRole by remember { mutableStateOf(false) }
     var confirmOverride by remember { mutableStateOf(false) }
     var confirmClear by remember { mutableStateOf(false) }
+    var confirmGroup by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
     suspend fun refresh() {
@@ -74,6 +77,16 @@ internal fun AdminPermissionsScreen(
             users = if (permission >= 3) authService.fetchManagedUsers().filter {
                 it.status == "approved" && it.adminRole != "PRIMARY_ADMIN" && it.userId != actor?.userId && (actor?.adminRole == "PRIMARY_ADMIN" || it.adminRole != "OPERATIONS_ADMIN")
             } else emptyList()
+            permissionGroups = if (permission >= 3 && actor?.adminRole == "PRIMARY_ADMIN") {
+                val data = authService.fetchAdminPermissionGroups()
+                List(data.length()) { index ->
+                    val item = data.getJSONObject(index)
+                    item.optString("id") to item.optString("display_name")
+                }
+            } else emptyList()
+            if (selectedGroupId.isBlank() || permissionGroups.none { it.first == selectedGroupId }) {
+                selectedGroupId = permissionGroups.firstOrNull()?.first.orEmpty()
+            }
             if (selectedUserId == null || users.none { it.userId == selectedUserId }) {
                 selectedUserId = users.firstOrNull()?.userId
             }
@@ -141,6 +154,19 @@ internal fun AdminPermissionsScreen(
                         Text("Guardar rol")
                     }
                     if (isPrimaryAdmin) {
+                        if (permissionGroups.isNotEmpty()) {
+                            Text("Grupos de permisos", fontWeight = FontWeight.SemiBold)
+                            AdminChoiceDropdown(
+                                "Grupo",
+                                permissionGroups.firstOrNull { it.first == selectedGroupId }?.second ?: "Seleccionar grupo",
+                                permissionGroups.map { it.second }
+                            ) { label -> selectedGroupId = permissionGroups.firstOrNull { it.second == label }?.first.orEmpty() }
+                            Button(
+                                onClick = { confirmGroup = true },
+                                enabled = !busy && selectedGroupId.isNotBlank(),
+                                modifier = Modifier.fillMaxWidth()
+                            ) { Text("Aplicar grupo de permisos") }
+                        }
                         Text("Restricción individual por área", fontWeight = FontWeight.SemiBold)
                         AdminChoiceDropdown("Área", selectedArea, ADMIN_AREAS) { selectedArea = it }
                         AdminChoiceDropdown("Tipo", overrideMode, listOf("DENY", "LIMIT")) {
@@ -216,6 +242,30 @@ internal fun AdminPermissionsScreen(
                 }) { Text(if (busy) "Guardando…" else "Confirmar") }
             },
             dismissButton = { TextButton(enabled = !busy, onClick = { confirmOverride = false }) { Text("Cancelar") } }
+        )
+    }
+
+    if (confirmGroup && selectedUser != null) {
+        val groupName = permissionGroups.firstOrNull { it.first == selectedGroupId }?.second.orEmpty()
+        AlertDialog(
+            onDismissRequest = { if (!busy) confirmGroup = false },
+            title = { Text("Aplicar grupo de permisos") },
+            text = { Text("Se aplicará el grupo $groupName a @${selectedUser.username}. Sustituirá sus restricciones individuales actuales y reducirá los permisos según el rol base; nunca los elevará.") },
+            confirmButton = {
+                TextButton(enabled = !busy && selectedGroupId.isNotBlank(), onClick = {
+                    busy = true
+                    scope.launch {
+                        try {
+                            authService.assignManagedPermissionGroup(selectedUser.userId, selectedGroupId)
+                            confirmGroup = false
+                            notice = "Grupo de permisos aplicado y registrado en auditoría."
+                        } catch (failure: Exception) {
+                            error = failure.message ?: "No se pudo aplicar el grupo."
+                        } finally { busy = false }
+                    }
+                }) { Text(if (busy) "Aplicando…" else "Confirmar") }
+            },
+            dismissButton = { TextButton(enabled = !busy, onClick = { confirmGroup = false }) { Text("Cancelar") } }
         )
     }
 
