@@ -55,15 +55,16 @@ class SuperateApplication : Application() {
 
 
     private fun initializePush() {
+        val firebaseAppId = if (BuildConfig.DEBUG) BuildConfig.FIREBASE_DEBUG_APP_ID else BuildConfig.FIREBASE_APP_ID
         if (BuildConfig.FIREBASE_API_KEY.isNotBlank() &&
-            BuildConfig.FIREBASE_APP_ID.isNotBlank() &&
+            firebaseAppId.isNotBlank() &&
             BuildConfig.FIREBASE_PROJECT_ID.isNotBlank() &&
             BuildConfig.FIREBASE_MESSAGING_SENDER_ID.isNotBlank() &&
             FirebaseApp.getApps(this).isEmpty()
         ) {
             val options = FirebaseOptions.Builder()
                 .setApiKey(BuildConfig.FIREBASE_API_KEY)
-                .setApplicationId(BuildConfig.FIREBASE_APP_ID)
+                .setApplicationId(firebaseAppId)
                 .setProjectId(BuildConfig.FIREBASE_PROJECT_ID)
                 .setGcmSenderId(BuildConfig.FIREBASE_MESSAGING_SENDER_ID)
                 .build()
