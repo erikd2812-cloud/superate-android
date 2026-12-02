@@ -51,6 +51,11 @@ class CatalogSyncCoordinator(
             // The cache validates every hash before swapping the complete directory.
             // Room is updated only after the verified badge set is safely installed.
             badgeCache.installBadgesAtomically(pendingBadges, verified)
+            val latestManifest = manifestVerifier.verify(remote.fetchSignedBadgeManifest())
+                ?: return CatalogSyncResult.Failed("No se pudo revalidar el manifiesto antes de publicar el catálogo.")
+            if (!verified.matches(latestManifest)) {
+                return CatalogSyncResult.Failed("El catálogo cambió durante la sincronización; se conservaron los datos locales anteriores.")
+            }
             repository.replaceCatalog(normalized)
             CatalogSyncResult.Updated(snapshot.version, pendingBadges.size)
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
