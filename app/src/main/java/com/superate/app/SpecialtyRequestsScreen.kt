@@ -110,7 +110,7 @@ internal fun SpecialtyRequestsScreen(
     }
 
     val accreditedCodes = allSpecialties.filter { it.id in accreditedIds }.map { it.code }.toSet()
-    val requestBySpecialtyId = requests.associateBy { it.specialtyId }
+    val requestBySpecialtyId = requests.groupBy { it.specialtyId }.mapValues { (_, rows) -> rows.first() }
     val selection = ValidateSpecialtyRequestSelection()(
         selected = allSpecialties.filter { it.code in selectedCodes },
         accreditedSpecialtyCodes = accreditedCodes
