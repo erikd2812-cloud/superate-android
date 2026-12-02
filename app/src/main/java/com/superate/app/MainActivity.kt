@@ -589,6 +589,7 @@ private fun AuthenticatedScreen(
         GroupChatScreen(
             application = application,
             authService = authService,
+            isOfflineSession = isOfflineSession,
             onBack = { showGroupChat = false }
         )
         return
@@ -666,7 +667,7 @@ private fun AuthenticatedScreen(
         Spacer(modifier = Modifier.height(12.dp))
         OutlinedButton(
             onClick = { showGroupChat = true },
-            enabled = !busy && !isOfflineSession,
+            enabled = !busy,
             modifier = Modifier.fillMaxWidth()
         ) { Text("Chat grupal") }
         Spacer(modifier = Modifier.height(12.dp))
