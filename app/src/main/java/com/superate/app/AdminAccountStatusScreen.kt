@@ -45,6 +45,7 @@ internal fun AdminAccountStatusScreen(
     var notice by remember { mutableStateOf<String?>(null) }
     var selected by remember { mutableStateOf<Pair<UserProfileRecord, String>?>(null) }
     var reason by remember { mutableStateOf("") }
+    var suspendedUntil by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
 
     suspend fun refresh() {
@@ -92,14 +93,14 @@ internal fun AdminAccountStatusScreen(
                         if (user.adminRole != "PRIMARY_ADMIN") {
                             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 if (user.status == "approved") {
-                                    OutlinedButton(onClick = { reason = ""; selected = user to "suspended" }, enabled = !busy) {
+                                    OutlinedButton(onClick = { reason = ""; suspendedUntil = ""; selected = user to "suspended" }, enabled = !busy) {
                                         Text("Suspender")
                                     }
-                                    OutlinedButton(onClick = { reason = ""; selected = user to "blocked" }, enabled = !busy) {
+                                    OutlinedButton(onClick = { reason = ""; suspendedUntil = ""; selected = user to "blocked" }, enabled = !busy) {
                                         Text("Bloquear")
                                     }
                                 } else {
-                                    Button(onClick = { reason = ""; selected = user to "approved" }, enabled = !busy) {
+                                    Button(onClick = { reason = ""; suspendedUntil = ""; selected = user to "approved" }, enabled = !busy) {
                                         Text("Reactivar")
                                     }
                                 }
@@ -128,6 +129,15 @@ internal fun AdminAccountStatusScreen(
                     Text("Cuenta: ${user.displayName} (@${user.username})")
                     if (!reactivating) {
                         Text("El usuario perderá sus sesiones activas y necesitará iniciar sesión nuevamente cuando se reactive.")
+                        if (targetStatus == "suspended") {
+                            OutlinedTextField(
+                                value = suspendedUntil,
+                                onValueChange = { if (it.length <= 20) suspendedUntil = it },
+                                label = { Text("Finalización UTC (opcional)") },
+                                supportingText = { Text("Formato: AAAA-MM-DDTHH:MM:SSZ. Vacío = suspensión indefinida.") },
+                                singleLine = true
+                            )
+                        }
                         OutlinedTextField(
                             value = reason,
                             onValueChange = { if (it.length <= 500) reason = it },
@@ -148,7 +158,10 @@ internal fun AdminAccountStatusScreen(
                         busy = true
                         scope.launch {
                             try {
-                                authService.setManagedUserStatus(user.userId, targetStatus, reason)
+                                authService.setManagedUserStatus(
+                                    user.userId, targetStatus, reason,
+                                    suspendedUntil.trim().takeIf { targetStatus == "suspended" && it.isNotBlank() }
+                                )
                                 selected = null
                                 notice = "Estado de cuenta actualizado."
                                 refresh()
