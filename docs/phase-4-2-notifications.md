@@ -47,3 +47,23 @@ Cada evento debe generarse una sola vez desde el servidor, con deduplicación y 
 - La rama de Fase 4.1 no contiene implementación de notificaciones ni dependencia Firebase Messaging.
 - Supabase DEV no contiene tablas de bandeja/dispositivos push ni Edge Functions de notificaciones.
 - El esquema ya contiene las fuentes funcionales de solicitudes, acreditaciones y chat; la implementación deberá integrarse sin alterar contratos existentes.
+
+## Implementación inicial
+
+- Rama: `feat/phase-4-2-notifications`, basada en `feat/phase-4-social-admin` (Fase 4.1); PR independiente, sin fusionar.
+- Bandeja persistente `public.app_notifications` creada únicamente en `superate-apk-dev`.
+- Eventos iniciales implementados: resultado de revisión de solicitud (aprobada/rechazada, incluyendo motivo de rechazo) y nuevo comunicado oficial del chat.
+- Cuatro RPCs protegidas: listar bandeja paginada, contar no leídas, marcar una leída y marcar todas leídas.
+- RLS habilitado; DML directo revocado a `anon` y `authenticated`. Las operaciones se realizan mediante RPCs `SECURITY DEFINER`, con `search_path` vacío y ejecución concedida solo a `authenticated`.
+- Las notificaciones se deduplican por destinatario y evento. El servidor determina el destinatario; el cliente no puede crear notificaciones.
+- Pantalla nativa inicial conectada a Inicio y menú autenticado, con contador, bandeja, lectura individual y lectura global. Los destinos actuales abren solicitudes o chat.
+- En modo offline se informa que la bandeja requiere conexión; no se presenta contenido remoto como actualizado.
+- Auditoría DEV: tabla existe, RLS activo, 0 notificaciones de prueba/datos creados, 2 triggers de solicitudes, 1 trigger de comunicados, 4 RPCs seguras, 4 grants para authenticated y 0 grants para anon/PUBLIC.
+
+## Pendiente de esta fase
+
+- Integración push Android con FCM gratuito, pendiente de proyecto Firebase y credenciales de servidor. No se inventarán ni se incluirán credenciales en Git o en la APK.
+- Registro/revocación de tokens por sesión y entrega segura del payload push.
+- Definir si se notificará cada mensaje normal del chat, además de los comunicados oficiales, y la matriz completa de eventos/preferencias.
+- Añadir caché cifrada offline si el diseño final de notificaciones lo requiere.
+- Pruebas unitarias/CI y auditoría final de la fase. Pruebas E2E y físicas reservadas a Fase 5.
