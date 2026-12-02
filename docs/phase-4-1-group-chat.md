@@ -42,3 +42,21 @@ La APK debe reproducir el chat grupal único de Supérate Web, conservando sus f
 - No mostrar fotografías de perfil en el chat.
 - Presupuesto total: 0 USD.
 - La integración E2E y las pruebas físicas se reservan para la Fase 5.
+
+
+## Implementación en curso
+
+- Migraciones versionadas para Supabase DEV: contrato RPC del chat, políticas RLS de lectura, privilegios mínimos y publicación Realtime de mensajes/reacciones.
+- El cliente autenticado solo obtiene SELECT sobre contenido visible; no tiene INSERT/UPDATE/DELETE directo en tablas del chat. Las mutaciones se realizan mediante RPCs con validación de sesión, autoría, estado de cuenta, restricciones y permisos RBAC.
+- RPCs implementadas: historial paginado, enviar, editar, eliminar, alternar reacción, marcar lectura, contar no leídos, fijar/anuncio y aplicar restricciones de moderación.
+- La APK incorpora caché Room cifrada y separada por usuario, con migración local 2→3. El historial ya descargado puede consultarse sin conexión; enviar, reaccionar y moderar requieren conexión.
+- Cliente Realtime usa WebSocket con token de sesión, heartbeat y reconexión; refresca el historial confirmado por el servidor.
+- Pantalla nativa conectada desde el menú autenticado. No muestra fotos de perfil, avatares ni enlaces a perfiles. Incluye respuestas, edición/eliminación, reacciones, fijados, comunicados y controles de moderación.
+- Límite de texto: 2.000 caracteres, validado en cliente y servidor.
+
+## Validación pendiente
+
+- CI Android del PR #16 está ejecutándose; no declarar compilación ni pruebas aprobadas hasta que termine.
+- Falta validar el protocolo Realtime con sesión de prueba autorizada, reconciliación tras reconexión y paginación/scroll en ejecución integrada.
+- Falta verificar las RPCs con cuentas sintéticas y restricciones simuladas; no se han realizado acciones de moderación sobre usuarios ni mensajes reales.
+- Las pruebas físicas y E2E quedan reservadas para Fase 5.
