@@ -849,13 +849,14 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
         org.json.JSONArray(result.raw)
     }
 
-    suspend fun reviewRegistration(userId: String, status: String, reviewNote: String? = null) = withContext(Dispatchers.IO) {
+    suspend fun reviewRegistration(userId: String, status: String, reviewNote: String? = null, privateNote: String? = null) = withContext(Dispatchers.IO) {
         require(status == "approved" || status == "rejected") { "Estado de registro no válido." }
         if (status == "rejected") require(reviewNote.orEmpty().trim().length >= 3) { "El motivo de rechazo es obligatorio." }
         val session = store.read() ?: throw IllegalStateException("La sesión ya no está disponible.")
         check(!store.isOfflineMode()) { "La revisión de registros requiere conexión." }
         val body = JSONObject().put("p_user_id", userId).put("p_status", status)
-            .put("p_review_note", reviewNote?.trim())
+            .put("p_review_note", reviewNote?.trim() ?: JSONObject.NULL)
+            .put("p_private_note", privateNote?.trim() ?: JSONObject.NULL)
         val result = request("/rest/v1/rpc/review_user_access_v2", "POST", body, session.accessToken)
         if (result.code !in 200..299) {
             throw IllegalStateException(result.body.optString("message").ifBlank {
@@ -864,7 +865,7 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
         }
     }
 
-    suspend fun reviewRegistrationsBatch(userIds: List<String>, status: String, reviewNote: String? = null) =
+    suspend fun reviewRegistrationsBatch(userIds: List<String>, status: String, reviewNote: String? = null, privateNote: String? = null) =
         withContext(Dispatchers.IO) {
             require(userIds.isNotEmpty() && userIds.size <= 100) { "Selecciona entre 1 y 100 registros." }
             require(status == "approved" || status == "rejected") { "Decisión no válida." }
@@ -873,7 +874,9 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
             check(!store.isOfflineMode()) { "La revisión de registros requiere conexión." }
             val reviews = org.json.JSONArray()
             userIds.distinct().forEach { id ->
-                reviews.put(JSONObject().put("user_id", id).put("status", status).put("review_note", reviewNote?.trim()))
+                reviews.put(JSONObject().put("user_id", id).put("status", status)
+                    .put("review_note", reviewNote?.trim() ?: JSONObject.NULL)
+                    .put("private_note", privateNote?.trim() ?: JSONObject.NULL))
             }
             val result = request("/rest/v1/rpc/review_user_access_batch", "POST",
                 JSONObject().put("p_reviews", reviews), session.accessToken)
