@@ -72,7 +72,7 @@ internal fun AdminPermissionsScreen(
             permission = authService.fetchPermissionLevel("USERS")
             actor = authService.fetchMyProfile()
             users = if (permission >= 3) authService.fetchManagedUsers().filter {
-                it.status == "approved" && it.adminRole != "PRIMARY_ADMIN" && it.userId != actor?.userId
+                it.status == "approved" && it.adminRole != "PRIMARY_ADMIN" && it.userId != actor?.userId && (actor?.adminRole == "PRIMARY_ADMIN" || it.adminRole != "OPERATIONS_ADMIN")
             } else emptyList()
             if (selectedUserId == null || users.none { it.userId == selectedUserId }) {
                 selectedUserId = users.firstOrNull()?.userId
