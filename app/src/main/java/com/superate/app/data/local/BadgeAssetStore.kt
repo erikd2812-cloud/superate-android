@@ -29,7 +29,7 @@ class BadgeAssetStore(context: Context) : BadgeCache {
     fun readBadge(code: String, catalogVersion: Long): ByteArray? {
         if (!CODE_PATTERN.matches(code) || catalogVersion <= 0L) return null
         val versionedFile = File(versionDirectory(catalogVersion), "$code.jpg")
-        val file = if (versionedFile.isFile) versionedFile else File(badgeRootDirectory, "$code.jpg")
+        val file = versionedFile
         if (!file.isFile || file.length() !in MIN_JPEG_BYTES.toLong()..MAX_BADGE_BYTES.toLong()) return null
         return file.readBytes().takeIf(::isJpeg)
     }
