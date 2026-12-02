@@ -1,6 +1,12 @@
 package com.superate.app
 
 import android.app.Application
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.os.Build
+import com.google.firebase.FirebaseApp
+import com.google.firebase.FirebaseOptions
+import com.superate.app.BuildConfig
 import com.superate.app.data.local.BadgeAssetStore
 import com.superate.app.data.local.CatalogSeedLoader
 import com.superate.app.data.local.RoomOutboxRepository
@@ -47,8 +53,35 @@ class SuperateApplication : Application() {
 
     suspend fun synchronizeCatalog() = catalogSyncCoordinator.synchronize()
 
+
+    private fun initializePush() {
+        if (BuildConfig.FIREBASE_API_KEY.isNotBlank() &&
+            BuildConfig.FIREBASE_APP_ID.isNotBlank() &&
+            BuildConfig.FIREBASE_PROJECT_ID.isNotBlank() &&
+            BuildConfig.FIREBASE_MESSAGING_SENDER_ID.isNotBlank() &&
+            FirebaseApp.getApps(this).isEmpty()
+        ) {
+            val options = FirebaseOptions.Builder()
+                .setApiKey(BuildConfig.FIREBASE_API_KEY)
+                .setApplicationId(BuildConfig.FIREBASE_APP_ID)
+                .setProjectId(BuildConfig.FIREBASE_PROJECT_ID)
+                .setGcmSenderId(BuildConfig.FIREBASE_MESSAGING_SENDER_ID)
+                .build()
+            FirebaseApp.initializeApp(this, options)
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val channel = NotificationChannel(
+                "superate_updates",
+                "Avisos de Supérate",
+                NotificationManager.IMPORTANCE_DEFAULT
+            ).apply { description = "Avisos de solicitudes y comunicados oficiales." }
+            getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
+        }
+    }
+
     override fun onCreate() {
         super.onCreate()
+        initializePush()
         applicationScope.launch {
             // Seed the audited catalog before networking so first launch already has offline data.
             runCatching {
