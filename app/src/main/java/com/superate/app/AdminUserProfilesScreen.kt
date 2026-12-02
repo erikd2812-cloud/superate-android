@@ -42,6 +42,7 @@ internal fun AdminUserProfilesScreen(
     var detailError by remember { mutableStateOf<String?>(null) }
     var showEdit by remember { mutableStateOf(false) }
     var actorRole by remember { mutableStateOf("USER") }
+    var actorUserId by remember { mutableStateOf("") }
     var profileStatusTarget by remember { mutableStateOf<String?>(null) }
     var profileStatusReason by remember { mutableStateOf("") }
     var profileSuspendedUntil by remember { mutableStateOf("") }
@@ -79,7 +80,9 @@ internal fun AdminUserProfilesScreen(
         try {
             permission = authService.fetchUserManagementPermissionLevel()
             if (permission == 0) throw IllegalStateException("No tienes permiso para gestionar usuarios.")
-            actorRole = authService.fetchMyProfile().adminRole
+            val actorProfile = authService.fetchMyProfile()
+            actorRole = actorProfile.adminRole
+            actorUserId = actorProfile.userId
             users = authService.fetchManagedUsers()
         } catch (cancelled: CancellationException) {
             throw cancelled
@@ -205,7 +208,7 @@ internal fun AdminUserProfilesScreen(
                     }
                     Text(user.displayName, fontWeight = FontWeight.SemiBold)
                     Text("@${user.username}")
-                    if (permission >= 2 && user.adminRole != "PRIMARY_ADMIN") {
+                    if (permission >= 2 && user.adminRole != "PRIMARY_ADMIN" && user.userId != actorUserId) {
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             if (user.status == "approved") {
                                 TextButton(onClick = { profileStatusReason = ""; profileSuspendedUntil = ""; profileStatusTarget = "suspended" }) { Text("Suspender") }
