@@ -531,6 +531,18 @@ private fun AuthenticatedScreen(
     var message by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     var showSpecialtyRequests by rememberSaveable { mutableStateOf(false) }
+    var showSpecialtyReview by rememberSaveable { mutableStateOf(false) }
+    var canOpenSpecialtyReview by remember { mutableStateOf(false) }
+
+    LaunchedEffect(isOfflineSession) {
+        canOpenSpecialtyReview = if (isOfflineSession) false else
+            runCatching { authService.fetchAccreditationPermissionLevel() > 0 }.getOrDefault(false)
+    }
+
+    if (showSpecialtyReview) {
+        SpecialtyReviewScreen(authService = authService, onBack = { showSpecialtyReview = false })
+        return
+    }
 
     if (showSpecialtyRequests) {
         SpecialtyRequestsScreen(
@@ -564,6 +576,12 @@ private fun AuthenticatedScreen(
             Text("Mis especialidades y solicitudes")
         }
         Spacer(modifier = Modifier.height(12.dp))
+        if (canOpenSpecialtyReview) {
+            OutlinedButton(onClick = { showSpecialtyReview = true }, enabled = !busy && !isOfflineSession, modifier = Modifier.fillMaxWidth()) {
+                Text("Revisar solicitudes (administración)")
+            }
+            Spacer(modifier = Modifier.height(12.dp))
+        }
         Button(
             onClick = {
                 busy = true

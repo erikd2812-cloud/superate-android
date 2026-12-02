@@ -7,11 +7,13 @@ on:
       - fix/block-3-real-catalog-validation-and-data
       - feat/phase-2-authentication-accounts
       - feat/phase-3-1-specialty-requests
+      - feat/phase-3-2-specialty-review
   pull_request:
     branches:
       - main
       - fix/block-3-real-catalog-validation-and-data
       - feat/phase-2-authentication-accounts
+      - feat/phase-3-1-specialty-requests
   workflow_dispatch:
 
 permissions:
