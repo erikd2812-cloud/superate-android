@@ -8,7 +8,6 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
-import java.time.Instant
 import java.util.Base64
 
 /**
@@ -36,7 +35,7 @@ class SupabaseCatalogRemoteDataSource : CatalogRemoteDataSource {
         )
     }
 
-    override suspend fun fetchCatalogSnapshot(): CatalogSnapshot = withContext(Dispatchers.IO) {
+    override suspend fun fetchCatalogSnapshot(catalogVersion: Long): CatalogSnapshot = withContext(Dispatchers.IO) {
         val specialtyRows = JSONArray(get(
             "$baseUrl/rest/v1/specialties?select=id,code,name,badge_path,updated_at,category:specialty_categories(name),level:specialty_levels(code)&order=id.asc"
         ))
@@ -46,17 +45,12 @@ class SupabaseCatalogRemoteDataSource : CatalogRemoteDataSource {
 
         val codesById = mutableMapOf<String, String>()
         val parsed = ArrayList<Specialty>(specialtyRows.length())
-        var version = 0L
 
         for (index in 0 until specialtyRows.length()) {
             val row = specialtyRows.getJSONObject(index)
             val id = row.getLong("id").toString()
             val code = row.getString("code")
             codesById[id] = code
-            val updatedAt = row.optString("updated_at")
-            if (updatedAt.isNotBlank() && updatedAt != "null") {
-                version = maxOf(version, Instant.parse(updatedAt).toEpochMilli())
-            }
             val category = relationObject(row, "category").optString("name")
             val level = relationObject(row, "level").optString("code").takeIf { it.isNotBlank() && it != "null" }
             parsed += Specialty(
@@ -81,9 +75,9 @@ class SupabaseCatalogRemoteDataSource : CatalogRemoteDataSource {
             prerequisiteMap.getOrPut(specialtyCode) { mutableListOf() }.add(prerequisiteCode)
         }
 
-        require(version > 0L) { "Supabase no devolvió una versión válida del catálogo." }
+        require(catalogVersion > 0L) { "El manifiesto no contiene una versión válida del catálogo." }
         CatalogSnapshot(
-            version = version,
+            version = catalogVersion,
             specialties = parsed.map { item ->
                 item.copy(prerequisiteCodes = prerequisiteMap[item.code].orEmpty().sorted())
             },
