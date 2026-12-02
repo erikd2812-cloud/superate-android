@@ -1,6 +1,7 @@
 package com.superate.app.auth
 
 import android.os.Build
+import android.util.Base64
 import com.superate.app.domain.security.OfflineLease
 import com.superate.app.domain.security.OfflineLeasePolicy
 import com.superate.app.domain.security.RsaOfflineLeaseSignatureVerifier
@@ -11,6 +12,7 @@ import org.json.JSONObject
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
+import java.security.MessageDigest
 import java.net.URLEncoder
 import java.util.UUID
 
@@ -40,6 +42,21 @@ data class DeviceSessionInfo(
     val sessionId: String,
     val deviceLabel: String,
     val lastSeenAt: String
+)
+
+data class ProfilePhotoRecord(
+    val userId: String,
+    val storagePath: String,
+    val mimeType: String,
+    val updatedAt: String
+)
+
+data class UserProfileRecord(
+    val userId: String,
+    val username: String,
+    val displayName: String,
+    val status: String,
+    val adminRole: String
 )
 
 class DeviceSessionLimitException(
@@ -534,6 +551,165 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
                 })
             }
         }
+
+
+    suspend fun fetchMyProfile(): UserProfileRecord = withContext(Dispatchers.IO) {
+        val session = store.read() ?: throw IllegalStateException("La sesión ya no está disponible.")
+        val result = request(
+            "/rest/v1/user_access?select=user_id,username,public_name,display_name,status,admin_role&user_id=eq.${session.userId}",
+            "GET", JSONObject(), session.accessToken
+        )
+        if (result.code !in 200..299) throw IllegalStateException("No se pudo cargar tu cuenta.")
+        val row = org.json.JSONArray(result.raw).optJSONObject(0)
+            ?: throw IllegalStateException("No se encontró el perfil de esta cuenta.")
+        UserProfileRecord(
+            userId = row.optString("user_id"),
+            username = row.optString("username"),
+            displayName = row.optString("public_name").ifBlank { row.optString("display_name") }.ifBlank { row.optString("username") },
+            status = row.optString("status"),
+            adminRole = row.optString("admin_role")
+        )
+    }
+
+    suspend fun fetchProfilePhoto(targetUserId: String): ProfilePhotoRecord? = withContext(Dispatchers.IO) {
+        val session = store.read() ?: throw IllegalStateException("La sesión ya no está disponible.")
+        val result = request(
+            "/rest/v1/user_profile_photos?select=user_id,storage_path,mime_type,updated_at&user_id=eq.${URLEncoder.encode(targetUserId, "UTF-8")}",
+            "GET", JSONObject(), session.accessToken
+        )
+        if (result.code !in 200..299) throw IllegalStateException("No se pudo consultar la foto de perfil.")
+        val row = org.json.JSONArray(result.raw).optJSONObject(0) ?: return@withContext null
+        ProfilePhotoRecord(
+            userId = row.getString("user_id"),
+            storagePath = row.getString("storage_path"),
+            mimeType = row.getString("mime_type"),
+            updatedAt = row.optString("updated_at")
+        )
+    }
+
+    suspend fun downloadProfilePhoto(targetUserId: String): ByteArray? = withContext(Dispatchers.IO) {
+        val session = store.read() ?: throw IllegalStateException("La sesión ya no está disponible.")
+        val photo = fetchProfilePhoto(targetUserId) ?: return@withContext null
+        val sign = request(
+            "/storage/v1/object/sign/profile-photos/${photo.storagePath}",
+            "POST", JSONObject().put("expiresIn", 300), session.accessToken
+        )
+        if (sign.code !in 200..299) throw IllegalStateException("No se pudo abrir la foto de perfil.")
+        val signedPath = sign.body.optString("signedURL").ifBlank { sign.body.optString("signedUrl") }
+        if (signedPath.isBlank()) throw IllegalStateException("El servidor no devolvió el enlace de la foto.")
+        val url = if (signedPath.startsWith("http")) signedPath else baseUrl + "/storage/v1" + signedPath
+        val connection = (URL(url).openConnection() as HttpURLConnection).apply {
+            requestMethod = "GET"
+            connectTimeout = 15000
+            readTimeout = 20000
+        }
+        try {
+            if (connection.responseCode !in 200..299) throw IllegalStateException("No se pudo descargar la foto de perfil.")
+            connection.inputStream.use { it.readBytes() }
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    suspend fun uploadProfilePhoto(targetUserId: String, bytes: ByteArray, mimeType: String): String =
+        withContext(Dispatchers.IO) {
+            require(bytes.isNotEmpty() && bytes.size <= 5 * 1024 * 1024) { "La foto debe pesar como máximo 5 MB." }
+            require(mimeType in setOf("image/jpeg", "image/png", "image/webp")) { "Formato de imagen no compatible." }
+            val session = store.read() ?: throw IllegalStateException("La sesión ya no está disponible.")
+            check(!store.isOfflineMode()) { "Necesitas conexión para actualizar tu foto." }
+            val sha256 = MessageDigest.getInstance("SHA-256").digest(bytes)
+                .joinToString("") { "%02x".format(it) }
+            val extension = when (mimeType) {
+                "image/png" -> "png"
+                "image/webp" -> "webp"
+                else -> "jpg"
+            }
+            val path = "$targetUserId/${UUID.randomUUID()}.$extension"
+            val metadata = Base64.encodeToString(
+                JSONObject().put("sha256", sha256).toString().toByteArray(Charsets.UTF_8),
+                Base64.NO_WRAP
+            )
+            val upload = (URL("$baseUrl/storage/v1/object/profile-photos/$path").openConnection() as HttpURLConnection).apply {
+                requestMethod = "POST"
+                connectTimeout = 15000
+                readTimeout = 30000
+                doOutput = true
+                setRequestProperty("apikey", anonKey)
+                setRequestProperty("Authorization", "Bearer ${session.accessToken}")
+                setRequestProperty("Content-Type", mimeType)
+                setRequestProperty("x-upsert", "false")
+                setRequestProperty("x-metadata", metadata)
+            }
+            try {
+                upload.outputStream.use { it.write(bytes) }
+                if (upload.responseCode !in 200..299) {
+                    val detail = upload.errorStream?.bufferedReader()?.use { it.readText() }.orEmpty()
+                    throw IllegalStateException(
+                        runCatching { JSONObject(detail).optString("message") }.getOrNull()
+                            .orEmpty().ifBlank { "No se pudo cargar la foto." }
+                    )
+                }
+            } finally {
+                upload.disconnect()
+            }
+
+            val saved = request(
+                "/rest/v1/rpc/set_profile_photo",
+                "POST",
+                JSONObject()
+                    .put("p_target_user_id", targetUserId)
+                    .put("p_storage_path", path)
+                    .put("p_mime_type", mimeType)
+                    .put("p_byte_size", bytes.size)
+                    .put("p_sha256", sha256),
+                session.accessToken
+            )
+            if (saved.code !in 200..299) {
+                deleteProfileStorageObject(path, session.accessToken)
+                throw IllegalStateException(saved.body.optString("message").ifBlank {
+                    saved.body.optString("details").ifBlank { "No se pudo guardar la foto de perfil." }
+                })
+            }
+            val returned = runCatching { org.json.JSONTokener(saved.raw).nextValue() as? String }.getOrNull().orEmpty()
+            if (returned.startsWith("UNCHANGED:")) {
+                deleteProfileStorageObject(path, session.accessToken)
+                return@withContext "UNCHANGED"
+            }
+            if (returned.isNotBlank() && returned != path) deleteProfileStorageObject(returned, session.accessToken)
+            "UPDATED"
+        }
+
+    suspend fun removeProfilePhoto(targetUserId: String) = withContext(Dispatchers.IO) {
+        val session = store.read() ?: throw IllegalStateException("La sesión ya no está disponible.")
+        check(!store.isOfflineMode()) { "Necesitas conexión para eliminar la foto." }
+        val result = request(
+            "/rest/v1/rpc/remove_profile_photo",
+            "POST", JSONObject().put("p_target_user_id", targetUserId), session.accessToken
+        )
+        if (result.code !in 200..299) {
+            throw IllegalStateException(result.body.optString("message").ifBlank { "No se pudo eliminar la foto." })
+        }
+        val path = runCatching { org.json.JSONTokener(result.raw).nextValue() as? String }.getOrNull().orEmpty()
+        if (path.isNotBlank()) deleteProfileStorageObject(path, session.accessToken)
+    }
+
+    private fun deleteProfileStorageObject(path: String, accessToken: String) {
+        val connection = (URL("$baseUrl/storage/v1/object/profile-photos/$path").openConnection() as HttpURLConnection).apply {
+            requestMethod = "DELETE"
+            connectTimeout = 15000
+            readTimeout = 20000
+            setRequestProperty("apikey", anonKey)
+            setRequestProperty("Authorization", "Bearer $accessToken")
+        }
+        try {
+            val code = connection.responseCode
+            if (code !in 200..299 && code != 404) {
+                throw IllegalStateException("No se pudo eliminar la imagen anterior del almacenamiento.")
+            }
+        } finally {
+            connection.disconnect()
+        }
+    }
 
     private data class HttpResult(val code: Int, val body: JSONObject, val raw: String)
 
