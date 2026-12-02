@@ -110,7 +110,7 @@ class CatalogSyncCoordinatorTest {
             return result
         }
         override suspend fun fetchCatalogSnapshot(catalogVersion: Long) = snapshot
-        override suspend fun downloadBadge(specialtyCode: String): ByteArray {
+        override suspend fun downloadBadge(specialtyCode: String, catalogVersion: Long): ByteArray {
             downloads.incrementAndGet()
             return byteArrayOf(1, 2, 3)
         }
