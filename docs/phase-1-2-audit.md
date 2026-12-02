@@ -27,7 +27,7 @@
 - 519 objetos en Storage; ninguna insignia ausente.
 - 0 códigos de manifiesto huérfanos y 0 especialidades sin entrada de manifiesto.
 - La tabla `app_catalog_state` conserva una sola versión y el manifiesto tiene 519 filas alineadas con ella.
-- Se aplicó la migración `20261202014000_catalog_version_tracking.sql` en Supabase DEV.
+- Se aplicó la migración `20261202014116_catalog_version_tracking.sql` en Supabase DEV.
 
 ### Pendiente antes de declarar cerrado el punto 3
 - La invocación real de `catalog-badge-manifest`, la verificación de firma entre servidor y APK y el ciclo de descarga/instalación siguen reservados para la ronda final de pruebas, según la decisión del usuario.
