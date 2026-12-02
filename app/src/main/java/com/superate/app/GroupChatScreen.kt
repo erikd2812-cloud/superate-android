@@ -40,6 +40,7 @@ import com.superate.app.domain.chat.ChatMessageRules
 import kotlinx.coroutines.launch
 import java.time.Duration
 import java.time.Instant
+import java.util.UUID
 
 @Composable
 fun GroupChatScreen(
@@ -60,6 +61,8 @@ fun GroupChatScreen(
     val scope = rememberCoroutineScope()
     val listState = rememberLazyListState()
     var draft by remember { mutableStateOf("") }
+    var pendingSendRequestId by remember { mutableStateOf<String?>(null) }
+    var pendingSendFingerprint by remember { mutableStateOf<String?>(null) }
     var replyingTo by remember { mutableStateOf<ChatMessage?>(null) }
     var editingMessage by remember { mutableStateOf<ChatMessage?>(null) }
     var busy by remember { mutableStateOf(false) }
@@ -264,12 +267,28 @@ fun GroupChatScreen(
                     if (normalized.isFailure) {
                         error = normalized.exceptionOrNull()?.message
                     } else {
+                        val normalizedBody = normalized.getOrThrow()
+                        val editTarget = editingMessage
+                        val replyId = replyingTo?.id
+                        val fingerprint = "${replyId ?: ""}|$normalizedBody"
+                        val requestId = if (editTarget == null) {
+                            if (pendingSendFingerprint == fingerprint) pendingSendRequestId
+                                ?: UUID.randomUUID().toString().also {
+                                    pendingSendRequestId = it
+                                    pendingSendFingerprint = fingerprint
+                                }
+                            else UUID.randomUUID().toString().also {
+                                pendingSendRequestId = it
+                                pendingSendFingerprint = fingerprint
+                            }
+                        } else null
                         runAction {
-                            val editTarget = editingMessage
                             if (editTarget != null) {
-                                repository.edit(editTarget.id, normalized.getOrThrow())
+                                repository.edit(editTarget.id, normalizedBody)
                             } else {
-                                repository.send(normalized.getOrThrow(), replyingTo?.id)
+                                repository.send(normalizedBody, replyId, requestId!!)
+                                pendingSendRequestId = null
+                                pendingSendFingerprint = null
                             }
                             draft = ""
                             editingMessage = null
