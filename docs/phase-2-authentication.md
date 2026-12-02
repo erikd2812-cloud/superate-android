@@ -35,20 +35,20 @@ Esta fase implementa el ciclo de vida de las cuentas de Supérate APK sobre el p
 - Proyecto DEV activo (`superate-apk-dev`, PostgreSQL 17.12).
 - Catálogo: 519 especialidades y 519 códigos únicos; manifiesto: 519 códigos únicos y hashes SHA-256 con formato válido.
 - Supabase registra 23 migraciones aplicadas; el repositorio contiene 8 archivos SQL en `supabase/migrations`. Quedan 15 migraciones aplicadas sin su fuente SQL versionada. No se deben reconstruir a ciegas ni marcar la infraestructura como reproducible hasta recuperar sus definiciones exactas.
-- CI ya incluye `testDebugUnitTest`, `assembleDebug` y `assembleRelease`. Se añadió verificación con `apksigner` cuando la firma está configurada. El build de los cambios actuales aún debe terminar correctamente.
-- Se añadió un workflow manual que genera un par RSA dedicado a leases offline y un keystore Android Release. El material se entrega como artefacto privado de GitHub con retención de un día; todavía no se han configurado secretos ni se ha validado un APK firmado. El artefacto debe descargarse únicamente desde la cuenta propietaria y conservarse de forma segura; el keystore y sus contraseñas son necesarios para futuras actualizaciones de la APK.
+- CI incluye `testDebugUnitTest`, `assembleDebug` y `assembleRelease`, además de verificación con `apksigner` cuando la firma está configurada. La ejecución #46783929331 terminó correctamente: pruebas unitarias, builds Debug/Release y verificación de la firma Release completadas; artefactos publicados.
+- El job antiguo de generación de claves fue eliminado para evitar regeneraciones accidentales. Los cuatro secretos de firma Android fueron configurados manualmente por el usuario en GitHub Actions. El keystore original y sus contraseñas deben conservarse para futuras actualizaciones.
 - Supabase Auth mantiene desactivada la protección de contraseñas filtradas.
 - RLS está habilitado en `private.revoked_app_auth_sessions`, sin políticas ni permisos directos para `anon` o `authenticated`. Las funciones internas `SECURITY DEFINER` conservan su acceso privilegiado.
 
 ## Estado técnico encontrado al iniciar la fase
 
 - La conexión inicial de registro, login y recuperación ya existe en Android y usa el proyecto DEV exclusivo de la APK.
-- La APK ahora intenta restaurar automáticamente la sesión al abrirse, renueva el refresh token cuando corresponde y revalida cuenta/dispositivo mediante Auth y RPC `list_device_sessions`. Si no hay red, intenta validar el lease offline local. La compilación actual debe confirmar estos cambios.
-- Se añadió selección explícita de un dispositivo activo para desconectarlo cuando se alcanza el límite. La lógica necesita validación de CI y prueba real.
+- La APK restaura automáticamente la sesión al abrirse, renueva el refresh token cuando corresponde y revalida cuenta/dispositivo mediante Auth y RPC `list_device_sessions`. Si no hay red, intenta validar el lease offline local. La compilación Release firmada y la suite unitaria han pasado en CI.
+- Se añadió selección explícita de un dispositivo activo para desconectarlo cuando se alcanza el límite. La compilación y pruebas unitarias han pasado; la prueba física se mantiene aplazada.
 - La navegación autenticada ya no permite volver a bienvenida mediante el botón de retroceso; exige usar Cerrar sesión.
 - El login y la recuperación usan rate limiting persistente en PostgreSQL, con claves hash SHA-256 y límites separados por IP e identificador; ya no dependen de mapas en memoria del Edge Runtime.
 - El patrón de username `[a-z0-9_]{3,20}` coincide entre Android y backend.
-- La autorización offline tiene el flujo de emisión y validación implementado en la rama. La clave pública definitiva RSA-3072 ya está fijada tanto en Android como en `issue-offline-lease`; la función se redeplegó en DEV como versión 2 con `verify_jwt=true`. Falta guardar `OFFLINE_LEASE_PRIVATE_KEY` (PEM PKCS#8) en los secretos de Edge Functions del proyecto DEV y probar una emisión real con una cuenta y dispositivo autorizados. Hasta completar esa prueba, no se considera operativa.
+- La autorización offline tiene el flujo de emisión y validación implementado en la rama. La clave pública definitiva RSA-3072 está fijada en Android y en `issue-offline-lease`. La Edge Function está ACTIVE en DEV, versión 3, con `verify_jwt=true`. El usuario confirmó que guardó `OFFLINE_LEASE_PRIVATE_KEY` en los secretos de Edge Functions del proyecto DEV. La emisión real y la validación extremo a extremo quedan pendientes para la ronda final de pruebas antes de migrar la APK a producción; no se declara operativa hasta entonces.
 
 ## Diseño de autorización offline incorporado en código
 
@@ -95,10 +95,9 @@ La validación física en el teléfono queda aplazada por decisión del usuario.
 
 ### Pendiente antes de considerar completa la conexión de cuentas
 
-1. Ejecutar el workflow manual de preparación de claves y descargar el artefacto privado de GitHub.
-2. Clave pública RSA-3072 incorporada en `RsaOfflineLeaseSignatureVerifier.kt` y `issue-offline-lease`; la Edge Function fue redeplegada en DEV como versión 2, manteniendo `verify_jwt=true`.
-3. Guardar la clave privada PEM PKCS#8 exclusivamente como secreto `OFFLINE_LEASE_PRIVATE_KEY` en Supabase DEV y comprobar emisión, firma y validación con una sesión real autorizada.
-3. Configurar en GitHub Actions los secretos `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` y `ANDROID_KEY_PASSWORD`; verificar que CI produce un Release firmado y que `apksigner` lo valida. Guardar una copia segura del keystore: perderlo impediría actualizar instalaciones firmadas con esa clave.
-4. Recuperar las 15 migraciones SQL históricas aplicadas en DEV pero sin fuente versionada. Esta tarea queda expresamente para después de la autorización offline y la firma Release.
+1. La firma Release ya fue validada en CI y los cuatro secretos de firma están configurados.
+2. La clave pública RSA-3072 está incorporada en Android y `issue-offline-lease`; la Edge Function `issue-offline-lease` está ACTIVE en DEV, versión 3, con `verify_jwt=true`.
+3. El usuario confirmó que el secreto `OFFLINE_LEASE_PRIVATE_KEY` está guardado en Supabase DEV. La emisión real y la validación extremo a extremo quedan reservadas para las pruebas finales.
+4. Recuperar las 15 migraciones SQL históricas aplicadas en DEV pero sin fuente versionada. No reconstruirlas a ciegas.
 5. Activar la protección de contraseñas filtradas en Supabase Auth.
-6. Las pruebas automatizadas de integración y las pruebas físicas en el teléfono continúan pospuestas por decisión del usuario.
+6. Las pruebas de integración y las pruebas físicas en Android se realizarán únicamente al final, antes de la migración completa a producción, según decisión del usuario.
