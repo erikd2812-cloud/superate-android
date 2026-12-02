@@ -103,8 +103,14 @@ fun GroupChatScreen(
             onChange = {
                 scope.launch {
                     runCatching {
+                        val wasAtBottom = listState.layoutInfo.totalItemsCount == 0 ||
+                            listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index == listState.layoutInfo.totalItemsCount - 1
                         repository.refreshLatest()
-                        repository.markRead()
+                        if (wasAtBottom) {
+                            kotlinx.coroutines.yield()
+                            if (messages.isNotEmpty()) listState.animateScrollToItem(messages.lastIndex)
+                            repository.markRead()
+                        }
                         unreadCount = repository.unreadCount()
                     }.onFailure { error = it.message ?: "Se perdió la sincronización del chat." }
                 }
