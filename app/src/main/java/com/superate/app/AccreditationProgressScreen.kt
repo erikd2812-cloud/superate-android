@@ -43,6 +43,7 @@ internal fun AccreditationProgressScreen(
         } catch (failure: Exception) {
             error = failure.message ?: "No se pudo actualizar tu progreso."
         } finally {
+            loaded = true
             loading = false
         }
     }
@@ -56,7 +57,7 @@ internal fun AccreditationProgressScreen(
         .filter { query.isBlank() || it.name.contains(query, true) || it.code.contains(query, true) }
         .sortedWith(compareBy({ it.category }, { it.name }))
     val total = catalog.size
-    val completed = accreditedIds.size
+    val completed = catalog.count { it.id in accreditedIds }
     val percentage = if (total == 0) 0f else (completed.toFloat() / total).coerceIn(0f, 1f)
     val categoryProgress = catalog.groupBy { it.category }.map { (category, items) ->
         Triple(category, items.count { it.id in accreditedIds }, items.size)
