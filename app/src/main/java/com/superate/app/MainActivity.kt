@@ -534,11 +534,15 @@ private fun AuthenticatedScreen(
     var showSpecialtyReview by rememberSaveable { mutableStateOf(false) }
     var showAccreditationProgress by rememberSaveable { mutableStateOf(false) }
     var showMyAccount by rememberSaveable { mutableStateOf(false) }
+    var showAdminUsers by rememberSaveable { mutableStateOf(false) }
+    var canManageUsers by remember { mutableStateOf(false) }
     var canOpenSpecialtyReview by remember { mutableStateOf(false) }
 
     LaunchedEffect(isOfflineSession) {
         canOpenSpecialtyReview = if (isOfflineSession) false else
             runCatching { authService.fetchAccreditationPermissionLevel() > 0 }.getOrDefault(false)
+        canManageUsers = if (isOfflineSession) false else
+            runCatching { authService.fetchUserManagementPermissionLevel() > 0 }.getOrDefault(false)
     }
 
     if (showSpecialtyReview) {
@@ -566,6 +570,11 @@ private fun AuthenticatedScreen(
 
     if (showMyAccount) {
         MyAccountScreen(authService = authService, onBack = { showMyAccount = false })
+        return
+    }
+
+    if (showAdminUsers) {
+        AdminUserProfilesScreen(authService = authService, onBack = { showAdminUsers = false })
         return
     }
 
@@ -620,6 +629,12 @@ private fun AuthenticatedScreen(
         if (canOpenSpecialtyReview) {
             OutlinedButton(onClick = { showSpecialtyReview = true }, enabled = !busy && !isOfflineSession, modifier = Modifier.fillMaxWidth()) {
                 Text("Revisar solicitudes (administración)")
+            }
+            Spacer(modifier = Modifier.height(12.dp))
+        }
+        if (canManageUsers) {
+            OutlinedButton(onClick = { showAdminUsers = true }, enabled = !busy && !isOfflineSession, modifier = Modifier.fillMaxWidth()) {
+                Text("Gestión de usuarios")
             }
             Spacer(modifier = Modifier.height(12.dp))
         }
