@@ -26,7 +26,7 @@
 - 519 entradas de manifiesto, todas en la versión vigente.
 - 519 objetos en Storage; ninguna insignia ausente.
 - 0 códigos de manifiesto huérfanos y 0 especialidades sin entrada de manifiesto.
-- La tabla `app_catalog_state` conserva una sola versión y el manifiesto tiene 519 filas alineadas con ella.
+- La tabla `app_catalog_state` conserva una sola versión y el manifiesto tiene 519 filas alineadas con ella. RLS está activado; `anon` y `authenticated` no tienen SELECT y `service_role` conserva únicamente SELECT.
 - Se aplicó la migración `20261202014116_catalog_version_tracking.sql` en Supabase DEV.
 
 ### Pendiente antes de declarar cerrado el punto 3
@@ -91,4 +91,4 @@ Se revisaron en Supabase DEV las 11 tablas públicas siguientes: `community_badg
 - Las tablas de chat/fotografías siguen sin políticas de acceso. Antes de habilitar esas funciones en la APK se deben diseñar políticas por usuario/administrador y comprobar su uso previsto. No se modificó el bucket privado `profile-photos` ni sus políticas.
 - Esta migración no borra filas ni altera la estructura o interfaz de la aplicación.
 
-La migración de endurecimiento RLS dejó 9 archivos SQL y 24 migraciones aplicadas; la migración de seguimiento de versión del catálogo añade el décimo archivo SQL versionado y la vigesimoquinta migración aplicada en DEV.
+La migración de endurecimiento RLS dejó 9 archivos SQL y 24 migraciones aplicadas; la migración de seguimiento de versión del catálogo añade el décimo archivo SQL versionado y la vigesimoquinta migración aplicada en DEV; el endurecimiento de privilegios de `app_catalog_state` añade el undécimo archivo SQL versionado y la vigesimosexta migración aplicada.
