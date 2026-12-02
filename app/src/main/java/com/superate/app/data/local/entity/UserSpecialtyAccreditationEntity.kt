@@ -18,5 +18,8 @@ data class UserSpecialtyAccreditationEntity(
     val accreditedAt: String,
     val origin: String,
     val approvedBy: String?,
-    val sourceRequestId: Long?
+    val sourceRequestId: Long?,
+    val revokedAt: String?,
+    val revokedBy: String?,
+    val revocationReason: String?
 )
