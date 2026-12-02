@@ -391,7 +391,13 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
 
     suspend fun chatSessionCredentials(): ChatSessionCredentials = withContext(Dispatchers.IO) {
         check(!store.isOfflineMode()) { "El chat requiere conexión con el servidor." }
-        val session = store.read() ?: throw IllegalStateException("La sesión ya no está disponible.")
+        var session = store.read() ?: throw IllegalStateException("La sesión ya no está disponible.")
+        if (session.expiresAtEpochSeconds <= System.currentTimeMillis() / 1000L + 60L) {
+            if (!restoreSessionOnline(session)) {
+                throw IllegalStateException("La sesión del chat caducó. Vuelve a iniciar sesión.")
+            }
+            session = store.read() ?: throw IllegalStateException("La sesión ya no está disponible.")
+        }
         ChatSessionCredentials(session.accessToken, session.userId)
     }
 
