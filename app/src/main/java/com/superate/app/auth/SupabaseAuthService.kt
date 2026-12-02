@@ -36,6 +36,8 @@ data class AdminSpecialtyRequestRecord(
     val submittedAt: String
 )
 
+data class ChatSessionCredentials(val accessToken: String, val userId: String)
+
 data class DeviceSessionInfo(
     val sessionId: String,
     val deviceLabel: String,
@@ -386,6 +388,12 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
         }
     }
 
+
+    suspend fun chatSessionCredentials(): ChatSessionCredentials = withContext(Dispatchers.IO) {
+        check(!store.isOfflineMode()) { "El chat requiere conexión con el servidor." }
+        val session = store.read() ?: throw IllegalStateException("La sesión ya no está disponible.")
+        ChatSessionCredentials(session.accessToken, session.userId)
+    }
 
     fun currentUserId(): String? = store.read()?.userId
 
