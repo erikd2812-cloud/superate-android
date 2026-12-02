@@ -99,40 +99,11 @@ Deno.serve(async (request: Request) => {
     });
 
     const { data: tokenRows, error: tokenError } = await supabase
-      .from("app_push_tokens")
-      .select("token,app_device_session_id")
-      .eq("user_id", notification.recipient_user_id);
+      .rpc("get_active_push_tokens_for_notification", {
+        p_user_id: notification.recipient_user_id,
+      });
     if (tokenError) throw tokenError;
-
-    const sessionIds = (tokenRows ?? []).map((row) => row.app_device_session_id);
-    if (sessionIds.length === 0) {
-      return new Response(JSON.stringify({ sent: 0, reason: "no_tokens" }), { status: 200, headers: jsonHeaders });
-    }
-
-    const { data: sessions, error: sessionError } = await supabase
-      .from("app_device_sessions")
-      .select("session_id,authorization_version,revoked_at")
-      .in("session_id", sessionIds)
-      .is("revoked_at", null);
-    if (sessionError) throw sessionError;
-
-    const { data: accessRows, error: accessError } = await supabase
-      .from("user_access")
-      .select("user_id,authorization_version,status")
-      .eq("user_id", notification.recipient_user_id)
-      .eq("status", "approved")
-      .limit(1);
-    if (accessError) throw accessError;
-
-    const authorizationVersion = accessRows?.[0]?.authorization_version;
-    const activeSessionIds = new Set(
-      (sessions ?? [])
-        .filter((session) => session.authorization_version === authorizationVersion)
-        .map((session) => session.session_id),
-    );
-    const tokens = (tokenRows ?? [])
-      .filter((row) => activeSessionIds.has(row.app_device_session_id))
-      .map((row) => row.token);
+    const tokens = (tokenRows ?? []).map((row: { token: string }) => row.token);
 
     if (tokens.length === 0) {
       return new Response(JSON.stringify({ sent: 0, reason: "no_active_session_tokens" }), { status: 200, headers: jsonHeaders });
