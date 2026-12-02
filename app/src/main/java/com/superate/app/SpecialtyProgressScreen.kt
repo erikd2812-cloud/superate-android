@@ -32,7 +32,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.superate.app.auth.SupabaseAuthService
-import com.superate.app.domain.model.Specialty
 import com.superate.app.domain.model.UserSpecialtyProgress
 import com.superate.app.domain.usecase.SpecialtySelectionResult
 import com.superate.app.domain.usecase.ValidateSpecialtyRequestSelection
@@ -64,7 +63,7 @@ internal fun SpecialtyProgressScreen(
         progress?.requests?.filter { it.status in setOf("pending", "approved") }?.map { it.specialtyId }?.toSet().orEmpty()
     }
     val accreditedCodes = remember(specialties, accreditedIds) {
-        specialties.filter { it.id.toLongOrNull() in accreditedIds }.map { it.code }.toSet()
+        specialties.filter { specialty -> specialty.id.toLongOrNull()?.let(accreditedIds::contains) == true }.map { it.code }.toSet()
     }
 
     fun refresh() {
@@ -184,7 +183,7 @@ internal fun SpecialtyProgressScreen(
                             submitting = true
                             error = false
                             try {
-                                val ids = validation.specialties.map { it.id.toLongOrNull() ?: error("Identificador de especialidad inválido.") }
+                                val ids = validation.specialties.map { it.id.toLongOrNull() ?: throw IllegalStateException("Identificador de especialidad inválido.") }
                                 authService.submitSpecialtyRequests(ids)
                                 selectedCodes = emptySet()
                                 progress = authService.loadMySpecialtyProgress()
