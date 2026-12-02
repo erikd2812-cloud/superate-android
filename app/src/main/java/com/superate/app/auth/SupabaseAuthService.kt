@@ -838,6 +838,17 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
         }
     }
 
+    suspend fun fetchAdminRegistrationHistory(): org.json.JSONArray = withContext(Dispatchers.IO) {
+        val session = store.read() ?: throw IllegalStateException("La sesión ya no está disponible.")
+        check(!store.isOfflineMode()) { "El historial de registros requiere conexión." }
+        val result = request("/rest/v1/rpc/admin_list_registration_history", "POST",
+            JSONObject().put("p_limit", 150), session.accessToken)
+        if (result.code !in 200..299) throw IllegalStateException(result.body.optString("message").ifBlank {
+            result.body.optString("details").ifBlank { "No se pudo cargar el historial de registros." }
+        })
+        org.json.JSONArray(result.raw)
+    }
+
     suspend fun reviewRegistration(userId: String, status: String, reviewNote: String? = null) = withContext(Dispatchers.IO) {
         require(status == "approved" || status == "rejected") { "Estado de registro no válido." }
         if (status == "rejected") require(reviewNote.orEmpty().trim().length >= 3) { "El motivo de rechazo es obligatorio." }
