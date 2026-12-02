@@ -62,7 +62,7 @@ internal fun SpecialtyProgressScreen(
             query.isBlank() || it.name.contains(query, true) || it.code.contains(query, true)
         }
     }
-    val accreditedIds = remember(progress) { progress?.accreditations?.map { it.specialtyId }?.toSet().orEmpty() }
+    val accreditedIds = remember(progress) { progress?.accreditations?.filter { it.revokedAt == null }?.map { it.specialtyId }?.toSet().orEmpty() }
     val requestedIds = remember(progress) {
         progress?.requests?.filter { it.status in setOf("pending", "approved") }?.map { it.specialtyId }?.toSet().orEmpty()
     }
@@ -116,7 +116,7 @@ internal fun SpecialtyProgressScreen(
             if (!isOfflineSession) {
                 OutlinedButton(onClick = { refresh() }, enabled = !submitting) { Text("Actualizar progreso") }
             }
-            Text("Acreditadas: ${progress?.accreditations?.size ?: 0} · Solicitudes: ${progress?.requests?.size ?: 0}")
+            Text("Acreditadas: ${accreditedIds.size} · Revocadas: ${progress?.accreditations?.count { it.revokedAt != null } ?: 0} · Solicitudes: ${progress?.requests?.size ?: 0}")
             progress?.requests?.forEach { request ->
                 val specialty = specialties.firstOrNull { it.id.toLongOrNull() == request.specialtyId }
                 Card(Modifier.fillMaxWidth()) {
@@ -136,6 +136,10 @@ internal fun SpecialtyProgressScreen(
                         Text("Acreditada: ${accreditation.accreditedAt}")
                         Text("Origen: ${accreditation.origin}")
                         accreditation.approvedBy?.let { Text("Aprobada por: $it") }
+                        if (accreditation.revokedAt != null) {
+                            Text("Acreditación revocada: ${accreditation.revokedAt}", color = MaterialTheme.colorScheme.error)
+                            accreditation.revocationReason?.let { Text("Motivo: $it") }
+                        }
                     }
                 }
             }
