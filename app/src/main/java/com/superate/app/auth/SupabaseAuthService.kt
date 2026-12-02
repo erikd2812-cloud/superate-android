@@ -143,7 +143,8 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
         }
 
         store.setOfflineMode(false)
-        refreshOfflineLease(session)
+        // Lease refresh is best-effort; its outage must not invalidate an otherwise verified online session.
+        runCatching { refreshOfflineLease(session) }
         return true
     }
 
