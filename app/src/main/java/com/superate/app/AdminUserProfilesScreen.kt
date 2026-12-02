@@ -1,7 +1,6 @@
 package com.superate.app
 
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
@@ -22,7 +21,6 @@ import com.superate.app.auth.SupabaseAuthService
 import com.superate.app.auth.UserProfileRecord
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
-import java.io.ByteArrayOutputStream
 
 @Composable
 internal fun AdminUserProfilesScreen(
@@ -66,25 +64,13 @@ internal fun AdminUserProfilesScreen(
                 error = null
                 notice = null
                 try {
-                    val source = context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) }
-                        ?: throw IllegalStateException("No se pudo leer la imagen seleccionada.")
-                    val ratio = minOf(1f, 1200f / maxOf(source.width, source.height))
-                    val resized = if (ratio < 1f) Bitmap.createScaledBitmap(
-                        source, (source.width * ratio).toInt().coerceAtLeast(1),
-                        (source.height * ratio).toInt().coerceAtLeast(1), true
-                    ) else source
-                    val output = ByteArrayOutputStream()
-                    if (!resized.compress(Bitmap.CompressFormat.JPEG, 86, output)) {
-                        throw IllegalStateException("No se pudo procesar la imagen.")
-                    }
-                    val result = authService.uploadProfilePhoto(target, output.toByteArray(), "image/jpeg")
+                    val photoBytes = readProfilePhotoBytes(context.contentResolver, uri)
+                    val result = authService.uploadProfilePhoto(target, photoBytes, "image/jpeg")
                     if (selected?.userId == target) {
                         val bytes = authService.downloadProfilePhoto(target)
                         detailPhoto = bytes?.let { BitmapFactory.decodeByteArray(it, 0, it.size) }
                     }
                     notice = if (result == "UNCHANGED") "La imagen ya era la foto actual; no se modificó el plazo." else "Foto del usuario actualizada."
-                    if (resized !== source) resized.recycle()
-                    if (source !== resized) source.recycle()
                 } catch (failure: Exception) {
                     error = failure.message ?: "No se pudo actualizar la fotografía."
                 } finally {
