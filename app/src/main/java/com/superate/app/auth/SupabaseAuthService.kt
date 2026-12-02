@@ -781,6 +781,24 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
         }
     }
 
+
+    suspend fun setManagedUserStatus(userId: String, status: String, reason: String) = withContext(Dispatchers.IO) {
+        require(status in setOf("approved", "suspended", "blocked")) { "Estado de cuenta no válido." }
+        if (status != "approved") require(reason.trim().length >= 3) { "Indica un motivo de al menos 3 caracteres." }
+        val session = store.read() ?: throw IllegalStateException("La sesión ya no está disponible.")
+        check(!store.isOfflineMode()) { "La gestión de estados requiere conexión." }
+        val body = JSONObject()
+            .put("p_user_id", userId)
+            .put("p_status", status)
+            .put("p_reason", reason.trim())
+        val result = request("/rest/v1/rpc/set_user_access_status", "POST", body, session.accessToken)
+        if (result.code !in 200..299) {
+            throw IllegalStateException(result.body.optString("message").ifBlank {
+                result.body.optString("details").ifBlank { "No se pudo cambiar el estado de la cuenta." }
+            })
+        }
+    }
+
     suspend fun fetchMyProfile(): UserProfileRecord = withContext(Dispatchers.IO) {
         val session = store.read() ?: throw IllegalStateException("La sesión ya no está disponible.")
         val result = request(
