@@ -8,7 +8,7 @@ const cors = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, apikey, content-type",
   "Content-Type": "application/json",
-  "Cache-Control": "public, max-age=300",
+  "Cache-Control": "no-store",
 };
 
 const PAGE_SIZE = 500;
