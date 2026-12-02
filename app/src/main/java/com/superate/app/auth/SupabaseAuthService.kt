@@ -269,6 +269,8 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
         "Sesión iniciada y dispositivo autorizado."
     }
 
+    fun currentUserId(): String? = store.read()?.userId
+
     fun isOfflineSession(): Boolean = store.isOfflineMode()
 
     suspend fun logout(): String = withContext(Dispatchers.IO) {
