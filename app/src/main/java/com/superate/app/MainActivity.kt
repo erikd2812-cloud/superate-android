@@ -531,6 +531,12 @@ private fun AuthenticatedScreen(
     var message by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     var showSpecialtyRequests by rememberSaveable { mutableStateOf(false) }
+    var showSpecialtyReview by rememberSaveable { mutableStateOf(false) }
+
+    if (showSpecialtyReview) {
+        SpecialtyReviewScreen(authService = authService, onBack = { showSpecialtyReview = false })
+        return
+    }
 
     if (showSpecialtyRequests) {
         SpecialtyRequestsScreen(
@@ -562,6 +568,10 @@ private fun AuthenticatedScreen(
             modifier = Modifier.fillMaxWidth()
         ) {
             Text("Mis especialidades y solicitudes")
+        }
+        Spacer(modifier = Modifier.height(12.dp))
+        OutlinedButton(onClick = { showSpecialtyReview = true }, enabled = !busy && !isOfflineSession, modifier = Modifier.fillMaxWidth()) {
+            Text("Revisar solicitudes (administración)")
         }
         Spacer(modifier = Modifier.height(12.dp))
         Button(
