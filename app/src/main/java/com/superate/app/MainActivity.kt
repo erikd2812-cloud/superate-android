@@ -152,6 +152,7 @@ private fun AuthenticationFlow(application: SuperateApplication, recoveryLink: S
             onBack = { screen = AuthScreen.WELCOME }
         )
         AuthScreen.AUTHENTICATED -> AuthenticatedScreen(
+            application = application,
             authService = authService,
             isOfflineSession = authService.isOfflineSession(),
             onBack = { screen = AuthScreen.WELCOME },
@@ -520,6 +521,7 @@ private fun RecoveryScreen(authService: SupabaseAuthService, onBack: () -> Unit)
 
 @Composable
 private fun AuthenticatedScreen(
+    application: SuperateApplication,
     authService: SupabaseAuthService,
     isOfflineSession: Boolean,
     onBack: () -> Unit,
@@ -528,6 +530,16 @@ private fun AuthenticatedScreen(
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
+    var showSpecialtyRequests by rememberSaveable { mutableStateOf(false) }
+
+    if (showSpecialtyRequests) {
+        SpecialtyRequestsScreen(
+            application = application,
+            authService = authService,
+            onBack = { showSpecialtyRequests = false }
+        )
+        return
+    }
 
     AuthPage(
         title = "Sesión iniciada",
@@ -539,11 +551,19 @@ private fun AuthenticatedScreen(
             if (isOfflineSession) {
                 "Estás trabajando sin conexión con un permiso firmado y limitado a siete días. Las acciones que requieren al servidor permanecerán bloqueadas hasta recuperar la conexión."
             } else {
-                "La sesión está activa. Las funciones de usuario se habilitarán en las siguientes entregas de la Fase 2 y Fase 3."
+                "Tu sesión está activa. Ya puedes consultar tus especialidades y gestionar tus solicitudes."
             },
             style = MaterialTheme.typography.bodyMedium
         )
         Spacer(modifier = Modifier.height(20.dp))
+        OutlinedButton(
+            onClick = { showSpecialtyRequests = true },
+            enabled = !busy,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text("Mis especialidades y solicitudes")
+        }
+        Spacer(modifier = Modifier.height(12.dp))
         Button(
             onClick = {
                 busy = true
