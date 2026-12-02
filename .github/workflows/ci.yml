@@ -6,10 +6,12 @@ on:
       - main
       - fix/block-3-real-catalog-validation-and-data
       - feat/phase-2-authentication-accounts
+      - feat/phase-3-core-learning
   pull_request:
     branches:
       - main
       - fix/block-3-real-catalog-validation-and-data
+      - feat/phase-2-authentication-accounts
   workflow_dispatch:
 
 permissions:
