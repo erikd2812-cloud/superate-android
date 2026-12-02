@@ -41,6 +41,13 @@ internal fun AdminUserProfilesScreen(
     var detailLoading by remember { mutableStateOf(false) }
     var detailError by remember { mutableStateOf<String?>(null) }
     var showEdit by remember { mutableStateOf(false) }
+    var actorRole by remember { mutableStateOf("USER") }
+    var profileStatusTarget by remember { mutableStateOf<String?>(null) }
+    var profileStatusReason by remember { mutableStateOf("") }
+    var profileSuspendedUntil by remember { mutableStateOf("") }
+    var showRoleEdit by remember { mutableStateOf(false) }
+    var roleSelection by remember { mutableStateOf("USER") }
+    var roleMenuExpanded by remember { mutableStateOf(false) }
     var editName by remember { mutableStateOf("") }
     var editBirthDate by remember { mutableStateOf("") }
     var editCountryCode by remember { mutableStateOf("") }
@@ -72,6 +79,7 @@ internal fun AdminUserProfilesScreen(
         try {
             permission = authService.fetchUserManagementPermissionLevel()
             if (permission == 0) throw IllegalStateException("No tienes permiso para gestionar usuarios.")
+            actorRole = authService.fetchMyProfile().adminRole
             users = authService.fetchManagedUsers()
         } catch (cancelled: CancellationException) {
             throw cancelled
@@ -197,6 +205,19 @@ internal fun AdminUserProfilesScreen(
                     }
                     Text(user.displayName, fontWeight = FontWeight.SemiBold)
                     Text("@${user.username}")
+                    if (permission >= 2 && user.adminRole != "PRIMARY_ADMIN") {
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            if (user.status == "approved") {
+                                TextButton(onClick = { profileStatusReason = ""; profileSuspendedUntil = ""; profileStatusTarget = "suspended" }) { Text("Suspender") }
+                                TextButton(onClick = { profileStatusReason = ""; profileStatusTarget = "blocked" }) { Text("Bloquear") }
+                            } else if (user.status in setOf("suspended", "blocked")) {
+                                TextButton(onClick = { profileStatusReason = ""; profileStatusTarget = "approved" }) { Text("Reactivar") }
+                            }
+                            if (permission >= 3 && (user.adminRole != "OPERATIONS_ADMIN" || actorRole == "PRIMARY_ADMIN")) {
+                                TextButton(onClick = { roleSelection = user.adminRole; showRoleEdit = true }) { Text("Cambiar rol") }
+                            }
+                        }
+                    }
                     if (permission >= 2) {
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             TextButton(onClick = {
@@ -273,6 +294,88 @@ internal fun AdminUserProfilesScreen(
                 }
             },
             confirmButton = { TextButton(onClick = { selected = null; detailPhoto = null; detail = null }) { Text("Cerrar") } }
+        )
+    }
+
+    if (profileStatusTarget != null && selected != null) {
+        val targetStatus = profileStatusTarget!!
+        val restoring = targetStatus == "approved"
+        AlertDialog(
+            onDismissRequest = { if (!busy) profileStatusTarget = null },
+            title = { Text(when (targetStatus) { "suspended" -> "Suspender cuenta"; "blocked" -> "Bloquear cuenta"; else -> "Reactivar cuenta" }) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Cuenta: @${selected!!.username}")
+                    if (!restoring) {
+                        if (targetStatus == "suspended") OutlinedTextField(
+                            value = profileSuspendedUntil,
+                            onValueChange = { if (it.length <= 20) profileSuspendedUntil = it },
+                            label = { Text("Finalización UTC (opcional)") },
+                            supportingText = { Text("AAAA-MM-DDTHH:MM:SSZ; vacío = indefinida") }, singleLine = true
+                        )
+                        OutlinedTextField(value = profileStatusReason,
+                            onValueChange = { if (it.length <= 500) profileStatusReason = it },
+                            label = { Text("Motivo obligatorio") }, minLines = 3)
+                    } else Text("Se reactivará la cuenta. Las sesiones revocadas no se restauran.")
+                }
+            },
+            confirmButton = {
+                TextButton(enabled = !busy && (restoring || profileStatusReason.trim().length >= 3), onClick = {
+                    busy = true
+                    scope.launch {
+                        try {
+                            authService.setManagedUserStatus(selected!!.userId,targetStatus,profileStatusReason,
+                                profileSuspendedUntil.trim().takeIf { targetStatus == "suspended" && it.isNotBlank() })
+                            profileStatusTarget = null
+                            notice = "Estado actualizado desde la ficha y registrado en auditoría."
+                            users = authService.fetchManagedUsers()
+                            detail = authService.fetchAdminUserProfileDetail(selected!!.userId)
+                            selected = users.firstOrNull { it.userId == selected!!.userId } ?: selected
+                        } catch (failure: Exception) { error = failure.message ?: "No se pudo cambiar el estado." }
+                        finally { busy = false }
+                    }
+                }) { Text(if (busy) "Procesando…" else "Confirmar") }
+            },
+            dismissButton = { TextButton(enabled = !busy,onClick = { profileStatusTarget = null }) { Text("Cancelar") } }
+        )
+    }
+
+    if (showRoleEdit && selected != null) {
+        val roleOptions = if (actorRole == "PRIMARY_ADMIN")
+            listOf("USER","VIEWER","MODERATOR","COMMUNICATIONS","SPECIALTY_MANAGER","OPERATIONS_ADMIN")
+        else listOf("USER","VIEWER","MODERATOR","COMMUNICATIONS","SPECIALTY_MANAGER")
+        AlertDialog(
+            onDismissRequest = { if (!busy) showRoleEdit = false },
+            title = { Text("Cambiar rol administrativo") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Cuenta: @${selected!!.username}")
+                    androidx.compose.foundation.layout.Box {
+                        OutlinedButton(onClick = { roleMenuExpanded = true }) { Text(roleSelection) }
+                        DropdownMenu(expanded = roleMenuExpanded,onDismissRequest = { roleMenuExpanded = false }) {
+                            roleOptions.forEach { role -> DropdownMenuItem(text = { Text(role) },onClick = { roleSelection = role; roleMenuExpanded = false }) }
+                        }
+                    }
+                    Text("El servidor impedirá elevar privilegios o modificar cuentas protegidas.")
+                }
+            },
+            confirmButton = {
+                TextButton(enabled = !busy && roleSelection != selected!!.adminRole, onClick = {
+                    busy = true
+                    scope.launch {
+                        try {
+                            authService.assignManagedUserRole(selected!!.userId,roleSelection)
+                            showRoleEdit = false
+                            notice = "Rol actualizado desde la ficha y registrado en auditoría."
+                            users = authService.fetchManagedUsers()
+                            detail = authService.fetchAdminUserProfileDetail(selected!!.userId)
+                            selected = users.firstOrNull { it.userId == selected!!.userId } ?: selected
+                        } catch (failure: Exception) { error = failure.message ?: "No se pudo cambiar el rol." }
+                        finally { busy = false }
+                    }
+                }) { Text(if (busy) "Guardando…" else "Guardar rol") }
+            },
+            dismissButton = { TextButton(enabled = !busy,onClick = { showRoleEdit = false }) { Text("Cancelar") } }
         )
     }
 
