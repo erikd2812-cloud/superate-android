@@ -13,9 +13,9 @@
 ### Estado de implementación del punto 3
 - La APK carga el catálogo e insignias empaquetados antes de depender de la red.
 - `SuperateApplication` conecta el seed local y `CatalogSyncCoordinator` al inicio; la pantalla de catálogo también permite solicitar una sincronización manual.
-- `SupabaseCatalogRemoteDataSource` consulta el catálogo y prerrequisitos por HTTPS, obtiene el manifiesto firmado y descarga las insignias desde el bucket público.
+- `SupabaseCatalogRemoteDataSource` consulta el catálogo y prerrequisitos por HTTPS con paginación, obtiene el manifiesto firmado y descarga las insignias desde el bucket público.
 - `BadgeAssetStore` mantiene caché privada por versión, valida SHA-256/JPEG, prepara una carpeta staging y recupera swaps interrumpidos.
-- Room cambia de versión solo después de instalar el conjunto completo de insignias; las versiones anteriores permanecen disponibles para el catálogo anterior.
+- Room cambia de versión solo después de instalar el conjunto completo de insignias y revalidar el manifiesto firmado; si el catálogo cambió durante la descarga, no publica los datos nuevos y conserva Room anterior. Las versiones anteriores permanecen disponibles para el catálogo anterior.
 - La versión autoritativa ya no depende de `specialties.updated_at`: `public.app_catalog_state` y siete triggers actualizan la versión ante cambios en especialidades, categorías, niveles, prerrequisitos o contenido del manifiesto.
 - La Edge Function `catalog-badge-manifest` está ACTIVE en DEV, versión 8, con `verify_jwt=true`; obtiene el estado de versión, pagina las lecturas y exige cobertura exacta y sin duplicados del catálogo.
 - El validador remoto admite cambios futuros en cantidad de especialidades/categorías/prerrequisitos sin relajar formato de códigos, niveles oficiales, referencias, ciclos ni correspondencia exacta de insignias. El seed incluido en la APK conserva validación estricta de 519/11/5/106.
