@@ -43,6 +43,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.superate.app.auth.SecureAuthStore
+import com.superate.app.data.notifications.NotificationRemoteDataSource
 import com.superate.app.auth.SupabaseAuthService
 import com.superate.app.auth.DeviceSessionInfo
 import com.superate.app.auth.DeviceSessionLimitException
@@ -542,9 +543,11 @@ private fun AuthenticatedScreen(
     var showMyAccount by rememberSaveable { mutableStateOf(false) }
     var showAdminUsers by rememberSaveable { mutableStateOf(false) }
     var showGroupChat by rememberSaveable { mutableStateOf(false) }
+    var showNotifications by rememberSaveable { mutableStateOf(false) }
     var canManageUsers by remember { mutableStateOf(false) }
     var canOpenSpecialtyReview by remember { mutableStateOf(false) }
     var chatUnreadCount by remember { mutableStateOf(0L) }
+    var notificationUnreadCount by remember { mutableStateOf(0) }
 
     LaunchedEffect(showGroupChat, isOfflineSession) {
         if (!showGroupChat && !isOfflineSession) {
@@ -553,6 +556,16 @@ private fun AuthenticatedScreen(
             }.getOrDefault(0L)
         } else if (isOfflineSession) {
             chatUnreadCount = 0L
+        }
+    }
+
+    LaunchedEffect(showNotifications, isOfflineSession) {
+        if (!showNotifications && !isOfflineSession) {
+            notificationUnreadCount = runCatching {
+                NotificationRemoteDataSource(authService).unreadCount()
+            }.getOrDefault(0)
+        } else if (isOfflineSession) {
+            notificationUnreadCount = 0
         }
     }
 
@@ -596,6 +609,19 @@ private fun AuthenticatedScreen(
         return
     }
 
+    if (showNotifications) {
+        NotificationsScreen(
+            authService = authService,
+            isOfflineSession = isOfflineSession,
+            onBack = { showNotifications = false },
+            onOpenTarget = { targetType, _ ->
+                showNotifications = false
+                if (targetType == "chat_message") showGroupChat = true else showSpecialtyRequests = true
+            }
+        )
+        return
+    }
+
     if (showGroupChat) {
         GroupChatScreen(
             application = application,
@@ -618,6 +644,11 @@ private fun AuthenticatedScreen(
                         label = { Text("Mi cuenta") },
                         selected = false,
                         onClick = { scope.launch { drawerState.close(); showMyAccount = true } }
+                    )
+                    NavigationDrawerItem(
+                        label = { Text(if (notificationUnreadCount > 0) "Notificaciones · ${notificationUnreadCount.coerceAtMost(99)}" else "Notificaciones") },
+                        selected = false,
+                        onClick = { scope.launch { drawerState.close(); showNotifications = true } }
                     )
                     NavigationDrawerItem(
                         label = { Text(if (chatUnreadCount > 0) "Chat grupal · ${chatUnreadCount.coerceAtMost(99)}" else "Chat grupal") },
@@ -675,6 +706,12 @@ private fun AuthenticatedScreen(
             enabled = !busy,
             modifier = Modifier.fillMaxWidth()
         ) { Text("Mi cuenta") }
+        Spacer(modifier = Modifier.height(12.dp))
+        OutlinedButton(
+            onClick = { showNotifications = true },
+            enabled = !busy && !isOfflineSession,
+            modifier = Modifier.fillMaxWidth()
+        ) { Text(if (notificationUnreadCount > 0) "Notificaciones · ${notificationUnreadCount.coerceAtMost(99)}" else "Notificaciones") }
         Spacer(modifier = Modifier.height(12.dp))
         OutlinedButton(
             onClick = { showGroupChat = true },
