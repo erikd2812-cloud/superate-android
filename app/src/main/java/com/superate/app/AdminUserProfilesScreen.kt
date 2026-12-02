@@ -38,6 +38,19 @@ internal fun AdminUserProfilesScreen(
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var notice by remember { mutableStateOf<String?>(null) }
+    var searchQuery by remember { mutableStateOf("") }
+    var statusFilter by remember { mutableStateOf("Todos") }
+    var filterExpanded by remember { mutableStateOf(false) }
+
+    val filteredUsers = users.filter { user ->
+        val term = searchQuery.trim().lowercase()
+        val matchesText = term.isBlank() ||
+            user.displayName.lowercase().contains(term) ||
+            user.username.lowercase().contains(term) ||
+            user.email.lowercase().contains(term)
+        val matchesStatus = statusFilter == "Todos" || user.status.equals(statusFilter, ignoreCase = true)
+        matchesText && matchesStatus
+    }
 
     suspend fun refresh() {
         busy = true
@@ -93,11 +106,32 @@ internal fun AdminUserProfilesScreen(
             color = MaterialTheme.colorScheme.onSurfaceVariant)
         notice?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
         error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedTextField(
+                value = searchQuery,
+                onValueChange = { searchQuery = it },
+                label = { Text("Buscar nombre, usuario o correo") },
+                singleLine = true,
+                modifier = Modifier.weight(1f)
+            )
+            Box {
+                OutlinedButton(onClick = { filterExpanded = true }) { Text(statusFilter) }
+                DropdownMenu(expanded = filterExpanded, onDismissRequest = { filterExpanded = false }) {
+                    listOf("Todos", "pending", "approved", "suspended", "blocked", "rejected").forEach { status ->
+                        DropdownMenuItem(
+                            text = { Text(if (status == "Todos") status else status.replaceFirstChar { it.uppercase() }) },
+                            onClick = { statusFilter = status; filterExpanded = false }
+                        )
+                    }
+                }
+            }
+        }
         if (busy && users.isEmpty()) {
             Text("Cargando usuarios…")
         } else {
+            if (filteredUsers.isEmpty()) Text("No hay usuarios que coincidan con la búsqueda y el estado.")
             LazyColumn(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(users, key = { it.userId }) { user ->
+                items(filteredUsers, key = { it.userId }) { user ->
                     AdminUserProfileCard(
                         user = user,
                         authService = authService,
@@ -134,6 +168,7 @@ internal fun AdminUserProfilesScreen(
                     }
                     Text(user.displayName, fontWeight = FontWeight.SemiBold)
                     Text("@${user.username}")
+                    if (user.email.isNotBlank()) Text(user.email)
                     Text("Estado: ${user.status}")
                     Text("Rol: ${user.adminRole}")
                 }
@@ -173,6 +208,7 @@ private fun AdminUserProfileCard(
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(user.displayName, fontWeight = FontWeight.SemiBold)
                 Text("@${user.username} · ${user.status}", style = MaterialTheme.typography.bodySmall)
+                if (user.email.isNotBlank()) Text(user.email, style = MaterialTheme.typography.bodySmall)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     TextButton(onClick = onOpen) { Text("Ver ficha") }
                     if (canManage) TextButton(onClick = onChangePhoto) { Text("Cambiar foto") }
