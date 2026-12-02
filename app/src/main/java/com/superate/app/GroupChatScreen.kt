@@ -358,7 +358,7 @@ private fun ChatMessageCard(
                         Text("${reaction.emoji} ${reaction.count}")
                     }
                 }
-                listOf("👍", "❤️", "😂").forEach { emoji ->
+                listOf("👍", "❤️", "😂", "👏", "🔥", "🎉", "🤔", "🙏", "😮").forEach { emoji ->
                     if (message.reactions.none { it.emoji == emoji }) {
                         TextButton(onClick = { onReact(emoji) }, enabled = !busy) { Text(emoji) }
                     }
