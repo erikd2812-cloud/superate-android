@@ -11,8 +11,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -38,11 +40,14 @@ internal fun AdminRegistrationReviewScreen(
 ) {
     var permission by remember { mutableIntStateOf(0) }
     var registrations by remember { mutableStateOf<List<AdminRegistrationRecord>>(emptyList()) }
+    var selectedIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     var loading by remember { mutableStateOf(true) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var notice by remember { mutableStateOf<String?>(null) }
     var selected by remember { mutableStateOf<Pair<AdminRegistrationRecord, String>?>(null) }
+    var reviewNote by remember { mutableStateOf("") }
+    var batchStatus by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
 
     suspend fun refresh() {
@@ -51,6 +56,7 @@ internal fun AdminRegistrationReviewScreen(
         try {
             permission = authService.fetchPermissionLevel("REGISTRATIONS")
             registrations = if (permission > 0) authService.fetchPendingRegistrations() else emptyList()
+            selectedIds = selectedIds.intersect(registrations.map { it.userId }.toSet())
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (failure: Exception) {
@@ -61,6 +67,42 @@ internal fun AdminRegistrationReviewScreen(
     }
 
     LaunchedEffect(Unit) { refresh() }
+
+    fun submitSingle(item: AdminRegistrationRecord, status: String, note: String) {
+        busy = true
+        scope.launch {
+            try {
+                authService.reviewRegistration(item.userId, status, note.takeIf { status == "rejected" })
+                selected = null
+                reviewNote = ""
+                notice = if (status == "approved") "Registro aprobado." else "Registro rechazado y motivo guardado."
+                refresh()
+            } catch (failure: Exception) {
+                error = failure.message ?: "No se pudo procesar el registro."
+            } finally {
+                busy = false
+            }
+        }
+    }
+
+    fun submitBatch(status: String, note: String) {
+        val ids = selectedIds.toList()
+        busy = true
+        scope.launch {
+            try {
+                authService.reviewRegistrationsBatch(ids, status, note.takeIf { status == "rejected" })
+                selectedIds = emptySet()
+                batchStatus = null
+                reviewNote = ""
+                notice = "Se procesaron ${ids.size} registros en una sola operación."
+                refresh()
+            } catch (failure: Exception) {
+                error = failure.message ?: "No se pudo procesar el lote."
+            } finally {
+                busy = false
+            }
+        }
+    }
 
     Column(
         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
@@ -81,20 +123,52 @@ internal fun AdminRegistrationReviewScreen(
             registrations.isEmpty() -> Text("No hay registros pendientes.")
             else -> {
                 Text("Pendientes: ${registrations.size}", fontWeight = FontWeight.SemiBold)
+                if (permission >= 2) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TextButton(onClick = { selectedIds = registrations.map { it.userId }.toSet() }, enabled = !busy) {
+                            Text("Seleccionar todos")
+                        }
+                        TextButton(onClick = { selectedIds = emptySet() }, enabled = !busy) { Text("Limpiar") }
+                    }
+                    if (selectedIds.isNotEmpty()) {
+                        Text("Seleccionados: ${selectedIds.size}", fontWeight = FontWeight.SemiBold)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(onClick = { batchStatus = "approved"; reviewNote = "" }, enabled = !busy) {
+                                Text("Aprobar seleccionados")
+                            }
+                            OutlinedButton(onClick = { batchStatus = "rejected"; reviewNote = "" }, enabled = !busy) {
+                                Text("Rechazar seleccionados")
+                            }
+                        }
+                    }
+                }
                 registrations.forEach { item ->
                     Card(Modifier.fillMaxWidth()) {
                         Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                            Text(item.displayName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                            if (item.username.isNotBlank()) Text("@${item.username}", style = MaterialTheme.typography.bodySmall)
-                            if (item.email.isNotBlank()) Text(item.email, style = MaterialTheme.typography.bodyMedium)
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(item.displayName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                                    if (item.username.isNotBlank()) Text("@${item.username}", style = MaterialTheme.typography.bodySmall)
+                                }
+                                if (permission >= 2) {
+                                    Checkbox(
+                                        checked = item.userId in selectedIds,
+                                        onCheckedChange = { checked ->
+                                            selectedIds = if (checked) selectedIds + item.userId else selectedIds - item.userId
+                                        },
+                                        enabled = !busy
+                                    )
+                                }
+                            }
+                            if (item.email.isNotBlank()) Text(item.email)
                             if (item.birthDate.isNotBlank()) Text("Nacimiento: ${item.birthDate}")
                             if (item.phone.isNotBlank()) Text("Teléfono: ${item.phone}")
                             Text("Enviado: ${item.submittedAt.take(10)}", style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant)
                             if (permission >= 2) {
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Button(onClick = { selected = item to "approved" }, enabled = !busy) { Text("Aprobar") }
-                                    OutlinedButton(onClick = { selected = item to "rejected" }, enabled = !busy) { Text("Rechazar") }
+                                    Button(onClick = { reviewNote = ""; selected = item to "approved" }, enabled = !busy) { Text("Aprobar") }
+                                    OutlinedButton(onClick = { reviewNote = ""; selected = item to "rejected" }, enabled = !busy) { Text("Rechazar") }
                                 }
                             } else {
                                 Text("Permiso de solo lectura", style = MaterialTheme.typography.labelMedium)
@@ -111,27 +185,48 @@ internal fun AdminRegistrationReviewScreen(
         AlertDialog(
             onDismissRequest = { if (!busy) selected = null },
             title = { Text(if (approve) "Aprobar registro" else "Rechazar registro") },
-            text = { Text(if (approve)
-                "¿Confirmas que esta cuenta puede acceder a Supérate?"
-                else "¿Confirmas rechazar este registro? La cuenta no obtendrá acceso aprobado.") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(if (approve) "¿Confirmas que esta cuenta puede acceder a Supérate?"
+                    else "El motivo quedará registrado y se enviará al usuario.")
+                    if (!approve) OutlinedTextField(
+                        value = reviewNote, onValueChange = { if (it.length <= 500) reviewNote = it },
+                        label = { Text("Motivo de rechazo (obligatorio)") },
+                        supportingText = { Text("${reviewNote.length}/500") }, minLines = 3
+                    )
+                }
+            },
             confirmButton = {
-                TextButton(enabled = !busy, onClick = {
-                    busy = true
-                    scope.launch {
-                        try {
-                            authService.reviewRegistration(item.userId, status)
-                            selected = null
-                            notice = if (approve) "Registro aprobado." else "Registro rechazado."
-                            refresh()
-                        } catch (failure: Exception) {
-                            error = failure.message ?: "No se pudo procesar el registro."
-                        } finally {
-                            busy = false
-                        }
-                    }
+                TextButton(enabled = !busy && (approve || reviewNote.trim().length >= 3), onClick = {
+                    submitSingle(item, status, reviewNote)
                 }) { Text(if (busy) "Procesando…" else "Confirmar") }
             },
             dismissButton = { TextButton(enabled = !busy, onClick = { selected = null }) { Text("Cancelar") } }
+        )
+    }
+
+    batchStatus?.let { status ->
+        val approve = status == "approved"
+        AlertDialog(
+            onDismissRequest = { if (!busy) batchStatus = null },
+            title = { Text(if (approve) "Aprobar registros seleccionados" else "Rechazar registros seleccionados") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Se procesarán ${selectedIds.size} cuentas en una sola transacción. Si una falla, no se aplicará ninguna.")
+                    if (!approve) OutlinedTextField(
+                        value = reviewNote, onValueChange = { if (it.length <= 500) reviewNote = it },
+                        label = { Text("Motivo común (obligatorio)") },
+                        supportingText = { Text("${reviewNote.length}/500") }, minLines = 3
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(enabled = !busy && selectedIds.isNotEmpty() && (approve || reviewNote.trim().length >= 3),
+                    onClick = { submitBatch(status, reviewNote) }) {
+                    Text(if (busy) "Procesando…" else "Confirmar lote")
+                }
+            },
+            dismissButton = { TextButton(enabled = !busy, onClick = { batchStatus = null }) { Text("Cancelar") } }
         )
     }
 }
