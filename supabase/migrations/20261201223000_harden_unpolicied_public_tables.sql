@@ -16,11 +16,8 @@ REVOKE ALL PRIVILEGES ON TABLE
   public.specialty_catalog_reconciliation
 FROM anon, authenticated;
 
--- Prevent future public tables created by the known schema owners from
--- automatically inheriting broad API privileges. Future API access must be
--- granted deliberately by a migration after RLS policies are defined.
+-- Harden future public tables created by postgres. The connected database
+-- role cannot alter supabase_admin's default privileges; that owner requires
+-- a separate privileged change.
 ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public
-  REVOKE ALL ON TABLES FROM anon, authenticated;
-
-ALTER DEFAULT PRIVILEGES FOR ROLE supabase_admin IN SCHEMA public
   REVOKE ALL ON TABLES FROM anon, authenticated;
