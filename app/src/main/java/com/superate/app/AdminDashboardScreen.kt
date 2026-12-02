@@ -20,9 +20,11 @@ internal fun AdminDashboardScreen(
     canManageUsers: Boolean,
     canReviewRegistrations: Boolean,
     canManageAccountStates: Boolean,
+    canManagePermissions: Boolean,
     onUsers: () -> Unit,
     onRegistrations: () -> Unit,
     onAccountStates: () -> Unit,
+    onPermissions: () -> Unit,
     onBack: () -> Unit
 ) {
     Column(
@@ -59,6 +61,16 @@ internal fun AdminDashboardScreen(
                     Text("Suspensión, bloqueo y reactivación con revocación de sesiones activas.",
                         style = MaterialTheme.typography.bodySmall)
                     Button(onClick = onAccountStates, modifier = Modifier.fillMaxWidth()) { Text("Administrar estados") }
+                }
+            }
+        }
+        if (canManagePermissions) {
+            Card(Modifier.fillMaxWidth()) {
+                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Roles y permisos", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    Text("Asigna roles y administra restricciones individuales por área. Los límites solo reducen permisos.",
+                        style = MaterialTheme.typography.bodySmall)
+                    Button(onClick = onPermissions, modifier = Modifier.fillMaxWidth()) { Text("Administrar permisos") }
                 }
             }
         }
