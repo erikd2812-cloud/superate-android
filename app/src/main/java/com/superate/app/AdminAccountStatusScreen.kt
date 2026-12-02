@@ -38,6 +38,7 @@ internal fun AdminAccountStatusScreen(
     onBack: () -> Unit
 ) {
     var permission by remember { mutableIntStateOf(0) }
+    var actorUserId by remember { mutableStateOf("") }
     var users by remember { mutableStateOf<List<UserProfileRecord>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
     var busy by remember { mutableStateOf(false) }
@@ -53,6 +54,7 @@ internal fun AdminAccountStatusScreen(
         error = null
         try {
             permission = authService.fetchPermissionLevel("USERS")
+            actorUserId = authService.fetchMyProfile().userId
             users = if (permission > 0) authService.fetchManagedUsers() else emptyList()
         } catch (cancelled: CancellationException) {
             throw cancelled
@@ -64,7 +66,7 @@ internal fun AdminAccountStatusScreen(
     }
 
     LaunchedEffect(Unit) { refresh() }
-    val manageable = users.filter { it.status in setOf("approved", "suspended", "blocked") }
+    val manageable = users.filter { it.userId != actorUserId && it.status in setOf("approved", "suspended", "blocked") }
 
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
