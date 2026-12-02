@@ -26,6 +26,10 @@ class SuperateApplication : Application() {
         RoomSpecialtyRepository(database)
     }
 
+    val specialtyRequestDao by lazy { database.specialtyRequestDao() }
+
+    val specialtyAccreditationDao by lazy { database.specialtyAccreditationDao() }
+
     val outboxRepository: RoomOutboxRepository by lazy {
         RoomOutboxRepository(database.outboxDao())
     }
