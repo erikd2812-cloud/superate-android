@@ -2,10 +2,10 @@ package com.superate.app.domain.catalog
 
 import com.superate.app.domain.repository.SpecialtyRepository
 
-/** Network boundary for the Supérate Web backend; production wiring is deferred to authorized backend integration. */
+/** Read-only network boundary for the Supérate APK DEV catalog backend. */
 interface CatalogRemoteDataSource {
     suspend fun fetchSignedBadgeManifest(): SignedBadgeManifest
-    suspend fun fetchCatalogSnapshot(): CatalogSnapshot
+    suspend fun fetchCatalogSnapshot(catalogVersion: Long): CatalogSnapshot
     suspend fun downloadBadge(specialtyCode: String): ByteArray
 }
 
@@ -30,7 +30,7 @@ class CatalogSyncCoordinator(
         return try {
             val verified = manifestVerifier.verify(remote.fetchSignedBadgeManifest())
                 ?: return CatalogSyncResult.Failed("La firma o estructura del manifiesto no es válida.")
-            val snapshot = remote.fetchCatalogSnapshot()
+            val snapshot = remote.fetchCatalogSnapshot(verified.catalogVersion)
             if (snapshot.version != verified.catalogVersion) {
                 return CatalogSyncResult.Failed("La versión del catálogo y del manifiesto no coincide.")
             }
