@@ -152,6 +152,7 @@ private fun AuthenticationFlow(application: SuperateApplication, recoveryLink: S
             onBack = { screen = AuthScreen.WELCOME }
         )
         AuthScreen.AUTHENTICATED -> AuthenticatedScreen(
+            application = application,
             authService = authService,
             isOfflineSession = authService.isOfflineSession(),
             onBack = { screen = AuthScreen.WELCOME },
