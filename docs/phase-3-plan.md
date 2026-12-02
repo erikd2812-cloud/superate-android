@@ -39,6 +39,9 @@ Durante el desarrollo se permiten revisión estática, compilación CI y pruebas
 - La app consulta las solicitudes y acreditaciones del usuario autenticado mediante las tablas `specialty_requests` y `specialty_accreditations`, usando el JWT de la sesión; RLS limita la lectura a los datos propios (o permisos administrativos existentes).
 - Las solicitudes se envían mediante `public.submit_specialty_requests`, que ejecuta la validación definitiva en servidor y crea un registro por especialidad.
 - La selección local bloquea especialidades acreditadas o con solicitud pendiente/aprobada, valida prerrequisitos y limita el lote a 20.
-- La base Room/SQLCipher pasa a versión 3 y conserva localmente solicitudes y acreditaciones para consulta offline. La caché se reemplaza por usuario dentro de una transacción.
+- La base Room/SQLCipher pasa a versión 4 y conserva localmente solicitudes y el historial completo de acreditaciones para consulta offline. La caché se reemplaza por usuario dentro de una transacción.
+- Se incorporó la lectura de acreditaciones revocadas, fecha, responsable y motivo de revocación. Las revocadas se muestran en el historial, pero no cuentan como acreditaciones vigentes ni habilitan prerrequisitos.
+- La migración Room 3 → 4 añade los campos de revocación sin eliminar los registros locales existentes.
 - Las solicitudes nuevas siguen requiriendo conexión. No se simula éxito offline ni se da por sincronizada una operación que aún no llegó al servidor.
-- No se han ejecutado pruebas físicas ni de integración. La compilación CI de esta entrega está en curso.
+- La compilación, las pruebas unitarias, la firma Release y la publicación de artefactos de la entrega inicial 3.1 finalizaron correctamente en CI. Los cambios posteriores de historial de revocación quedan pendientes de la nueva ejecución CI.
+- No se han ejecutado pruebas físicas ni de integración; se reservan para el cierre final.
