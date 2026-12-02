@@ -74,6 +74,25 @@ class NotificationRemoteDataSource(
             ?: throw IllegalStateException("El servidor devolvió un resultado no válido.")
     }
 
+    suspend fun registerPushToken(token: String) = withContext(Dispatchers.IO) {
+        require(token.length in 20..4096)
+        val credentials = authService.chatSessionCredentials()
+        rpc(
+            "register_my_push_token",
+            JSONObject().put("p_token", token),
+            credentials.accessToken
+        )
+    }
+
+    suspend fun unregisterPushToken(token: String) = withContext(Dispatchers.IO) {
+        val credentials = authService.chatSessionCredentials()
+        rpc(
+            "unregister_my_push_token",
+            JSONObject().put("p_token", token),
+            credentials.accessToken
+        )
+    }
+
     private fun rpc(function: String, payload: JSONObject, accessToken: String): String {
         val connection = (URL("$baseUrl/rest/v1/rpc/$function").openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
