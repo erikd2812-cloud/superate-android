@@ -615,11 +615,12 @@ private fun AuthenticatedScreen(
     ) {
     AuthPage(
         title = "Sesión iniciada",
-        subtitle = if (offline) "Autorización offline verificada en este dispositivo." else "Tu cuenta y este dispositivo han sido autorizados por Supabase.",
+        subtitle = when { offline -> "Autorización offline verificada en este dispositivo."; accountReadOnly -> "Cuenta suspendida: acceso de solo lectura."; else -> "Tu cuenta y este dispositivo han sido autorizados por Supabase." },
         onBack = onBack,
         showBack = false
     ) {
         TextButton(onClick = { scope.launch { drawerState.open() } }, enabled = !busy) { Text("☰ Menú") }
+        if (accountReadOnly && !offline) Text("Tu cuenta está suspendida. Puedes consultar la información, pero no realizar cambios.", color = MaterialTheme.colorScheme.error)
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
