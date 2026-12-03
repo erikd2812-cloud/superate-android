@@ -24,7 +24,7 @@ import com.superate.app.auth.SupabaseAuthService
 import kotlinx.coroutines.launch
 
 @Composable
-internal fun AppFeedbackScreen(authService: SupabaseAuthService, onBack: () -> Unit) {
+internal fun AppFeedbackScreen(authService: SupabaseAuthService, isReadOnly: Boolean, onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
     var category by remember { mutableStateOf("bug") }
     var subject by remember { mutableStateOf("") }
@@ -39,23 +39,24 @@ internal fun AppFeedbackScreen(authService: SupabaseAuthService, onBack: () -> U
     ) {
         TextButton(onClick = onBack, enabled = !busy) { Text("← Volver") }
         Text("Errores y sugerencias", style = MaterialTheme.typography.headlineSmall)
+        if (isReadOnly) Text("Cuenta en modo de solo lectura.", color = MaterialTheme.colorScheme.error)
         Text("Describe el problema o la mejora que propones. El reporte quedará registrado para revisión administrativa.",
             style = MaterialTheme.typography.bodyMedium)
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             listOf("bug" to "Error", "suggestion" to "Sugerencia", "other" to "Otro").forEach { (value, label) ->
-                if (category == value) Button(onClick = { category = value }, enabled = !busy) { Text(label) }
-                else OutlinedButton(onClick = { category = value }, enabled = !busy) { Text(label) }
+                if (category == value) Button(onClick = { category = value }, enabled = !busy && !isReadOnly) { Text(label) }
+                else OutlinedButton(onClick = { category = value }, enabled = !busy && !isReadOnly) { Text(label) }
             }
         }
         OutlinedTextField(
             value = subject, onValueChange = { subject = it; error = null },
             label = { Text("Asunto") }, modifier = Modifier.fillMaxWidth(),
-            singleLine = true, enabled = !busy, supportingText = { Text("${subject.length}/120") }
+            singleLine = true, enabled = !busy && !isReadOnly, supportingText = { Text("${subject.length}/120") }
         )
         OutlinedTextField(
             value = body, onValueChange = { body = it; error = null },
             label = { Text("Descripción") }, modifier = Modifier.fillMaxWidth(),
-            minLines = 5, maxLines = 9, enabled = !busy, supportingText = { Text("${body.length}/3000") }
+            minLines = 5, maxLines = 9, enabled = !busy && !isReadOnly, supportingText = { Text("${body.length}/3000") }
         )
         error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         if (sent) Text("Reporte enviado. Gracias por ayudarnos a mejorar Supérate.", color = MaterialTheme.colorScheme.primary)
@@ -78,7 +79,7 @@ internal fun AppFeedbackScreen(authService: SupabaseAuthService, onBack: () -> U
                     }
                 }
             },
-            enabled = !busy && !sent,
+            enabled = !busy && !isReadOnly && !sent,
             modifier = Modifier.fillMaxWidth()
         ) { Text(if (busy) "Enviando…" else "Enviar reporte") }
     }
