@@ -121,6 +121,7 @@ class RoomSupabaseSessionRepository(
         sessionState.value = snapshot
         snapshot
     }.recoverCatching { error ->
+        if (isAuthorizationFailure(error)) authService.clearLocalSession()
         if (!isNetworkFailure(error)) throw error
         restoreOfflineSession().getOrElse { throw error }
     }
@@ -253,6 +254,11 @@ class RoomSupabaseSessionRepository(
         "blocked" -> AccountState.BLOCKED
         else -> throw IllegalStateException("Estado de cuenta desconocido.")
     }
+    private fun isAuthorizationFailure(error: Throwable): Boolean {
+        val text = generateSequence(error) { it.cause }.take(6).joinToString(" ") { it.message.orEmpty() }.lowercase()
+        return listOf("device_session_limit_reached", "unauthorized", "forbidden", "not approved", "suspended", "revoked", "401", "403").any(text::contains)
+    }
+
     private fun isNetworkFailure(error: Throwable): Boolean {
         val chain = generateSequence(error) { it.cause }.take(6).toList()
         val text = chain.joinToString(" ") { it.message.orEmpty() }.lowercase()
