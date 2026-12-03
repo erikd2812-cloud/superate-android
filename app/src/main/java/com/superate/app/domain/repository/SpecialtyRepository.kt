@@ -11,6 +11,7 @@ interface SpecialtyRepository {
         level: String? = null
     ): Flow<List<Specialty>>
     fun observeCategories(): Flow<List<String>>
+    fun observeLevels(): Flow<List<String>>
     suspend fun getByCode(code: String): Specialty?
     suspend fun replaceCatalog(snapshot: CatalogSnapshot)
 }
