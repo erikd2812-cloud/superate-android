@@ -7,8 +7,10 @@ import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import com.superate.app.core.security.DatabaseKeyProvider
+import com.superate.app.data.local.dao.AccountDao
 import com.superate.app.data.local.dao.CachedMessageDao
 import com.superate.app.data.local.dao.CatalogLevelDao
+import com.superate.app.data.local.dao.DeviceSessionDao
 import com.superate.app.data.local.dao.OutboxDao
 import com.superate.app.data.local.dao.SpecialtyDao
 import com.superate.app.data.local.entity.AccountEntity
@@ -36,6 +38,8 @@ abstract class SuperateDatabase : RoomDatabase() {
     abstract fun catalogLevelDao(): CatalogLevelDao
     abstract fun outboxDao(): OutboxDao
     abstract fun cachedMessageDao(): CachedMessageDao
+    abstract fun accountDao(): AccountDao
+    abstract fun deviceSessionDao(): DeviceSessionDao
 
     companion object {
         private const val DATABASE_NAME = "superate_local.db"
