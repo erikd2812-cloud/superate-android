@@ -571,8 +571,10 @@ private fun AuthenticatedScreen(
     var showAdminRegistrations by rememberSaveable { mutableStateOf(false) }
     var showAdminAccountStatus by rememberSaveable { mutableStateOf(false) }
     var showAdminPermissions by rememberSaveable { mutableStateOf(false) }
+    var showAdminOperations by rememberSaveable { mutableStateOf(false) }
     var showGroupChat by rememberSaveable { mutableStateOf(false) }
     var showNotifications by rememberSaveable { mutableStateOf(false) }
+    var showAppFeedback by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(openNotifications) {
         if (openNotifications) {
             showNotifications = true
@@ -584,6 +586,7 @@ private fun AuthenticatedScreen(
     var canManageAccountStates by remember { mutableStateOf(false) }
     var canManagePermissions by remember { mutableStateOf(false) }
     var canOpenSpecialtyReview by remember { mutableStateOf(false) }
+    var adminOperationPermissions by remember { mutableStateOf<Map<String, Int>>(emptyMap()) }
     var chatUnreadCount by remember { mutableStateOf(0L) }
     var notificationUnreadCount by remember { mutableStateOf(0) }
 
@@ -637,6 +640,10 @@ private fun AuthenticatedScreen(
             runCatching { authService.fetchPermissionLevel("USERS") >= 2 }.getOrDefault(false)
         canManagePermissions = if (isOfflineSession) false else
             runCatching { authService.fetchPermissionLevel("USERS") >= 3 }.getOrDefault(false)
+        val areas = listOf("SPECIALTIES","ACCREDITATIONS","REGISTRATIONS","CHAT","COMMUNICATIONS","SESSIONS","REPORTS","RESOURCES","AUDIT","FEEDBACK")
+        adminOperationPermissions = if (isOfflineSession) emptyMap() else areas.associateWith { area ->
+            runCatching { authService.fetchPermissionLevel(area) }.getOrDefault(0)
+        }
     }
 
     if (showSpecialtyReview) {
@@ -687,18 +694,36 @@ private fun AuthenticatedScreen(
         return
     }
 
+    if (showAdminOperations) {
+        AdminOperationsScreen(
+            authService = authService,
+            permissionLevels = adminOperationPermissions,
+            onBack = { showAdminOperations = false },
+            onOpenSpecialtyReview = { showAdminOperations = false; showSpecialtyReview = true },
+            onOpenGroupChat = { showAdminOperations = false; showGroupChat = true }
+        )
+        return
+    }
+
     if (showAdminDashboard) {
         AdminDashboardScreen(
             canManageUsers = canManageUsers,
             canReviewRegistrations = canReviewRegistrations,
             canManageAccountStates = canManageAccountStates,
             canManagePermissions = canManagePermissions,
+            canAccessOperations = adminOperationPermissions.values.any { it > 0 },
             onUsers = { showAdminDashboard = false; showAdminUsers = true },
             onRegistrations = { showAdminDashboard = false; showAdminRegistrations = true },
             onAccountStates = { showAdminDashboard = false; showAdminAccountStatus = true },
             onPermissions = { showAdminDashboard = false; showAdminPermissions = true },
+            onOperations = { showAdminDashboard = false; showAdminOperations = true },
             onBack = { showAdminDashboard = false }
         )
+        return
+    }
+
+    if (showAppFeedback) {
+        AppFeedbackScreen(authService = authService, onBack = { showAppFeedback = false })
         return
     }
 
@@ -747,6 +772,11 @@ private fun AuthenticatedScreen(
                         label = { Text(if (chatUnreadCount > 0) "Chat grupal · ${chatUnreadCount.coerceAtMost(99)}" else "Chat grupal") },
                         selected = false,
                         onClick = { scope.launch { drawerState.close(); showGroupChat = true } }
+                    )
+                    NavigationDrawerItem(
+                        label = { Text("Enviar error o sugerencia") },
+                        selected = false,
+                        onClick = { scope.launch { drawerState.close(); showAppFeedback = true } }
                     )
                     NavigationDrawerItem(
                         label = { Text("Mis especialidades y solicitudes") },

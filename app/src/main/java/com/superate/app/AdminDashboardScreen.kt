@@ -21,10 +21,12 @@ internal fun AdminDashboardScreen(
     canReviewRegistrations: Boolean,
     canManageAccountStates: Boolean,
     canManagePermissions: Boolean,
+    canAccessOperations: Boolean,
     onUsers: () -> Unit,
     onRegistrations: () -> Unit,
     onAccountStates: () -> Unit,
     onPermissions: () -> Unit,
+    onOperations: () -> Unit,
     onBack: () -> Unit
 ) {
     Column(
@@ -74,7 +76,16 @@ internal fun AdminDashboardScreen(
                 }
             }
         }
-        if (!canManageUsers && !canReviewRegistrations) {
+        if (canAccessOperations) {
+            Card(Modifier.fillMaxWidth()) {
+                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Operaciones administrativas", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    Text("Solicitudes, acreditaciones, chat, comunicaciones, sesiones, auditoría, informes, recursos y sugerencias.", style = MaterialTheme.typography.bodySmall)
+                    Button(onClick = onOperations, modifier = Modifier.fillMaxWidth()) { Text("Abrir operaciones") }
+                }
+            }
+        }
+        if (!canManageUsers && !canReviewRegistrations && !canAccessOperations) {
             Text("Tu cuenta no tiene permisos para los módulos administrativos disponibles.",
                 color = MaterialTheme.colorScheme.error)
         }
