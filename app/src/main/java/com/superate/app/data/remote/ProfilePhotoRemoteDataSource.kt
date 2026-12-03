@@ -16,10 +16,17 @@ import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.contentType
+import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.json.Json
+import java.io.IOException
+
+class ProfilePhotoNetworkException(cause: Throwable? = null) : IOException("No se pudo conectar con el servicio de fotografías.", cause)
+class ProfilePhotoAccessDeniedException : IllegalStateException("No tienes permiso para acceder a esta fotografía.")
+
+data class ProfilePhotoDownload(val photoKey: String, val bytes: ByteArray)
 
 /** Private profile-photo transport. The service-role key is never present in this client. */
 class ProfilePhotoRemoteDataSource(context: Context) {
@@ -54,19 +61,38 @@ class ProfilePhotoRemoteDataSource(context: Context) {
         return json.decodeFromString<ProfilePhotoUpdate>(response.bodyAsText())
     }
 
-    suspend fun download(targetUserId: String): ByteArray {
+    suspend fun downloadWithKey(targetUserId: String): ProfilePhotoDownload? {
         val bearer = authorizationHeader()
-        val response = httpClient.get("$DEVELOPMENT_PROJECT_URL/functions/v1/profile-photo?user_id=$targetUserId") {
-            header("apikey", BuildConfig.SUPABASE_PUBLISHABLE_KEY)
-            header(HttpHeaders.Authorization, bearer)
-            header(HttpHeaders.CacheControl, "no-store")
+        val response = try {
+            httpClient.get("$DEVELOPMENT_PROJECT_URL/functions/v1/profile-photo?user_id=$targetUserId") {
+                header("apikey", BuildConfig.SUPABASE_PUBLISHABLE_KEY)
+                header(HttpHeaders.Authorization, bearer)
+                header(HttpHeaders.CacheControl, "no-store")
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            throw ProfilePhotoNetworkException(failure)
         }
-        if (response.status == HttpStatusCode.NotFound) return ByteArray(0)
+
+        if (response.status == HttpStatusCode.NotFound) return null
+        if (response.status == HttpStatusCode.Forbidden || response.status == HttpStatusCode.Unauthorized) {
+            throw ProfilePhotoAccessDeniedException()
+        }
+        if (response.status.value in 500..599) throw ProfilePhotoNetworkException()
         if (response.status != HttpStatusCode.OK) {
             throw IllegalStateException(photoError(response.bodyAsText()))
         }
-        return response.bodyAsBytes()
+        val photoKey = response.headers["X-Profile-Photo-Key"]
+            ?.takeIf(String::isNotBlank)
+            ?: throw IllegalStateException("El servidor no confirmó la versión de la fotografía.")
+        val bytes = response.bodyAsBytes()
+        if (bytes.isEmpty()) return null
+        return ProfilePhotoDownload(photoKey, bytes)
     }
+
+    suspend fun download(targetUserId: String): ByteArray =
+        downloadWithKey(targetUserId)?.bytes ?: ByteArray(0)
 
     suspend fun delete(targetUserId: String): ProfilePhotoUpdate {
         val bearer = authorizationHeader()
@@ -92,14 +118,10 @@ class ProfilePhotoRemoteDataSource(context: Context) {
     }
 
     private fun photoError(body: String): String = when {
-        body.contains("PHOTO_CHANGE_COOLDOWN") ->
-            "Solo puedes cambiar tu fotografía una vez cada 30 días."
-        body.contains("PHOTO_NOT_AUTHORIZED") ->
-            "No tienes permiso para acceder a esta fotografía."
-        body.contains("IMAGE_TOO_LARGE") ->
-            "La fotografía no puede superar los 5 MB."
-        body.contains("UNSUPPORTED_IMAGE_TYPE") ->
-            "Usa una imagen JPG, PNG o WebP."
+        body.contains("PHOTO_CHANGE_COOLDOWN") -> "Solo puedes cambiar tu fotografía una vez cada 30 días."
+        body.contains("PHOTO_NOT_AUTHORIZED") -> "No tienes permiso para acceder a esta fotografía."
+        body.contains("IMAGE_TOO_LARGE") -> "La fotografía no puede superar los 5 MB."
+        body.contains("UNSUPPORTED_IMAGE_TYPE") -> "Usa una imagen JPG, PNG o WebP."
         else -> "No se pudo procesar la fotografía de perfil."
     }
 
