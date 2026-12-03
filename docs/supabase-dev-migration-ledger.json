@@ -1,7 +1,7 @@
 {
   "project_ref": "fhmnovnowavuzcieulkq",
   "source": "Supabase DEV migration history snapshot",
-  "migration_count": 59,
+  "migration_count": 60,
   "migrations": [
     {
       "version": "20261201004338",
@@ -238,6 +238,10 @@
     {
       "version": "20261203151411",
       "name": "phase_4_4_admin_operations"
+    },
+    {
+      "version": "20261203190040",
+      "name": "phase_5_1_fk_rls_performance_hardening"
     }
   ]
 }
