@@ -84,9 +84,9 @@ fun NotificationsScreen(
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Text("Notificaciones", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-        if (isReadOnly && !isOfflineSession) Text("Cuenta en modo de solo lectura: puedes consultar, pero no marcar notificaciones como leídas.", color = MaterialTheme.colorScheme.error)
             TextButtonCompat(onClick = onBack, label = "Volver")
         }
+        if (isReadOnly && !isOfflineSession) Text("Cuenta en modo de solo lectura: puedes consultar, pero no marcar notificaciones como leídas.", color = MaterialTheme.colorScheme.error)
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -130,11 +130,13 @@ fun NotificationsScreen(
                         modifier = Modifier.fillMaxWidth().clickable(enabled = !busy && !isOfflineSession) {
                             scope.launch {
                                 try {
-                                    if (item.readAt == null) source.markRead(item.id)
-                                    notifications = notifications.map {
-                                        if (it.id == item.id) it.copy(readAt = it.readAt ?: "read") else it
+                                    if (!isReadOnly && item.readAt == null) source.markRead(item.id)
+                                    if (!isReadOnly) {
+                                        notifications = notifications.map {
+                                            if (it.id == item.id) it.copy(readAt = it.readAt ?: "read") else it
+                                        }
+                                        if (item.readAt == null) unreadCount = (unreadCount - 1).coerceAtLeast(0)
                                     }
-                                    if (item.readAt == null) unreadCount = (unreadCount - 1).coerceAtLeast(0)
                                     onOpenTarget(item.targetType, item.targetId)
                                 } catch (failure: Exception) {
                                     error = failure.message ?: "No se pudo abrir la notificación."
