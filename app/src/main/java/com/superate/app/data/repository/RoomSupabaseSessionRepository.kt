@@ -93,6 +93,7 @@ class RoomSupabaseSessionRepository(
             val lease = if (record.sessionId == registered.sessionId) offlineLease else null
             deviceSessionDao.upsert(record.toEntity(role, lease))
         }
+        if (offlineLease != null) deviceSessionDao.upsert(registered.toEntity(role, offlineLease))
         accountDao.upsert(
             AccountEntity(
                 userId = profile.userId,
