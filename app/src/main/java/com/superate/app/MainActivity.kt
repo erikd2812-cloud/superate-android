@@ -204,8 +204,10 @@ private fun AccountSessionScreen(
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val photoRepository = (context.applicationContext as? SuperateApplication)?.profilePhotoRepository
+    val readOnly = snapshot.isOffline || snapshot.accountState != AccountState.APPROVED
 
-    LaunchedEffect(snapshot.userId, snapshot.profilePhotoRemoteKey, photoRepository) {
+    LaunchedEffect(snapshot.userId, snapshot.profilePhotoRemoteKey, photoRepository, snapshot.isOffline) {
+        if (snapshot.isOffline) return@LaunchedEffect
         val bytes = if (snapshot.profilePhotoRemoteKey == null) null
             else photoRepository?.loadPhoto(snapshot.userId, snapshot.profilePhotoRemoteKey)
         photoBitmap = bytes?.let { BitmapFactory.decodeByteArray(it, 0, it.size)?.asImageBitmap() }
@@ -256,6 +258,21 @@ private fun AccountSessionScreen(
     ) {
         Text("Supérate", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
         Text("Sesión autenticada y perfil sincronizado", modifier = Modifier.padding(top = 6.dp, bottom = 20.dp))
+        if (snapshot.isOffline) {
+            Text(
+                "MODO SIN CONEXIÓN · Acceso local de solo lectura. La licencia dura como máximo 7 días y se invalida al reiniciar el dispositivo. No cierres sesión sin conexión.",
+                color = MaterialTheme.colorScheme.primary,
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.padding(bottom = 16.dp)
+            )
+        } else if (snapshot.accountState != AccountState.APPROVED) {
+            Text(
+                "Tu cuenta está en modo de solo lectura hasta que administración restablezca la autorización.",
+                color = MaterialTheme.colorScheme.error,
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.padding(bottom = 16.dp)
+            )
+        }
         Text("Fotografía de perfil")
         if (photoBitmap != null) {
             Image(
@@ -268,7 +285,7 @@ private fun AccountSessionScreen(
             Text("Sin fotografía de perfil", modifier = Modifier.padding(vertical = 12.dp))
         }
         Button(
-            enabled = !loading && photoRepository != null,
+            enabled = !loading && !readOnly && photoRepository != null,
             onClick = { photoPicker.launch("image/*") },
             modifier = Modifier.fillMaxWidth()
         ) {
@@ -328,7 +345,7 @@ private fun AccountSessionScreen(
                     )
                     if (!isCurrentDevice) {
                         TextButton(
-                            enabled = !loading && sessionRepository != null,
+                            enabled = !loading && !readOnly && sessionRepository != null,
                             onClick = {
                                 val repository = sessionRepository ?: return@TextButton
                                 loading = true
@@ -363,7 +380,7 @@ private fun AccountSessionScreen(
             onValueChange = { username = it; message = null },
             label = { Text("Nombre de usuario") },
             singleLine = true,
-            enabled = !loading,
+            enabled = !loading && !readOnly,
             modifier = Modifier.fillMaxWidth()
         )
         OutlinedTextField(
@@ -371,11 +388,11 @@ private fun AccountSessionScreen(
             onValueChange = { publicName = it; message = null },
             label = { Text("Nombre público") },
             singleLine = true,
-            enabled = !loading,
+            enabled = !loading && !readOnly,
             modifier = Modifier.fillMaxWidth()
         )
         Button(
-            enabled = !loading && sessionRepository != null &&
+            enabled = !loading && !readOnly && sessionRepository != null &&
                 (username != snapshot.username || publicName != snapshot.displayName),
             onClick = {
                 val repository = sessionRepository ?: return@Button
@@ -420,6 +437,7 @@ private fun AccountSessionScreen(
         }
         Spacer(modifier = Modifier.height(20.dp))
         TextButton(
+            enabled = !loading && !snapshot.isOffline,
             onClick = {
                 scope.launch {
                     try {

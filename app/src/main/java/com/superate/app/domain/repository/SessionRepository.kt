@@ -12,7 +12,8 @@ data class SessionSnapshot(
     val profilePhotoUpdatedAtEpochMillis: Long?,
     val accountState: AccountState,
     val authorizationVersion: Long,
-    val lastServerValidationEpochMillis: Long
+    val lastServerValidationEpochMillis: Long,
+    val isOffline: Boolean = false
 )
 
 interface SessionRepository {

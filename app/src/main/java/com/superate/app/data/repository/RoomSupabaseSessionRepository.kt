@@ -1,6 +1,8 @@
 package com.superate.app.data.repository
 
 import com.superate.app.core.security.DeviceSessionIdentityStore
+import com.superate.app.auth.StoredAuthSession
+import com.superate.app.auth.SupabaseAuthService
 import com.superate.app.data.local.dao.AccountDao
 import com.superate.app.data.local.dao.DeviceSessionDao
 import com.superate.app.data.local.entity.AccountEntity
@@ -9,6 +11,7 @@ import com.superate.app.data.remote.DeviceSessionRecord
 import com.superate.app.data.remote.SupabaseDeviceSessionRemoteDataSource
 import com.superate.app.data.remote.SupabaseProfileRemoteDataSource
 import com.superate.app.domain.model.AccountState
+import com.superate.app.domain.security.OfflineLease
 import com.superate.app.domain.repository.SessionRepository
 import com.superate.app.domain.repository.SessionSnapshot
 import io.github.jan.supabase.SupabaseClient
@@ -17,6 +20,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import java.util.UUID
+import java.io.IOException
 import java.time.OffsetDateTime
 
 /**
@@ -36,7 +40,8 @@ class RoomSupabaseSessionRepository(
     private val deviceSessionRemote: SupabaseDeviceSessionRemoteDataSource,
     private val identityStore: DeviceSessionIdentityStore,
     private val deviceLabel: String,
-    private val profileRemote: SupabaseProfileRemoteDataSource
+    private val profileRemote: SupabaseProfileRemoteDataSource,
+    private val authService: SupabaseAuthService
 ) : SessionRepository {
     private val sessionState = MutableStateFlow<SessionSnapshot?>(null)
 
@@ -73,9 +78,22 @@ class RoomSupabaseSessionRepository(
         val existing = accountDao.findById(profile.userId)
         val now = System.currentTimeMillis()
         val role = if (profile.adminRole == "USER") "USER" else "ADMIN"
+        val authSession = supabase.auth.currentSessionOrNull()
+            ?: throw IllegalStateException("Supabase no conservó la sesión autenticada.")
+        val storedAuthSession = StoredAuthSession(
+            accessToken = authSession.accessToken,
+            refreshToken = authSession.refreshToken,
+            expiresAtEpochSeconds = now / 1000L + authSession.expiresIn,
+            sessionId = registered.sessionId,
+            userId = profile.userId
+        )
+        authService.syncSession(storedAuthSession, identityStore.deviceId())
+        val offlineLease = runCatching { authService.issueOfflineLease() }.getOrNull()
         deviceSessionRemote.list().forEach { record ->
-            deviceSessionDao.upsert(record.toEntity(role))
+            val lease = if (record.sessionId == registered.sessionId) offlineLease else null
+            deviceSessionDao.upsert(record.toEntity(role, lease))
         }
+        if (offlineLease != null) deviceSessionDao.upsert(registered.toEntity(role, offlineLease))
         accountDao.upsert(
             AccountEntity(
                 userId = profile.userId,
@@ -98,13 +116,60 @@ class RoomSupabaseSessionRepository(
             profilePhotoUpdatedAtEpochMillis = profile.profilePhotoUpdatedAt?.let { OffsetDateTime.parse(it).toInstant().toEpochMilli() },
             accountState = profile.status.toAccountState(),
             authorizationVersion = profile.authorizationVersion,
-            lastServerValidationEpochMillis = now
+            lastServerValidationEpochMillis = now,
+            isOffline = false
         )
         sessionState.value = snapshot
         snapshot
+    }.recoverCatching { error ->
+        if (isAuthorizationFailure(error)) authService.clearLocalSession()
+        if (!isNetworkFailure(error)) throw error
+        restoreOfflineSession().getOrElse { throw error }
+    }
+
+    suspend fun restoreOfflineSession(): Result<SessionSnapshot> = runCatching {
+        val userId = authService.currentUserId()
+            ?: throw IllegalStateException("No hay una identidad local autenticada.")
+        val sessionId = authService.currentSessionId()
+            ?: throw IllegalStateException("No hay una sesión de dispositivo local.")
+        val deviceId = identityStore.deviceId()
+        val account = accountDao.findById(userId)
+            ?: throw IllegalStateException("No existe un perfil local para esta cuenta.")
+        require(account.accountStatus.equals("APPROVED", ignoreCase = true)) {
+            "La cuenta no tiene autorización local para iniciar una sesión sin conexión."
+        }
+        val device = deviceSessionDao.getActiveForUser(userId).firstOrNull {
+            it.sessionId == sessionId && it.deviceId == deviceId
+        } ?: throw IllegalStateException("Este dispositivo no tiene una sesión local autorizada.")
+        require(authService.restoreOfflineSession(device.authorizationVersion)) {
+            "La licencia sin conexión expiró o no superó la verificación criptográfica."
+        }
+        val lease = authService.currentOfflineLease()
+            ?: throw IllegalStateException("No existe una licencia sin conexión almacenada.")
+        require(lease.appSessionId == sessionId && lease.userId == userId && lease.deviceId == deviceId) {
+            "La licencia sin conexión no corresponde a esta cuenta, sesión y dispositivo."
+        }
+        require(device.signedLeasePayload == lease.signedPayload && device.leaseSignature == lease.signature) {
+            "La licencia local no coincide con el registro cifrado del dispositivo."
+        }
+        SessionSnapshot(
+            userId = account.userId,
+            username = account.username,
+            displayName = account.displayName,
+            role = account.role,
+            profilePhotoRemoteKey = account.profilePhotoRemoteKey,
+            profilePhotoUpdatedAtEpochMillis = null,
+            accountState = account.accountStatus.toAccountState(),
+            authorizationVersion = device.authorizationVersion,
+            lastServerValidationEpochMillis = device.lastSeenAtEpochMillis,
+            isOffline = true
+        ).also { sessionState.value = it }
     }
 
     override suspend fun signOut() {
+        check(!authService.isOfflineSession()) {
+            "No puedes cerrar la sesión mientras el dispositivo está sin conexión."
+        }
         // Revoke on the server first. If this fails, keep the authenticated UI so the
         // user is not told they signed out while the device token remains authorized.
         deviceSessionRemote.revokeCurrent()
@@ -115,23 +180,45 @@ class RoomSupabaseSessionRepository(
             // so the UI cannot remain on an account screen backed by a dead access token.
             supabase.auth.clearSession()
         } finally {
+            authService.clearLocalSession()
             sessionState.value = null
         }
     }
 
     suspend fun revokeAllDeviceSessions() {
+        check(!authService.isOfflineSession()) { "No puedes desconectar dispositivos sin conexión." }
         deviceSessionRemote.revokeAll()
     }
 
     fun currentDeviceId(): String = identityStore.deviceId()
 
-    suspend fun activeDeviceSessions(userId: String): List<DeviceSessionRecord> =
-        deviceSessionRemote.list().also { records ->
-            val role = accountDao.findById(userId)?.role ?: "USER"
-            records.forEach { deviceSessionDao.upsert(it.toEntity(role)) }
+    suspend fun activeDeviceSessions(userId: String): List<DeviceSessionRecord> {
+        if (authService.isOfflineSession()) {
+            return deviceSessionDao.getActiveForUser(userId).map { entity ->
+                DeviceSessionRecord(
+                    sessionId = entity.sessionId,
+                    userId = entity.userId,
+                    deviceId = entity.deviceId,
+                    deviceLabel = if (entity.deviceId == identityStore.deviceId()) "Este dispositivo" else "Dispositivo Android",
+                    createdAtEpochMillis = entity.createdAtEpochMillis,
+                    lastSeenAtEpochMillis = entity.lastSeenAtEpochMillis,
+                    revokedAtEpochMillis = entity.revokedAtEpochMillis,
+                    authorizationVersion = entity.authorizationVersion
+                )
+            }
         }
+        return deviceSessionRemote.list().also { records ->
+            val role = accountDao.findById(userId)?.role ?: "USER"
+            val currentLease = authService.currentOfflineLease()
+            records.forEach { record ->
+                val lease = if (record.sessionId == authService.currentSessionId()) currentLease else null
+                deviceSessionDao.upsert(record.toEntity(role, lease))
+            }
+        }
+    }
 
     suspend fun revokeDeviceSession(sessionId: String) {
+        check(!authService.isOfflineSession()) { "No puedes desconectar dispositivos sin conexión." }
         deviceSessionRemote.revoke(sessionId)
         deviceSessionDao.revoke(sessionId, System.currentTimeMillis())
     }
@@ -148,7 +235,7 @@ class RoomSupabaseSessionRepository(
 
     suspend fun cachedAccount(userId: String): AccountEntity? = accountDao.findById(userId)
 
-    private fun DeviceSessionRecord.toEntity(role: String) = DeviceSessionEntity(
+    private fun DeviceSessionRecord.toEntity(role: String, lease: OfflineLease? = null) = DeviceSessionEntity(
         sessionId = sessionId,
         userId = userId,
         deviceId = deviceId,
@@ -156,12 +243,11 @@ class RoomSupabaseSessionRepository(
         createdAtEpochMillis = createdAtEpochMillis,
         lastSeenAtEpochMillis = lastSeenAtEpochMillis,
         revokedAtEpochMillis = revokedAtEpochMillis,
-        // A signed offline lease is intentionally not issued in this block.
-        leaseIssuedAtEpochMillis = createdAtEpochMillis,
-        leaseExpiresAtEpochMillis = createdAtEpochMillis,
-        authorizationVersion = authorizationVersion,
-        signedLeasePayload = null,
-        leaseSignature = null
+        leaseIssuedAtEpochMillis = lease?.issuedAtEpochMillis ?: createdAtEpochMillis,
+        leaseExpiresAtEpochMillis = lease?.expiresAtEpochMillis ?: createdAtEpochMillis,
+        authorizationVersion = lease?.authorizationVersion ?: authorizationVersion,
+        signedLeasePayload = lease?.signedPayload,
+        leaseSignature = lease?.signature
     )
 
     private fun String.toAccountState(): AccountState = when (lowercase()) {
@@ -172,4 +258,17 @@ class RoomSupabaseSessionRepository(
         "blocked" -> AccountState.BLOCKED
         else -> throw IllegalStateException("Estado de cuenta desconocido.")
     }
+    private fun isAuthorizationFailure(error: Throwable): Boolean {
+        val text = (error.toString() + " " + generateSequence(error) { it.cause }.take(6).joinToString(" ") { it.message.orEmpty() }).lowercase()
+        return listOf("device_session_limit_reached", "unauthorized", "forbidden", "not approved", "suspended", "revoked", "401", "403").any(text::contains)
+    }
+
+    private fun isNetworkFailure(error: Throwable): Boolean {
+        val chain = generateSequence(error) { it.cause }.take(6).toList()
+        val text = (error.toString() + " " + chain.joinToString(" ") { it.message.orEmpty() }).lowercase()
+        if (listOf("device_session_limit_reached", "unauthorized", "forbidden", "not approved", "suspended", "revoked", "401", "403").any(text::contains)) return false
+        if (chain.any { it is IOException || it.javaClass.simpleName.contains("Timeout", true) || it.javaClass.simpleName.contains("UnknownHost", true) || it.javaClass.simpleName.contains("ConnectException", true) }) return true
+        return listOf("500", "502", "503", "504", "network is unreachable", "no internet", "connection reset").any(text::contains)
+    }
+
 }
