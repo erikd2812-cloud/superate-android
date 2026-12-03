@@ -63,7 +63,6 @@ import androidx.core.content.ContextCompat
 import com.google.firebase.FirebaseApp
 import com.google.firebase.messaging.FirebaseMessaging
 import com.superate.app.auth.DeviceSessionInfo
-import com.superate.app.auth.DeviceSessionLimitException
 import com.superate.app.auth.SecureAuthStore
 import com.superate.app.auth.SupabaseAuthService
 import com.superate.app.data.notifications.NotificationRemoteDataSource
@@ -179,45 +178,6 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         if (intent.getBooleanExtra("open_notifications", false)) openNotifications.value = true
-        handleSupabaseDeepLink(intent)
-    }
-
-    private fun handleSupabaseDeepLink(intent: Intent?) {
-        if (intent == null) return
-        val client = (application as? SuperateApplication)?.supabaseClient ?: return
-        val isRecovery = intent.data?.getQueryParameter("flow") == "recovery"
-        if (isRecovery) {
-            client.handleDeeplinks(intent = intent, onSessionSuccess = {
-                recoverySessionReady.value = true
-            })
-        } else {
-            client.handleDeeplinks(intent = intent)
-        }
-    }
-}
-
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        setContent {
-            SuperateTheme {
-                Surface(
-                    modifier = Modifier.fillMaxSize(),
-                    color = MaterialTheme.colorScheme.background
-                ) {
-                    AuthenticationFlow(
-                        recoverySessionReady = recoverySessionReady.value,
-                        sessionRepository = (application as? SuperateApplication)?.sessionRepository,
-                        application = application as SuperateApplication
-                    )
-                }
-            }
-        }
-        handleSupabaseDeepLink(intent)
-    }
-
-    override fun onNewIntent(intent: Intent) {
-        super.onNewIntent(intent)
-        setIntent(intent)
         handleSupabaseDeepLink(intent)
     }
 
