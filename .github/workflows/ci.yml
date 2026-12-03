@@ -13,6 +13,8 @@ on:
       - feat/phase-4-social-admin
       - feat/phase-4-2-notifications
       - feat/phase-4-3-admin-panel
+      - feat/phase-4-4-admin-operations
+      - feat/phase-4-5-visual-identity
   pull_request:
     branches:
       - main
@@ -25,6 +27,8 @@ on:
       - feat/phase-4-social-admin
       - feat/phase-4-2-notifications
       - feat/phase-4-3-admin-panel
+      - feat/phase-4-4-admin-operations
+      - feat/phase-4-5-visual-identity
   workflow_dispatch:
 
 permissions:
