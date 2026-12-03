@@ -14,7 +14,7 @@ android {
         applicationId = "com.superate.app"
         minSdk = 28
         targetSdk = 36
-        // Android requires an integer versionCode; this encodes 2.0.0.700.01 as 200070001.
+        // Android requires an integer versionCode; this encodes 2.0.0.700.03 as 200070003.
         // Only the final two-digit revision increments for ordinary updates.
         versionCode = 200070003
         versionName = "2.0.0.700.03"
@@ -27,6 +27,10 @@ android {
             .orElse("sb_publishable_SWbSu8YbHONXRCU09lgPtg_LsDGvdtK").get()
         buildConfigField("String", "SUPABASE_URL", "\"$supabaseUrl\"")
         buildConfigField("String", "SUPABASE_PUBLISHABLE_KEY", "\"$supabasePublishableKey\"")
+        // Legacy anon JWT is a public client key required by the verify_jwt catalog Edge Function.
+        val supabaseAnonKey = providers.gradleProperty("SUPABASE_ANON_KEY")
+            .orElse("eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZobW5vdm5vd2F2dXpjaWV1bGtxIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU5OTc2MjgsImV4cCI6MjExMTU3MzYyOH0.49dS3lOdD_GoVR7KiKDhKdORSMVMfoQ12goOZk0AxAI").get()
+        buildConfigField("String", "SUPABASE_ANON_KEY", "\"$supabaseAnonKey\"")
 
         ndk {
             abiFilters += listOf("arm64-v8a", "armeabi-v7a")
