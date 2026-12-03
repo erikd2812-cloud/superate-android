@@ -101,6 +101,7 @@ class CatalogSyncCoordinatorTest {
         var replaced = false
         override fun observeCatalog(query: String, category: String?, level: String?): Flow<List<Specialty>> = emptyFlow()
         override fun observeCategories(): Flow<List<String>> = emptyFlow()
+        override fun observeLevels(): Flow<List<String>> = emptyFlow()
         override suspend fun getByCode(code: String): Specialty? = null
         override suspend fun replaceCatalog(snapshot: CatalogSnapshot) { replaced = true }
     }
