@@ -6,6 +6,7 @@ import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.auth.SignOutScope
 import io.github.jan.supabase.auth.providers.builtin.Email
 import io.github.jan.supabase.auth.user.UserSession
+import io.github.jan.supabase.postgrest.postgrest
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.android.Android
 import io.ktor.client.request.post
@@ -155,7 +156,9 @@ class UsernameAuthRemoteDataSource(
             password = newPassword
         }
         try {
-            // Password recovery must invalidate refresh sessions on every device.
+            // Revoke the app's device bindings before invalidating Supabase refresh sessions.
+            // This also blocks still-unexpired access JWTs on every previously registered device.
+            supabase.postgrest.rpc("revoke_all_device_sessions", buildJsonObject {})
             supabase.auth.signOut(SignOutScope.GLOBAL)
         } catch (error: Exception) {
             // Do not leave the recovery session active on this device if global revocation fails.

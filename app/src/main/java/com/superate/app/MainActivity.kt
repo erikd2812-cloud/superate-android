@@ -1,10 +1,14 @@
 package com.superate.app
 
 import android.content.Intent
+import android.graphics.BitmapFactory
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -14,6 +18,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
@@ -30,13 +35,23 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.size
 import com.superate.app.ui.theme.SuperateTheme
 import com.superate.app.data.remote.PasswordUpdatedButGlobalRevocationFailedException
+import com.superate.app.data.repository.DeviceSessionLimitException
+import com.superate.app.data.remote.DeviceSessionRecord
+import com.superate.app.data.repository.RoomSupabaseSessionRepository
+import com.superate.app.domain.model.AccountState
+import com.superate.app.domain.repository.SessionSnapshot
 import io.github.jan.supabase.auth.handleDeeplinks
 import kotlinx.coroutines.launch
 
@@ -55,7 +70,10 @@ class MainActivity : ComponentActivity() {
                     modifier = Modifier.fillMaxSize(),
                     color = MaterialTheme.colorScheme.background
                 ) {
-                    AuthenticationFlow(recoverySessionReady = recoverySessionReady.value)
+                    AuthenticationFlow(
+                        recoverySessionReady = recoverySessionReady.value,
+                        sessionRepository = (application as? SuperateApplication)?.sessionRepository
+                    )
                 }
             }
         }
@@ -83,12 +101,49 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun AuthenticationFlow(recoverySessionReady: Boolean) {
+private fun AuthenticationFlow(
+    recoverySessionReady: Boolean,
+    sessionRepository: RoomSupabaseSessionRepository?
+) {
     var screen by rememberSaveable { mutableStateOf(AuthScreen.WELCOME) }
+    var session by remember { mutableStateOf<SessionSnapshot?>(null) }
+    var restoringSession by remember { mutableStateOf(true) }
 
-    // Only show the password form after supabase-kt successfully exchanges the PKCE callback.
+    // Restore the encrypted Supabase session and revalidate the account against the server.
+    LaunchedEffect(sessionRepository) {
+        if (sessionRepository != null) {
+            sessionRepository.refreshSession().onSuccess { session = it }
+        }
+        restoringSession = false
+    }
+
+    // Only show the password form after Supabase successfully exchanges the PKCE callback.
     LaunchedEffect(recoverySessionReady) {
         if (recoverySessionReady) screen = AuthScreen.PASSWORD_RECOVERY
+    }
+
+    if (session != null) {
+        AccountSessionScreen(
+            snapshot = session!!,
+            sessionRepository = sessionRepository,
+            onUpdated = { session = it },
+            onSignedOut = {
+                session = null
+                screen = AuthScreen.WELCOME
+            }
+        )
+        return
+    }
+
+    if (restoringSession) {
+        Column(
+            modifier = Modifier.fillMaxSize(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            Text("Comprobando sesión segura…")
+        }
+        return
     }
 
     BackHandler(enabled = screen != AuthScreen.WELCOME) {
@@ -106,7 +161,9 @@ private fun AuthenticationFlow(recoverySessionReady: Boolean) {
         )
         AuthScreen.LOGIN -> LoginScreen(
             onBack = { screen = AuthScreen.WELCOME },
-            onRecovery = { screen = AuthScreen.RECOVERY }
+            onRecovery = { screen = AuthScreen.RECOVERY },
+            sessionRepository = sessionRepository,
+            onAuthenticated = { session = it }
         )
         AuthScreen.REGISTER -> RegisterScreen(
             onBack = { screen = AuthScreen.WELCOME }
@@ -117,6 +174,258 @@ private fun AuthenticationFlow(recoverySessionReady: Boolean) {
         AuthScreen.PASSWORD_RECOVERY -> PasswordRecoveryScreen(
             onBack = { screen = AuthScreen.LOGIN }
         )
+    }
+}
+
+@Composable
+private fun AccountSessionScreen(
+    snapshot: SessionSnapshot,
+    sessionRepository: RoomSupabaseSessionRepository?,
+    onUpdated: (SessionSnapshot) -> Unit,
+    onSignedOut: () -> Unit
+) {
+    var username by remember(snapshot.username) { mutableStateOf(snapshot.username) }
+    var publicName by remember(snapshot.displayName) { mutableStateOf(snapshot.displayName) }
+    var message by remember { mutableStateOf<String?>(null) }
+    var messageIsError by remember { mutableStateOf(true) }
+    var loading by remember { mutableStateOf(false) }
+    var photoBitmap by remember { mutableStateOf<ImageBitmap?>(null) }
+    var deviceSessions by remember { mutableStateOf<List<DeviceSessionRecord>>(emptyList()) }
+    val currentDeviceId = sessionRepository?.currentDeviceId()
+    val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    val photoRepository = (context.applicationContext as? SuperateApplication)?.profilePhotoRepository
+
+    LaunchedEffect(snapshot.userId, snapshot.profilePhotoRemoteKey, photoRepository) {
+        val bytes = if (snapshot.profilePhotoRemoteKey == null) null
+            else photoRepository?.loadPhoto(snapshot.userId, snapshot.profilePhotoRemoteKey)
+        photoBitmap = bytes?.let { BitmapFactory.decodeByteArray(it, 0, it.size)?.asImageBitmap() }
+    }
+
+    LaunchedEffect(snapshot.userId, sessionRepository) {
+        deviceSessions = runCatching {
+            sessionRepository?.activeDeviceSessions(snapshot.userId).orEmpty()
+        }.getOrDefault(emptyList())
+    }
+
+    val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) {
+            scope.launch {
+                loading = true
+                message = null
+                try {
+                    val mimeType = context.contentResolver.getType(uri)
+                        ?: throw IllegalArgumentException("No se pudo identificar el formato de la imagen.")
+                    val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                        ?: throw IllegalStateException("No se pudo leer la imagen seleccionada.")
+                    if (bytes.size > 5 * 1024 * 1024) {
+                        throw IllegalArgumentException("La fotografía debe pesar como máximo 5 MB.")
+                    }
+                    val repository = photoRepository
+                        ?: throw IllegalStateException("El servicio de fotografías no está configurado.")
+                    repository.updatePhoto(snapshot.userId, bytes, mimeType)
+                    val updated = sessionRepository?.refreshSession()?.getOrThrow()
+                    if (updated != null) onUpdated(updated)
+                    messageIsError = false
+                    message = "Fotografía actualizada y sincronizada."
+                } catch (error: Exception) {
+                    messageIsError = true
+                    message = error.message ?: "No se pudo actualizar la fotografía."
+                } finally {
+                    loading = false
+                }
+            }
+        }
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(24.dp),
+        verticalArrangement = Arrangement.Center
+    ) {
+        Text("Supérate", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+        Text("Sesión autenticada y perfil sincronizado", modifier = Modifier.padding(top = 6.dp, bottom = 20.dp))
+        Text("Fotografía de perfil")
+        if (photoBitmap != null) {
+            Image(
+                bitmap = photoBitmap!!,
+                contentDescription = "Fotografía de perfil",
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.padding(top = 8.dp, bottom = 8.dp).size(112.dp).clip(CircleShape)
+            )
+        } else {
+            Text("Sin fotografía de perfil", modifier = Modifier.padding(vertical = 12.dp))
+        }
+        Button(
+            enabled = !loading && photoRepository != null,
+            onClick = { photoPicker.launch("image/*") },
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text("Cambiar fotografía")
+        }
+        if (snapshot.profilePhotoRemoteKey != null) {
+            TextButton(
+                enabled = !loading && photoRepository != null,
+                onClick = {
+                    val repository = photoRepository ?: return@TextButton
+                    loading = true
+                    scope.launch {
+                        try {
+                            repository.removePhoto(snapshot.userId)
+                            val updated = sessionRepository?.refreshSession()?.getOrThrow()
+                            if (updated != null) onUpdated(updated)
+                            photoBitmap = null
+                            messageIsError = false
+                            message = "Fotografía eliminada."
+                        } catch (error: Exception) {
+                            messageIsError = true
+                            message = error.message ?: "No se pudo eliminar la fotografía."
+                        } finally {
+                            loading = false
+                        }
+                    }
+                },
+                modifier = Modifier.align(Alignment.End)
+            ) {
+                Text("Quitar fotografía")
+            }
+        }
+        Text(
+            "Solo tú y la administración pueden verla. No aparece en el chat grupal ni en perfiles públicos. " +
+                "Los usuarios pueden cambiarla una vez cada 30 días; volver a seleccionar la misma imagen no consume el plazo. " +
+                "La administración puede modificar fotografías sin ese límite.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(bottom = 18.dp)
+        )
+        Text("Dispositivos conectados", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+        if (deviceSessions.isEmpty()) {
+            Text("No se pudieron cargar los dispositivos o no hay sesiones registradas.", style = MaterialTheme.typography.bodySmall)
+        } else {
+            deviceSessions.filter { it.revokedAtEpochMillis == null }.forEach { device ->
+                val isCurrentDevice = device.deviceId == currentDeviceId
+                Column(modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+                    Text(
+                        if (isCurrentDevice) "${device.deviceLabel} · Este dispositivo"
+                        else device.deviceLabel,
+                        fontWeight = FontWeight.Medium
+                    )
+                    Text(
+                        "Última actividad: ${java.time.Instant.ofEpochMilli(device.lastSeenAtEpochMillis)}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    if (!isCurrentDevice) {
+                        TextButton(
+                            enabled = !loading && sessionRepository != null,
+                            onClick = {
+                                val repository = sessionRepository ?: return@TextButton
+                                loading = true
+                                scope.launch {
+                                    try {
+                                        repository.revokeDeviceSession(device.sessionId)
+                                        deviceSessions = repository.activeDeviceSessions(snapshot.userId)
+                                        messageIsError = false
+                                        message = "Dispositivo desconectado."
+                                    } catch (error: Exception) {
+                                        messageIsError = true
+                                        message = error.message ?: "No se pudo desconectar el dispositivo."
+                                    } finally {
+                                        loading = false
+                                    }
+                                }
+                            }
+                        ) {
+                            Text("Desconectar dispositivo")
+                        }
+                    }
+                }
+            }
+        }
+        Spacer(modifier = Modifier.height(12.dp))
+        Text("Estado de cuenta: ${snapshot.accountState.name}")
+        Text("Tipo de cuenta: ${snapshot.role}")
+        Text("ID de usuario: ${snapshot.userId}", style = MaterialTheme.typography.bodySmall)
+        Spacer(modifier = Modifier.height(18.dp))
+        OutlinedTextField(
+            value = username,
+            onValueChange = { username = it; message = null },
+            label = { Text("Nombre de usuario") },
+            singleLine = true,
+            enabled = !loading,
+            modifier = Modifier.fillMaxWidth()
+        )
+        OutlinedTextField(
+            value = publicName,
+            onValueChange = { publicName = it; message = null },
+            label = { Text("Nombre público") },
+            singleLine = true,
+            enabled = !loading,
+            modifier = Modifier.fillMaxWidth()
+        )
+        Button(
+            enabled = !loading && sessionRepository != null &&
+                (username != snapshot.username || publicName != snapshot.displayName),
+            onClick = {
+                val repository = sessionRepository ?: return@Button
+                loading = true
+                message = null
+                scope.launch {
+                    try {
+                        if (username != snapshot.username) {
+                            onUpdated(repository.updateUsername(username).getOrThrow())
+                        }
+                        if (publicName != snapshot.displayName) {
+                            onUpdated(repository.updatePublicName(publicName).getOrThrow())
+                        }
+                        messageIsError = false
+                        message = "Perfil actualizado y sincronizado."
+                    } catch (error: Exception) {
+                        messageIsError = true
+                        message = error.message ?: "No se pudo actualizar el perfil."
+                    } finally {
+                        loading = false
+                    }
+                }
+            },
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text(if (loading) "Guardando…" else "Guardar perfil")
+        }
+        message?.let {
+            Text(
+                it,
+                color = if (messageIsError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                modifier = Modifier.padding(top = 10.dp)
+            )
+        }
+        Spacer(modifier = Modifier.height(20.dp))
+        when (snapshot.accountState) {
+            AccountState.APPROVED -> Text("Tu cuenta está aprobada.")
+            AccountState.PENDING -> Text("Tu registro está pendiente de aprobación administrativa.")
+            AccountState.REJECTED -> Text("Tu solicitud de acceso fue rechazada. Contacta con administración.")
+            AccountState.SUSPENDED -> Text("Tu cuenta está suspendida.")
+            AccountState.BLOCKED -> Text("Tu cuenta está bloqueada.")
+        }
+        Spacer(modifier = Modifier.height(20.dp))
+        TextButton(
+            onClick = {
+                scope.launch {
+                    try {
+                        sessionRepository?.signOut()
+                        onSignedOut()
+                    } catch (error: Exception) {
+                        messageIsError = true
+                        message = error.message ?: "No se pudo revocar la sesión en el servidor. Mantuvimos la sesión abierta para reintentar."
+                    }
+                }
+            },
+            modifier = Modifier.align(Alignment.End)
+        ) {
+            Text("Cerrar sesión")
+        }
     }
 }
 
@@ -198,13 +507,16 @@ private fun WelcomeScreen(
 @Composable
 private fun LoginScreen(
     onBack: () -> Unit,
-    onRecovery: () -> Unit
+    onRecovery: () -> Unit,
+    sessionRepository: RoomSupabaseSessionRepository?,
+    onAuthenticated: (SessionSnapshot) -> Unit
 ) {
     var username by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var message by remember { mutableStateOf<String?>(null) }
     var messageIsError by remember { mutableStateOf(true) }
     var loading by remember { mutableStateOf(false) }
+    var sessionLimit by remember { mutableStateOf<DeviceSessionLimitException?>(null) }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val authRemote = (context.applicationContext as? SuperateApplication)?.usernameAuthRemote
@@ -246,20 +558,29 @@ private fun LoginScreen(
                 if (validationError != null) {
                     messageIsError = true
                     message = validationError
-                } else if (authRemote == null) {
+                } else if (authRemote == null || sessionRepository == null) {
                     messageIsError = true
-                    message = "El servicio de autenticación no está configurado."
+                    message = "El servicio de autenticación y perfiles no está configurado."
                 } else {
                     loading = true
                     message = null
                     scope.launch {
                         try {
                             authRemote.signIn(username, password)
-                            messageIsError = false
-                            message = "Sesión iniciada correctamente. La conexión con la pantalla principal se completará en la siguiente fase."
+                            val snapshot = sessionRepository.refreshSession().getOrThrow()
+                            onAuthenticated(snapshot)
+                            sessionLimit = null
+                            password = ""
                         } catch (error: Exception) {
-                            messageIsError = true
-                            message = error.message ?: "No se pudo iniciar sesión."
+                            if (error is DeviceSessionLimitException) {
+                                sessionLimit = error
+                                messageIsError = true
+                                message = error.message
+                            } else {
+                                runCatching { authRemote.signOut() }
+                                messageIsError = true
+                                message = error.message ?: "No se pudo iniciar sesión."
+                            }
                         } finally {
                             loading = false
                         }
@@ -277,6 +598,33 @@ private fun LoginScreen(
                 style = MaterialTheme.typography.bodySmall,
                 modifier = Modifier.padding(top = 16.dp)
             )
+        }
+        sessionLimit?.let { limit ->
+            Spacer(modifier = Modifier.height(12.dp))
+            Text("Dispositivos activos: selecciona cuál desconectar para continuar.")
+            limit.activeSessions.forEach { device ->
+                TextButton(
+                    enabled = !loading,
+                    onClick = {
+                        loading = true
+                        scope.launch {
+                            try {
+                                val snapshot = sessionRepository!!.refreshSession(device.sessionId).getOrThrow()
+                                onAuthenticated(snapshot)
+                                sessionLimit = null
+                                password = ""
+                            } catch (error: Exception) {
+                                message = error.message ?: "No se pudo reemplazar el dispositivo."
+                            } finally {
+                                loading = false
+                            }
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("${device.deviceLabel} · último uso ${java.time.Instant.ofEpochMilli(device.lastSeenAtEpochMillis)}")
+                }
+            }
         }
     }
 }

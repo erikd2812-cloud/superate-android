@@ -15,6 +15,7 @@ import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import java.time.Instant
+import java.time.OffsetDateTime
 
 /**
  * Online-only boundary for request and accreditation operations.
@@ -163,9 +164,9 @@ class SupabaseSpecialtyProgressRemoteDataSource(
             userId = userId,
             specialtyCode = specialties?.code
                 ?: error("La solicitud $id no tiene una especialidad asociada."),
-            requestedAtEpochMillis = Instant.parse(submittedAt).toEpochMilli(),
+            requestedAtEpochMillis = OffsetDateTime.parse(submittedAt).toInstant().toEpochMilli(),
             status = mappedStatus,
-            reviewedAtEpochMillis = reviewedAt?.let { Instant.parse(it).toEpochMilli() },
+            reviewedAtEpochMillis = reviewedAt?.let { OffsetDateTime.parse(it).toInstant().toEpochMilli() },
             reviewedByUserId = reviewedBy,
             rejectionReason = if (mappedStatus == SpecialtyRequestStatus.REJECTED) reviewNote else null
         )
@@ -176,7 +177,7 @@ class SupabaseSpecialtyProgressRemoteDataSource(
         userId = userId,
         specialtyCode = specialties?.code
             ?: error("La acreditación $id no tiene una especialidad asociada."),
-        accreditedAtEpochMillis = Instant.parse(accreditedAt).toEpochMilli(),
+        accreditedAtEpochMillis = OffsetDateTime.parse(accreditedAt).toInstant().toEpochMilli(),
         origin = when (origin.lowercase()) {
             "approved_request" -> AccreditationOrigin.APPROVED_REQUEST
             "admin_direct" -> AccreditationOrigin.ADMIN_DIRECT

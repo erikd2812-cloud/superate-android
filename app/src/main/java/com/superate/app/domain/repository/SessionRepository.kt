@@ -6,6 +6,10 @@ import kotlinx.coroutines.flow.Flow
 data class SessionSnapshot(
     val userId: String,
     val username: String,
+    val displayName: String,
+    val role: String,
+    val profilePhotoRemoteKey: String?,
+    val profilePhotoUpdatedAtEpochMillis: Long?,
     val accountState: AccountState,
     val authorizationVersion: Long,
     val lastServerValidationEpochMillis: Long
@@ -13,6 +17,6 @@ data class SessionSnapshot(
 
 interface SessionRepository {
     fun observeSession(): Flow<SessionSnapshot?>
-    suspend fun refreshSession(): Result<SessionSnapshot>
+    suspend fun refreshSession(disconnectSessionId: String? = null): Result<SessionSnapshot>
     suspend fun signOut()
 }
