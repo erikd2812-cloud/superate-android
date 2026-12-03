@@ -28,6 +28,8 @@ class RoomSpecialtyRepository(
 
     override fun observeLevels(): Flow<List<String>> = levelDao.observeCodes()
 
+    suspend fun currentCatalogVersion(): Long? = dao.currentCatalogVersion()
+
     override suspend fun getByCode(code: String): Specialty? =
         dao.findByCode(code)?.toDomain()
 
@@ -39,9 +41,10 @@ class RoomSpecialtyRepository(
         }
 
         val currentVersion = dao.currentCatalogVersion() ?: 0L
-        require(snapshot.version > currentVersion) {
-            "La versión recibida no es más reciente que el catálogo local."
+        require(snapshot.version >= currentVersion) {
+            "La versión recibida es anterior al catálogo local."
         }
+        if (snapshot.version == currentVersion) return
 
         val rows = snapshot.specialties.map { specialty ->
             SpecialtyEntity(
