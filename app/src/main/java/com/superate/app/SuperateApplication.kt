@@ -58,7 +58,6 @@ class SuperateApplication : Application() {
 
     suspend fun synchronizeCatalog() = catalogSyncCoordinator.synchronize()
 
-
     private fun initializePush() {
         val firebaseAppId = if (BuildConfig.DEBUG) BuildConfig.FIREBASE_DEBUG_APP_ID else BuildConfig.FIREBASE_APP_ID
         if (BuildConfig.FIREBASE_API_KEY.isNotBlank() &&
@@ -88,9 +87,9 @@ class SuperateApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         initializePush()
-        // Install visual resources from the APK into private persistent storage before UI use.
-        brandingAssetStore.installBundledAssets()
         applicationScope.launch {
+            // Copy all packaged branding into private storage without blocking app startup.
+            brandingAssetStore.installBundledAssets()
             // Seed the audited catalog before networking so first launch already has offline data.
             runCatching {
                 CatalogSeedLoader(this@SuperateApplication, specialtyRepository, badgeAssetStore).seedIfEmpty()
