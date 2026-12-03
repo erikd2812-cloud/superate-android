@@ -179,8 +179,8 @@ class RoomSupabaseSessionRepository(
             // The server-side registry is already revoked; clear the local Auth session
             // so the UI cannot remain on an account screen backed by a dead access token.
             supabase.auth.clearSession()
-            authService.clearLocalSession()
         } finally {
+            authService.clearLocalSession()
             sessionState.value = null
         }
     }
@@ -192,7 +192,7 @@ class RoomSupabaseSessionRepository(
 
     fun currentDeviceId(): String = identityStore.deviceId()
 
-    suspend fun activeDeviceSessions(userId: String): List<DeviceSessionRecord> =
+    suspend fun activeDeviceSessions(userId: String): List<DeviceSessionRecord> {
         if (authService.isOfflineSession()) {
             return deviceSessionDao.getActiveForUser(userId).map { entity ->
                 DeviceSessionRecord(
@@ -207,7 +207,7 @@ class RoomSupabaseSessionRepository(
                 )
             }
         }
-        deviceSessionRemote.list().also { records ->
+        return deviceSessionRemote.list().also { records ->
             val role = accountDao.findById(userId)?.role ?: "USER"
             val currentLease = authService.currentOfflineLease()
             records.forEach { record ->
@@ -215,6 +215,7 @@ class RoomSupabaseSessionRepository(
                 deviceSessionDao.upsert(record.toEntity(role, lease))
             }
         }
+    }
 
     suspend fun revokeDeviceSession(sessionId: String) {
         check(!authService.isOfflineSession()) { "No puedes desconectar dispositivos sin conexión." }
