@@ -266,6 +266,7 @@ private fun AuthenticationFlow(
 
     when (screen) {
         AuthScreen.WELCOME -> WelcomeScreen(
+            notice = welcomeNotice,
             onLogin = { screen = AuthScreen.LOGIN },
             onRegister = { screen = AuthScreen.REGISTER },
             onCatalog = { screen = AuthScreen.CATALOG }
@@ -1012,10 +1013,19 @@ private fun AuthPage(
 
 @Composable
 private fun WelcomeScreen(
+    notice: String?,
     onLogin: () -> Unit,
     onRegister: () -> Unit,
     onCatalog: () -> Unit
 ) {
+    val context = LocalContext.current
+    val logoBitmap = remember(context) {
+        val app = context.applicationContext as? SuperateApplication
+        val localFile = app?.brandingAssetStore?.localAsset("superate_logo_master.png")
+        val decoded = localFile?.let { BitmapFactory.decodeFile(it.absolutePath) }
+            ?: runCatching { context.assets.open("branding/superate_logo_master.png").use { BitmapFactory.decodeStream(it) } }.getOrNull()
+        decoded?.asImageBitmap()
+    }
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -1023,16 +1033,22 @@ private fun WelcomeScreen(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        Text(
-            text = "Supérate",
-            style = MaterialTheme.typography.displaySmall,
-            fontWeight = FontWeight.Bold
-        )
+        if (logoBitmap != null) {
+            Image(
+                bitmap = logoBitmap,
+                contentDescription = "Logotipo oficial de Supérate",
+                contentScale = ContentScale.Fit,
+                modifier = Modifier.fillMaxWidth().height(230.dp)
+            )
+        } else {
+            Text("Supérate", style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold)
+        }
         Text(
             text = "El límite está en seguir creciendo",
             style = MaterialTheme.typography.bodyLarge,
-            modifier = Modifier.padding(top = 8.dp, bottom = 40.dp)
+            modifier = Modifier.padding(top = 8.dp, bottom = 24.dp)
         )
+        notice?.let { Text(it, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(bottom = 16.dp)) }
         OutlinedButton(onClick = onCatalog, modifier = Modifier.fillMaxWidth()) {
             Text("Explorar especialidades")
         }
