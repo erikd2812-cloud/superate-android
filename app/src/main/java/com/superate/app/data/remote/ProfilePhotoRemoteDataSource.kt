@@ -68,7 +68,7 @@ class ProfilePhotoRemoteDataSource(context: Context) {
                 header("apikey", BuildConfig.SUPABASE_PUBLISHABLE_KEY)
                 header(HttpHeaders.Authorization, bearer)
                 header(HttpHeaders.CacheControl, "no-store")
-                if (!cachedKey.isNullOrBlank()) header(HttpHeaders.IfNoneMatch, cachedKey)
+                if (!cachedKey.isNullOrBlank()) header("If-None-Match", "\"$cachedKey\"")
             }
         } catch (cancelled: CancellationException) {
             throw cancelled
