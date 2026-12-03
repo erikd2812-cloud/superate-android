@@ -93,7 +93,7 @@ internal fun SpecialtyRequestsScreen(
     }.toSet()
 
     suspend fun refreshRemote() {
-        if (authService.isOfflineSession()) return
+        if (offline) return
         try {
             accreditedIds = authService.fetchAccreditedSpecialtyIds()
             requests = authService.fetchMySpecialtyRequests()
@@ -273,7 +273,7 @@ internal fun SpecialtyRequestsScreen(
                     try {
                         val selected = allSpecialties.filter { it.code in selectedCodes }
                         val ids = selected.map { it.id.toLongOrNull() ?: error("Identificador de especialidad inválido.") }
-                        if (authService.isOfflineSession()) {
+                        if (offline) {
                             application.outboxRepository.enqueue(
                                 PendingOperation(
                                     operationId = UUID.randomUUID().toString(),
