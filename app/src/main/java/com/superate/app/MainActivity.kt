@@ -1460,3 +1460,19 @@ private fun PasswordRecoveryScreen(onBack: () -> Unit) {
         }
     }
 }
+
+
+private fun themeDisplayName(theme: SuperateColorTheme): String = when (theme) {
+    SuperateColorTheme.LIGHT -> "Claro"
+    SuperateColorTheme.DARK -> "Oscuro"
+    SuperateColorTheme.SYSTEM -> "Automático"
+    SuperateColorTheme.PINK -> "Rosa"
+    SuperateColorTheme.MAGENTA -> "Magenta"
+    SuperateColorTheme.VIOLET -> "Violeta"
+    SuperateColorTheme.GREEN -> "Verde"
+    SuperateColorTheme.YELLOW -> "Amarillo"
+    SuperateColorTheme.ORANGE -> "Naranja"
+    SuperateColorTheme.BLUE -> "Azul"
+    SuperateColorTheme.MIDNIGHT -> "Nocturno"
+    SuperateColorTheme.ARCTIC -> "Ártico"
+}
