@@ -1,7 +1,7 @@
 {
   "project_ref": "fhmnovnowavuzcieulkq",
   "source": "Supabase DEV migration history snapshot",
-  "migration_count": 60,
+  "migration_count": 61,
   "migrations": [
     {
       "version": "20261201004338",
@@ -242,6 +242,10 @@
     {
       "version": "20261203190040",
       "name": "phase_5_1_fk_rls_performance_hardening"
+    },
+    {
+      "version": "20261203191013",
+      "name": "phase_5_1_suspended_read_only_and_device_limits"
     }
   ]
 }

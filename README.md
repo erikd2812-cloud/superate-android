@@ -50,7 +50,7 @@ Integración de las fases 3 y 4 en auditoría dentro de la Fase 5.1. No consider
 ## Supabase DEV y migraciones
 
 - Proyecto exclusivo de desarrollo: `fhmnovnowavuzcieulkq`.
-- Las 60 migraciones aplicadas en DEV están representadas por archivos SQL en `supabase/migrations`.
+- Las 61 migraciones aplicadas en DEV están representadas por archivos SQL en `supabase/migrations`.
 - `docs/supabase-dev-migration-ledger.json` conserva la instantánea de versiones y nombres del historial DEV.
 - `scripts/verify_migration_history.py` valida que no falte ninguna migración ni haya versiones duplicadas.
 - Cinco archivos históricos ausentes fueron reconstruidos desde definiciones vivas verificadas. Las claves de firma permanecen en Supabase Vault y no se guardan en Git.
