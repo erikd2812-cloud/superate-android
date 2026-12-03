@@ -230,6 +230,7 @@ private fun AuthenticationFlow(
             sessionRepository = sessionRepository,
             onSessionUpdated = { session = it },
             isOfflineSession = session!!.isOffline,
+            accountState = session!!.accountState,
             onBack = {},
             onLogout = { notice ->
                 session = null
@@ -300,6 +301,7 @@ private fun AuthenticatedScreen(
     sessionRepository: RoomSupabaseSessionRepository?,
     onSessionUpdated: (SessionSnapshot) -> Unit,
     isOfflineSession: Boolean,
+    accountState: AccountState,
     onBack: () -> Unit,
     onLogout: (String) -> Unit,
     openNotifications: Boolean,
@@ -309,6 +311,8 @@ private fun AuthenticatedScreen(
 ) {
     val authOffline by authService.offlineMode.collectAsState()
     val offline = isOfflineSession || authOffline
+    val accountReadOnly = accountState != AccountState.APPROVED
+    val readOnly = offline || accountReadOnly
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
@@ -392,19 +396,19 @@ private fun AuthenticatedScreen(
         }
     }
 
-    LaunchedEffect(offline) {
-        canOpenSpecialtyReview = if (offline) false else
+    LaunchedEffect(readOnly) {
+        canOpenSpecialtyReview = if (readOnly) false else
             runCatching { authService.fetchAccreditationPermissionLevel() > 0 }.getOrDefault(false)
-        canManageUsers = if (offline) false else
+        canManageUsers = if (readOnly) false else
             runCatching { authService.fetchPermissionLevel("USERS") > 0 }.getOrDefault(false)
-        canReviewRegistrations = if (offline) false else
+        canReviewRegistrations = if (readOnly) false else
             runCatching { authService.fetchPermissionLevel("REGISTRATIONS") > 0 }.getOrDefault(false)
-        canManageAccountStates = if (offline) false else
+        canManageAccountStates = if (readOnly) false else
             runCatching { authService.fetchPermissionLevel("USERS") >= 2 }.getOrDefault(false)
-        canManagePermissions = if (offline) false else
+        canManagePermissions = if (readOnly) false else
             runCatching { authService.fetchPermissionLevel("USERS") >= 3 }.getOrDefault(false)
         val areas = listOf("SPECIALTIES","ACCREDITATIONS","REGISTRATIONS","CHAT","COMMUNICATIONS","SESSIONS","REPORTS","RESOURCES","AUDIT","FEEDBACK")
-        adminOperationPermissions = if (offline) emptyMap() else areas.associateWith { area ->
+        adminOperationPermissions = if (readOnly) emptyMap() else areas.associateWith { area ->
             runCatching { authService.fetchPermissionLevel(area) }.getOrDefault(0)
         }
     }
@@ -418,6 +422,7 @@ private fun AuthenticatedScreen(
         SpecialtyRequestsScreen(
             application = application,
             authService = authService,
+            readOnly = accountReadOnly,
             onBack = { showSpecialtyRequests = false }
         )
         return
@@ -433,7 +438,7 @@ private fun AuthenticatedScreen(
     }
 
     if (showMyAccount) {
-        MyAccountScreen(authService = authService, onBack = { showMyAccount = false })
+        MyAccountScreen(authService = authService, isReadOnly = readOnly, onBack = { showMyAccount = false })
         return
     }
 
@@ -486,7 +491,7 @@ private fun AuthenticatedScreen(
     }
 
     if (showAppFeedback) {
-        AppFeedbackScreen(authService = authService, onBack = { showAppFeedback = false })
+        AppFeedbackScreen(authService = authService, isReadOnly = readOnly, onBack = { showAppFeedback = false })
         return
     }
 
@@ -494,6 +499,7 @@ private fun AuthenticatedScreen(
         NotificationsScreen(
             authService = authService,
             isOfflineSession = offline,
+            isReadOnly = accountReadOnly,
             onBack = { showNotifications = false },
             onOpenTarget = { targetType, _ ->
                 showNotifications = false
@@ -508,6 +514,7 @@ private fun AuthenticatedScreen(
             application = application,
             authService = authService,
             isOfflineSession = offline,
+            isReadOnly = accountReadOnly,
             onBack = { showGroupChat = false }
         )
         return
