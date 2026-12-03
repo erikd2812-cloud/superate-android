@@ -540,7 +540,7 @@ private fun AuthenticatedScreen(
         drawerContent = {
             ModalDrawerSheet {
                 Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    HomeProfilePhoto(authService)
+                    HomeProfilePhoto(authService, application.profilePhotoRepository)
                     Text("Supérate", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                     NavigationDrawerItem(
                         label = { Text("Apariencia · ${themeDisplayName(selectedTheme)}") },
