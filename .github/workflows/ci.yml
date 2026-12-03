@@ -61,7 +61,7 @@ jobs:
         with:
           gradle-version: "8.13"
 
-      - name: Prepare optional release signing key
+      - name: Prepare required release signing key
         id: signing
         shell: bash
         env:
@@ -70,20 +70,19 @@ jobs:
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
-          if [[ -n "$ANDROID_KEYSTORE_BASE64" && -n "$ANDROID_KEYSTORE_PASSWORD" && -n "$ANDROID_KEY_ALIAS" && -n "$ANDROID_KEY_PASSWORD" ]]; then
-            KEYSTORE_PATH="$RUNNER_TEMP/superate-release.jks"
-            echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
-            {
-              echo "ANDROID_KEYSTORE_PATH=$KEYSTORE_PATH"
-              echo "ANDROID_KEYSTORE_PASSWORD=$ANDROID_KEYSTORE_PASSWORD"
-              echo "ANDROID_KEY_ALIAS=$ANDROID_KEY_ALIAS"
-              echo "ANDROID_KEY_PASSWORD=$ANDROID_KEY_PASSWORD"
-            } >> "$GITHUB_ENV"
-            echo "configured=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "configured=false" >> "$GITHUB_OUTPUT"
-            echo "Release signing secrets are not configured; assembleRelease will produce an unsigned APK."
+          if [[ -z "$ANDROID_KEYSTORE_BASE64" || -z "$ANDROID_KEYSTORE_PASSWORD" || -z "$ANDROID_KEY_ALIAS" || -z "$ANDROID_KEY_PASSWORD" ]]; then
+            echo "Required Android release-signing secrets are missing."
+            exit 1
           fi
+          KEYSTORE_PATH="$RUNNER_TEMP/superate-release.jks"
+          echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
+          {
+            echo "ANDROID_KEYSTORE_PATH=$KEYSTORE_PATH"
+            echo "ANDROID_KEYSTORE_PASSWORD=$ANDROID_KEYSTORE_PASSWORD"
+            echo "ANDROID_KEY_ALIAS=$ANDROID_KEY_ALIAS"
+            echo "ANDROID_KEY_PASSWORD=$ANDROID_KEY_PASSWORD"
+          } >> "$GITHUB_ENV"
+          echo "configured=true" >> "$GITHUB_OUTPUT"
 
       - name: Validate Firebase build configuration
         shell: bash
@@ -118,7 +117,6 @@ jobs:
         run: gradle --no-daemon testDebugUnitTest assembleDebug assembleRelease
 
       - name: Verify signed release APK
-        if: steps.signing.outputs.configured == 'true'
         shell: bash
         run: |
           set -euo pipefail
