@@ -47,7 +47,7 @@ class CatalogSeedLoader(
         }
 
         val localVersion = repository.currentCatalogVersion()
-        if (localVersion == null) {
+        if (localVersion == null || localVersion < snapshot.version) {
             repository.replaceCatalog(snapshot)
         }
         // Never overwrite a newer locally cached badge set with older packaged assets.
