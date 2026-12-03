@@ -56,7 +56,6 @@ import com.google.firebase.messaging.FirebaseMessaging
 import androidx.core.content.ContextCompat
 import com.superate.app.auth.SupabaseAuthService
 import com.superate.app.auth.DeviceSessionInfo
-import com.superate.app.auth.DeviceSessionLimitException
 import com.superate.app.ui.theme.SuperateTheme
 import com.superate.app.ui.theme.SuperateColorTheme
 import kotlinx.coroutines.launch
@@ -314,26 +313,19 @@ private fun LoginScreen(
     var message by remember { mutableStateOf<String?>(null) }
     var messageIsError by remember { mutableStateOf(true) }
     var busy by remember { mutableStateOf(false) }
-    var sessionsToDisconnect by remember { mutableStateOf<List<DeviceSessionInfo>>(emptyList()) }
     val scope = rememberCoroutineScope()
 
-    suspend fun attemptLogin(disconnectSessionId: String? = null) {
+    suspend fun attemptLogin() {
         busy = true
         message = null
         try {
-            authService.login(username, password, disconnectSessionId)
-            sessionsToDisconnect = emptyList()
+            authService.login(username, password)
             messageIsError = false
-            message = "Sesión iniciada y dispositivo autorizado."
+            message = "Sesión iniciada correctamente."
             onLoginSuccess()
         } catch (error: Exception) {
             messageIsError = true
-            if (error is DeviceSessionLimitException) {
-                sessionsToDisconnect = error.activeSessions
-                message = error.message
-            } else {
-                message = error.message ?: "No se pudo iniciar sesión."
-            }
+            message = error.message ?: "No se pudo iniciar sesión."
         } finally {
             busy = false
         }
@@ -342,7 +334,7 @@ private fun LoginScreen(
     AuthPage("Bienvenido", "Inicia sesión con tu nombre de usuario.", onBack) {
         OutlinedTextField(
             value = username,
-            onValueChange = { username = it; message = null; sessionsToDisconnect = emptyList() },
+            onValueChange = { username = it; message = null },
             label = { Text("Nombre de usuario") },
             singleLine = true,
             enabled = !busy,
@@ -351,7 +343,7 @@ private fun LoginScreen(
         Spacer(modifier = Modifier.height(12.dp))
         OutlinedTextField(
             value = password,
-            onValueChange = { password = it; message = null; sessionsToDisconnect = emptyList() },
+            onValueChange = { password = it; message = null },
             label = { Text("Contraseña") },
             singleLine = true,
             enabled = !busy,
@@ -383,22 +375,6 @@ private fun LoginScreen(
                 style = MaterialTheme.typography.bodySmall,
                 modifier = Modifier.padding(top = 16.dp)
             )
-        }
-        if (sessionsToDisconnect.isNotEmpty()) {
-            Text(
-                "Para continuar, selecciona expresamente el dispositivo que deseas desconectar:",
-                style = MaterialTheme.typography.bodyMedium,
-                modifier = Modifier.padding(top = 18.dp)
-            )
-            sessionsToDisconnect.forEach { session ->
-                OutlinedButton(
-                    onClick = { scope.launch { attemptLogin(session.sessionId) } },
-                    enabled = !busy,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text("Desconectar ${session.deviceLabel}")
-                }
-            }
         }
     }
 }
