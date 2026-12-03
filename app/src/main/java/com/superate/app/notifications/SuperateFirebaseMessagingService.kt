@@ -35,6 +35,8 @@ class SuperateFirebaseMessagingService : FirebaseMessagingService() {
     override fun onMessageReceived(message: RemoteMessage) {
         super.onMessageReceived(message)
         if (message.data["notification_id"].isNullOrBlank()) return
+        val notificationType = message.data["notification_type"].orEmpty()
+        if (notificationType.equals("NEWS", ignoreCase = true) || notificationType.startsWith("NEWS_", ignoreCase = true)) return
         if (Build.VERSION.SDK_INT >= 33 &&
             checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) !=
             android.content.pm.PackageManager.PERMISSION_GRANTED
