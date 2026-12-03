@@ -22,6 +22,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -56,7 +57,7 @@ import io.github.jan.supabase.auth.handleDeeplinks
 import kotlinx.coroutines.launch
 
 private enum class AuthScreen {
-    WELCOME, LOGIN, REGISTER, RECOVERY, PASSWORD_RECOVERY
+    WELCOME, LOGIN, REGISTER, RECOVERY, PASSWORD_RECOVERY, CATALOG
 }
 
 class MainActivity : ComponentActivity() {
@@ -72,7 +73,8 @@ class MainActivity : ComponentActivity() {
                 ) {
                     AuthenticationFlow(
                         recoverySessionReady = recoverySessionReady.value,
-                        sessionRepository = (application as? SuperateApplication)?.sessionRepository
+                        sessionRepository = (application as? SuperateApplication)?.sessionRepository,
+                        application = application as SuperateApplication
                     )
                 }
             }
@@ -103,7 +105,8 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun AuthenticationFlow(
     recoverySessionReady: Boolean,
-    sessionRepository: RoomSupabaseSessionRepository?
+    sessionRepository: RoomSupabaseSessionRepository?,
+    application: SuperateApplication
 ) {
     var screen by rememberSaveable { mutableStateOf(AuthScreen.WELCOME) }
     var session by remember { mutableStateOf<SessionSnapshot?>(null) }
@@ -150,6 +153,7 @@ private fun AuthenticationFlow(
         screen = when (screen) {
             AuthScreen.LOGIN, AuthScreen.REGISTER -> AuthScreen.WELCOME
             AuthScreen.RECOVERY, AuthScreen.PASSWORD_RECOVERY -> AuthScreen.LOGIN
+            AuthScreen.CATALOG -> AuthScreen.WELCOME
             AuthScreen.WELCOME -> AuthScreen.WELCOME
         }
     }
@@ -157,7 +161,8 @@ private fun AuthenticationFlow(
     when (screen) {
         AuthScreen.WELCOME -> WelcomeScreen(
             onLogin = { screen = AuthScreen.LOGIN },
-            onRegister = { screen = AuthScreen.REGISTER }
+            onRegister = { screen = AuthScreen.REGISTER },
+            onCatalog = { screen = AuthScreen.CATALOG }
         )
         AuthScreen.LOGIN -> LoginScreen(
             onBack = { screen = AuthScreen.WELCOME },
@@ -173,6 +178,10 @@ private fun AuthenticationFlow(
         )
         AuthScreen.PASSWORD_RECOVERY -> PasswordRecoveryScreen(
             onBack = { screen = AuthScreen.LOGIN }
+        )
+        AuthScreen.CATALOG -> CatalogScreen(
+            application = application,
+            onBack = { screen = AuthScreen.WELCOME }
         )
     }
 }
@@ -466,7 +475,8 @@ private fun AuthPage(
 @Composable
 private fun WelcomeScreen(
     onLogin: () -> Unit,
-    onRegister: () -> Unit
+    onRegister: () -> Unit,
+    onCatalog: () -> Unit
 ) {
     Column(
         modifier = Modifier
@@ -485,6 +495,10 @@ private fun WelcomeScreen(
             style = MaterialTheme.typography.bodyLarge,
             modifier = Modifier.padding(top = 8.dp, bottom = 40.dp)
         )
+        OutlinedButton(onClick = onCatalog, modifier = Modifier.fillMaxWidth()) {
+            Text("Explorar especialidades")
+        }
+        Spacer(modifier = Modifier.height(12.dp))
         Button(onClick = onLogin, modifier = Modifier.fillMaxWidth()) {
             Text("Iniciar sesión")
         }
