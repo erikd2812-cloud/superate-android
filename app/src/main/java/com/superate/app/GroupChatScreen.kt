@@ -51,8 +51,10 @@ fun GroupChatScreen(
     application: SuperateApplication,
     authService: SupabaseAuthService,
     isOfflineSession: Boolean,
+    isReadOnly: Boolean,
     onBack: () -> Unit
-) {
+) {    val readOnly = isReadOnly || isOfflineSession
+
     val currentUserId = remember { authService.currentUserId().orEmpty() }
     val repository = remember(currentUserId) {
         ChatRepository(
@@ -80,8 +82,8 @@ fun GroupChatScreen(
     var initialPositioned by remember { mutableStateOf(false) }
     var scrollToBottomAfterUpdate by remember { mutableStateOf(false) }
 
-    LaunchedEffect(repository, isOfflineSession) {
-        if (!isOfflineSession) {
+    LaunchedEffect(repository, readOnly) {
+        if (!readOnly) {
             runCatching {
                 val page = repository.refreshLatest()
                 olderCursor = page.nextOlderCursor
@@ -104,8 +106,8 @@ fun GroupChatScreen(
         }
     }
 
-    LaunchedEffect(repository, isOfflineSession) {
-        if (!isOfflineSession) {
+    LaunchedEffect(repository, readOnly) {
+        if (!readOnly) {
             snapshotFlow {
                 val total = listState.layoutInfo.totalItemsCount
                 total > 0 && listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index == total - 1
@@ -117,8 +119,8 @@ fun GroupChatScreen(
         }
     }
 
-    DisposableEffect(repository, isOfflineSession) {
-        val realtime = if (isOfflineSession) null else ChatRealtimeClient().start(
+    DisposableEffect(repository, readOnly) {
+        val realtime = if (readOnly) null else ChatRealtimeClient().start(
             tokenProvider = { authService.chatSessionCredentials().accessToken },
             onChange = {
                 scope.launch {
@@ -168,7 +170,7 @@ fun GroupChatScreen(
             Column(horizontalAlignment = Alignment.End) {
                 Text("Chat grupal", style = MaterialTheme.typography.titleLarge)
                 Text(
-                    if (isOfflineSession) "Historial local" else if (realtimeConnected) "En tiempo real" else "Reconectando…",
+                    if (readOnly) "Historial local" else if (realtimeConnected) "En tiempo real" else "Reconectando…",
                     style = MaterialTheme.typography.labelSmall,
                     color = if (realtimeConnected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -198,7 +200,7 @@ fun GroupChatScreen(
                         }
                     }
                 },
-                enabled = !busy && !loadingOlder && !isOfflineSession
+                enabled = !busy && !loadingOlder && !readOnly
             ) { Text(if (loadingOlder) "Cargando…" else "Cargar mensajes anteriores") }
         }
         LazyColumn(
@@ -211,7 +213,7 @@ fun GroupChatScreen(
                     message = message,
                     ownMessage = message.authorUserId == currentUserId,
                     canModerate = canModerate,
-                    busy = busy || isOfflineSession,
+                    busy = busy || readOnly,
                     onReply = { replyingTo = message; editingMessage = null },
                     onEdit = {
                         editingMessage = message
@@ -273,7 +275,7 @@ fun GroupChatScreen(
             value = draft,
             onValueChange = { draft = it; error = null },
             modifier = Modifier.fillMaxWidth(),
-            enabled = !busy && !isOfflineSession,
+            enabled = !busy && !readOnly,
             label = { Text(if (editingMessage == null) "Escribe un mensaje" else "Editar mensaje") },
             maxLines = 4
         )
@@ -316,7 +318,7 @@ fun GroupChatScreen(
                         }
                     }
                 },
-                enabled = !busy && !isOfflineSession && draft.isNotBlank()
+                enabled = !busy && !readOnly && draft.isNotBlank()
             ) { Text(if (busy) "Enviando…" else if (editingMessage == null) "Enviar" else "Guardar") }
             if (editingMessage != null || replyingTo != null) {
                 TextButton(onClick = { editingMessage = null; replyingTo = null; draft = "" }, enabled = !busy) {
@@ -371,33 +373,33 @@ private fun ChatMessageCard(
             if (message.isEdited) Text("Editado", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                 message.reactions.forEach { reaction ->
-                    TextButton(onClick = { onReact(reaction.emoji) }, enabled = !busy) {
+                    TextButton(onClick = { onReact(reaction.emoji) }, enabled = !busy && !readOnly) {
                         Text("${reaction.emoji} ${reaction.count}")
                     }
                 }
                 listOf("👍", "❤️", "😂", "👏", "🔥", "🎉", "🤔", "🙏", "😮").forEach { emoji ->
                     if (message.reactions.none { it.emoji == emoji }) {
-                        TextButton(onClick = { onReact(emoji) }, enabled = !busy) { Text(emoji) }
+                        TextButton(onClick = { onReact(emoji) }, enabled = !busy && !readOnly) { Text(emoji) }
                     }
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                if (!message.isDeleted) TextButton(onClick = onReply, enabled = !busy) { Text("Responder") }
+                if (!message.isDeleted) TextButton(onClick = onReply, enabled = !busy && !readOnly) { Text("Responder") }
                 if (ownMessage && ChatMessageRules.canEdit(message, message.authorUserId)) {
-                    TextButton(onClick = onEdit, enabled = !busy) { Text("Editar") }
+                    TextButton(onClick = onEdit, enabled = !busy && !readOnly) { Text("Editar") }
                 }
                 if (ownMessage || canModerate) {
-                    TextButton(onClick = onDelete, enabled = !busy && !message.isDeleted) { Text("Eliminar") }
+                    TextButton(onClick = onDelete, enabled = !busy && !readOnly && !message.isDeleted) { Text("Eliminar") }
                 }
                 if (canModerate && !message.isDeleted) {
-                    TextButton(onClick = onPin, enabled = !busy) { Text(if (message.isPinned) "Desfijar" else "Fijar") }
-                    TextButton(onClick = onAnnouncement, enabled = !busy) {
+                    TextButton(onClick = onPin, enabled = !busy && !readOnly) { Text(if (message.isPinned) "Desfijar" else "Fijar") }
+                    TextButton(onClick = onAnnouncement, enabled = !busy && !readOnly) {
                         Text(if (message.isAnnouncement) "Quitar comunicado" else "Comunicado")
                     }
                     if (!ownMessage && !message.authorIsAdmin) {
-                        TextButton(onClick = onMute, enabled = !busy) { Text("Silenciar 24 h") }
-                        TextButton(onClick = onBlock, enabled = !busy) { Text("Bloquear") }
-                        TextButton(onClick = onUnrestrict, enabled = !busy) { Text("Quitar restricción") }
+                        TextButton(onClick = onMute, enabled = !busy && !readOnly) { Text("Silenciar 24 h") }
+                        TextButton(onClick = onBlock, enabled = !busy && !readOnly) { Text("Bloquear") }
+                        TextButton(onClick = onUnrestrict, enabled = !busy && !readOnly) { Text("Quitar restricción") }
                     }
                 }
             }
