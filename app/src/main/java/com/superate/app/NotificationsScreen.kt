@@ -49,7 +49,7 @@ fun NotificationsScreen(
     var unreadCount by remember { mutableStateOf(0) }
 
     fun refresh() {
-        if (busy || readOnly) return
+        if (busy || isOfflineSession) return
         busy = true
         error = null
         scope.launch {
@@ -64,8 +64,8 @@ fun NotificationsScreen(
         }
     }
 
-    LaunchedEffect(readOnly) {
-        if (readOnly) {
+    LaunchedEffect(isOfflineSession) {
+        if (isOfflineSession) {
             notifications = emptyList()
             unreadCount = 0
             error = "Las notificaciones requieren conexión. Vuelve a conectarte para consultar la bandeja."
@@ -84,7 +84,7 @@ fun NotificationsScreen(
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Text("Notificaciones", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-        if (isReadOnly && !isOfflineSession) Text("Cuenta en modo de solo lectura.", color = MaterialTheme.colorScheme.error)
+        if (isReadOnly && !isOfflineSession) Text("Cuenta en modo de solo lectura: puedes consultar, pero no marcar notificaciones como leídas.", color = MaterialTheme.colorScheme.error)
             TextButtonCompat(onClick = onBack, label = "Volver")
         }
         Row(
