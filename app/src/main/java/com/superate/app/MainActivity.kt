@@ -574,6 +574,7 @@ private fun AuthenticatedScreen(
     var showAdminOperations by rememberSaveable { mutableStateOf(false) }
     var showGroupChat by rememberSaveable { mutableStateOf(false) }
     var showNotifications by rememberSaveable { mutableStateOf(false) }
+    var showAppFeedback by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(openNotifications) {
         if (openNotifications) {
             showNotifications = true
@@ -721,6 +722,11 @@ private fun AuthenticatedScreen(
         return
     }
 
+    if (showAppFeedback) {
+        AppFeedbackScreen(authService = authService, onBack = { showAppFeedback = false })
+        return
+    }
+
     if (showNotifications) {
         NotificationsScreen(
             authService = authService,
@@ -766,6 +772,11 @@ private fun AuthenticatedScreen(
                         label = { Text(if (chatUnreadCount > 0) "Chat grupal · ${chatUnreadCount.coerceAtMost(99)}" else "Chat grupal") },
                         selected = false,
                         onClick = { scope.launch { drawerState.close(); showGroupChat = true } }
+                    )
+                    NavigationDrawerItem(
+                        label = { Text("Enviar error o sugerencia") },
+                        selected = false,
+                        onClick = { scope.launch { drawerState.close(); showAppFeedback = true } }
                     )
                     NavigationDrawerItem(
                         label = { Text("Mis especialidades y solicitudes") },
