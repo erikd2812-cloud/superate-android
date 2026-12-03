@@ -228,6 +228,7 @@ private fun AuthenticationFlow(
             application = application,
             authService = application.authService,
             sessionRepository = sessionRepository,
+            sessionSnapshot = session!!,
             onSessionUpdated = { session = it },
             isOfflineSession = session!!.isOffline,
             accountState = session!!.accountState,
@@ -299,6 +300,7 @@ private fun AuthenticatedScreen(
     application: SuperateApplication,
     authService: SupabaseAuthService,
     sessionRepository: RoomSupabaseSessionRepository?,
+    sessionSnapshot: SessionSnapshot,
     onSessionUpdated: (SessionSnapshot) -> Unit,
     isOfflineSession: Boolean,
     accountState: AccountState,
@@ -449,12 +451,12 @@ private fun AuthenticatedScreen(
     }
 
     if (showMyAccount) {
-        MyAccountScreen(authService = authService, isReadOnly = readOnly, onBack = { showMyAccount = false })
+        MyAccountScreen(authService = authService, profilePhotoRepository = application.profilePhotoRepository, snapshot = sessionSnapshot, isReadOnly = readOnly, onBack = { showMyAccount = false })
         return
     }
 
     if (showAdminUsers && !readOnly) {
-        AdminUserProfilesScreen(authService = authService, onBack = { showAdminUsers = false })
+        AdminUserProfilesScreen(authService = authService, profilePhotoRepository = application.profilePhotoRepository, onBack = { showAdminUsers = false })
         return
     }
 
