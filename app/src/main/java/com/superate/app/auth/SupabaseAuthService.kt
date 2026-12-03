@@ -1068,7 +1068,7 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
     }
 
     suspend fun fetchAdminOperationList(rpcName: String, limit: Int = 200): org.json.JSONArray = withContext(Dispatchers.IO) {
-        val allowed = setOf("admin_list_specialty_requests", "admin_list_accreditations", "admin_list_device_sessions",
+        val allowed = setOf("admin_list_specialty_requests", "admin_list_registration_history", "admin_list_accreditations", "admin_list_device_sessions",
             "admin_list_audit_events", "admin_list_feedback", "admin_list_badge_resources", "admin_list_chat_messages")
         require(rpcName in allowed) { "Operación administrativa no válida." }
         val session = store.read() ?: throw IllegalStateException("La sesión ya no está disponible.")
