@@ -1,5 +1,7 @@
 package com.superate.app
 
+import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -22,9 +24,11 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -32,60 +36,136 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import com.superate.app.auth.SecureAuthStore
+import com.superate.app.auth.SupabaseAuthService
+import com.superate.app.auth.DeviceSessionInfo
+import com.superate.app.auth.DeviceSessionLimitException
 import com.superate.app.ui.theme.SuperateTheme
+import kotlinx.coroutines.launch
 
 private enum class AuthScreen {
-    WELCOME, LOGIN, REGISTER, RECOVERY, CATALOG
+    WELCOME, LOGIN, REGISTER, RECOVERY, CATALOG, AUTHENTICATED, PASSWORD_RESET, EMAIL_CONFIRMATION
 }
 
 class MainActivity : ComponentActivity() {
+    private val recoveryLink = mutableStateOf<String?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        recoveryLink.value = intent?.dataString
         setContent {
             SuperateTheme {
                 Surface(
                     modifier = Modifier.fillMaxSize(),
                     color = MaterialTheme.colorScheme.background
                 ) {
-                    AuthenticationFlow(application as SuperateApplication)
+                    AuthenticationFlow(application as SuperateApplication, recoveryLink.value)
                 }
             }
         }
     }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        recoveryLink.value = intent.dataString
+    }
 }
 
 @Composable
-private fun AuthenticationFlow(application: SuperateApplication) {
-    var screen by rememberSaveable { mutableStateOf(AuthScreen.WELCOME) }
+private fun AuthenticationFlow(application: SuperateApplication, recoveryLink: String?) {
+    val incomingUri = remember(recoveryLink) { recoveryLink?.let(Uri::parse) }
+    val incomingFlow = incomingUri?.takeIf { it.scheme == "superate" && it.host == "auth" }?.getQueryParameter("flow")
+    val incomingFragment = incomingUri?.fragment
+    val fragmentUri = remember(incomingFragment) {
+        if (incomingFragment.isNullOrBlank()) null else Uri.parse("https://auth-callback.invalid/?$incomingFragment")
+    }
+    val incomingAccessToken = incomingUri?.getQueryParameter("access_token")
+        ?: fragmentUri?.getQueryParameter("access_token")
+    val recoveryAccessToken = incomingAccessToken.takeIf { incomingFlow == "recovery" }
+    val confirmationAccessToken = incomingAccessToken.takeIf { incomingFlow == "confirmation" }
+    var screen by rememberSaveable(recoveryLink) {
+        mutableStateOf(
+            when (incomingFlow) {
+                "recovery" -> AuthScreen.PASSWORD_RESET
+                "confirmation" -> AuthScreen.EMAIL_CONFIRMATION
+                else -> AuthScreen.WELCOME
+            }
+        )
+    }
+    val authService = remember { SupabaseAuthService(SecureAuthStore(application)) }
+    var welcomeNotice by remember { mutableStateOf<String?>(null) }
+    var restoringSession by remember(recoveryLink) { mutableStateOf(incomingFlow == null) }
+
+    LaunchedEffect(authService, recoveryLink) {
+        if (incomingFlow == null) {
+            val restored = runCatching { authService.restoreSession() }.getOrDefault(false)
+            if (restored) screen = AuthScreen.AUTHENTICATED
+            restoringSession = false
+        } else {
+            restoringSession = false
+        }
+    }
 
     BackHandler(enabled = screen != AuthScreen.WELCOME) {
+        if (screen == AuthScreen.AUTHENTICATED) return@BackHandler
         screen = when (screen) {
-            AuthScreen.LOGIN, AuthScreen.REGISTER -> AuthScreen.WELCOME
-            AuthScreen.RECOVERY -> AuthScreen.LOGIN
-            AuthScreen.CATALOG -> AuthScreen.WELCOME
+            AuthScreen.LOGIN, AuthScreen.REGISTER, AuthScreen.CATALOG, AuthScreen.AUTHENTICATED ->
+                AuthScreen.WELCOME
+            AuthScreen.RECOVERY, AuthScreen.PASSWORD_RESET, AuthScreen.EMAIL_CONFIRMATION -> AuthScreen.LOGIN
             AuthScreen.WELCOME -> AuthScreen.WELCOME
         }
     }
 
-    when (screen) {
+    if (restoringSession) {
+        AuthPage(
+            title = "Comprobando sesión",
+            subtitle = "Verificando tu autorización y este dispositivo.",
+            onBack = {},
+            showBack = false
+        ) {
+            Text("Un momento…", style = MaterialTheme.typography.bodyMedium)
+        }
+    } else when (screen) {
         AuthScreen.WELCOME -> WelcomeScreen(
-            onLogin = { screen = AuthScreen.LOGIN },
+            notice = welcomeNotice,
+            onLogin = { welcomeNotice = null; screen = AuthScreen.LOGIN },
             onRegister = { screen = AuthScreen.REGISTER },
             onCatalog = { screen = AuthScreen.CATALOG }
         )
         AuthScreen.LOGIN -> LoginScreen(
+            authService = authService,
             onBack = { screen = AuthScreen.WELCOME },
-            onRecovery = { screen = AuthScreen.RECOVERY }
+            onRecovery = { screen = AuthScreen.RECOVERY },
+            onLoginSuccess = { welcomeNotice = null; screen = AuthScreen.AUTHENTICATED }
         )
         AuthScreen.REGISTER -> RegisterScreen(
+            authService = authService,
             onBack = { screen = AuthScreen.WELCOME }
         )
         AuthScreen.RECOVERY -> RecoveryScreen(
+            authService = authService,
             onBack = { screen = AuthScreen.LOGIN }
         )
         AuthScreen.CATALOG -> CatalogScreen(
             application = application,
             onBack = { screen = AuthScreen.WELCOME }
+        )
+        AuthScreen.AUTHENTICATED -> AuthenticatedScreen(
+            authService = authService,
+            isOfflineSession = authService.isOfflineSession(),
+            onBack = { screen = AuthScreen.WELCOME },
+            onLogout = { message -> welcomeNotice = message; screen = AuthScreen.WELCOME }
+        )
+        AuthScreen.PASSWORD_RESET -> PasswordResetScreen(
+            authService = authService,
+            accessToken = recoveryAccessToken,
+            onComplete = { screen = AuthScreen.LOGIN }
+        )
+        AuthScreen.EMAIL_CONFIRMATION -> EmailConfirmationScreen(
+            authService = authService,
+            accessToken = confirmationAccessToken,
+            onComplete = { screen = AuthScreen.LOGIN }
         )
     }
 }
@@ -95,6 +175,7 @@ private fun AuthPage(
     title: String,
     subtitle: String,
     onBack: () -> Unit,
+    showBack: Boolean = true,
     content: @Composable ColumnScope.() -> Unit
 ) {
     Column(
@@ -105,8 +186,10 @@ private fun AuthPage(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        TextButton(onClick = onBack, modifier = Modifier.align(Alignment.Start)) {
-            Text("← Volver")
+        if (showBack) {
+            TextButton(onClick = onBack, modifier = Modifier.align(Alignment.Start)) {
+                Text("← Volver")
+            }
         }
         Spacer(modifier = Modifier.height(12.dp))
         Text(
@@ -126,24 +209,19 @@ private fun AuthPage(
 
 @Composable
 private fun WelcomeScreen(
+    notice: String?,
     onLogin: () -> Unit,
     onRegister: () -> Unit,
     onCatalog: () -> Unit
 ) {
     Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(28.dp),
+        modifier = Modifier.fillMaxSize().padding(28.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
+        Text("Supérate", style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold)
         Text(
-            text = "Supérate",
-            style = MaterialTheme.typography.displaySmall,
-            fontWeight = FontWeight.Bold
-        )
-        Text(
-            text = "El límite está en seguir creciendo",
+            "El límite está en seguir creciendo",
             style = MaterialTheme.typography.bodyLarge,
             modifier = Modifier.padding(top = 8.dp, bottom = 40.dp)
         )
@@ -155,14 +233,19 @@ private fun WelcomeScreen(
             Text("Iniciar sesión")
         }
         Spacer(modifier = Modifier.height(12.dp))
-        androidx.compose.material3.OutlinedButton(
-            onClick = onRegister,
-            modifier = Modifier.fillMaxWidth()
-        ) {
+        OutlinedButton(onClick = onRegister, modifier = Modifier.fillMaxWidth()) {
             Text("Crear una cuenta")
         }
+        notice?.let {
+            Text(
+                it,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 20.dp)
+            )
+        }
         Text(
-            text = "Tu crecimiento comienza aquí",
+            "Tu crecimiento comienza aquí",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(top = 36.dp)
@@ -172,72 +255,116 @@ private fun WelcomeScreen(
 
 @Composable
 private fun LoginScreen(
+    authService: SupabaseAuthService,
     onBack: () -> Unit,
-    onRecovery: () -> Unit
+    onRecovery: () -> Unit,
+    onLoginSuccess: () -> Unit
 ) {
-    var username by remember { mutableStateOf("") }
-    var password by remember { mutableStateOf("") }
+    var username by rememberSaveable { mutableStateOf("") }
+    var password by rememberSaveable { mutableStateOf("") }
     var message by remember { mutableStateOf<String?>(null) }
     var messageIsError by remember { mutableStateOf(true) }
+    var busy by remember { mutableStateOf(false) }
+    var sessionsToDisconnect by remember { mutableStateOf<List<DeviceSessionInfo>>(emptyList()) }
+    val scope = rememberCoroutineScope()
 
-    AuthPage(
-        title = "Bienvenido",
-        subtitle = "Inicia sesión con tu nombre de usuario.",
-        onBack = onBack
-    ) {
+    suspend fun attemptLogin(disconnectSessionId: String? = null) {
+        busy = true
+        message = null
+        try {
+            authService.login(username, password, disconnectSessionId)
+            sessionsToDisconnect = emptyList()
+            messageIsError = false
+            message = "Sesión iniciada y dispositivo autorizado."
+            onLoginSuccess()
+        } catch (error: Exception) {
+            messageIsError = true
+            if (error is DeviceSessionLimitException) {
+                sessionsToDisconnect = error.activeSessions
+                message = error.message
+            } else {
+                message = error.message ?: "No se pudo iniciar sesión."
+            }
+        } finally {
+            busy = false
+        }
+    }
+
+    AuthPage("Bienvenido", "Inicia sesión con tu nombre de usuario.", onBack) {
         OutlinedTextField(
             value = username,
-            onValueChange = { username = it; message = null },
+            onValueChange = { username = it; message = null; sessionsToDisconnect = emptyList() },
             label = { Text("Nombre de usuario") },
             singleLine = true,
+            enabled = !busy,
             modifier = Modifier.fillMaxWidth()
         )
         Spacer(modifier = Modifier.height(12.dp))
         OutlinedTextField(
             value = password,
-            onValueChange = { password = it; message = null },
+            onValueChange = { password = it; message = null; sessionsToDisconnect = emptyList() },
             label = { Text("Contraseña") },
             singleLine = true,
+            enabled = !busy,
             visualTransformation = PasswordVisualTransformation(),
             modifier = Modifier.fillMaxWidth()
         )
-        TextButton(
-            onClick = onRecovery,
-            modifier = Modifier.align(Alignment.End)
-        ) {
+        TextButton(onClick = onRecovery, enabled = !busy, modifier = Modifier.align(Alignment.End)) {
             Text("¿Olvidaste tu contraseña?")
         }
         Button(
             onClick = {
                 val validationError = AuthValidation.validateLogin(username, password)
-                messageIsError = validationError != null
-                message = validationError
-                    ?: "Los datos están completos, pero el servicio de autenticación aún no está conectado. No se ha iniciado ninguna sesión."
+                if (validationError != null) {
+                    messageIsError = true
+                    message = validationError
+                } else {
+                    scope.launch { attemptLogin() }
+                }
             },
+            enabled = !busy,
             modifier = Modifier.fillMaxWidth()
         ) {
-            Text("Iniciar sesión")
+            Text(if (busy) "Conectando…" else "Iniciar sesión")
         }
         message?.let {
             Text(
-                text = it,
+                it,
                 color = if (messageIsError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
                 style = MaterialTheme.typography.bodySmall,
                 modifier = Modifier.padding(top = 16.dp)
             )
         }
+        if (sessionsToDisconnect.isNotEmpty()) {
+            Text(
+                "Para continuar, selecciona expresamente el dispositivo que deseas desconectar:",
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.padding(top = 18.dp)
+            )
+            sessionsToDisconnect.forEach { session ->
+                OutlinedButton(
+                    onClick = { scope.launch { attemptLogin(session.sessionId) } },
+                    enabled = !busy,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Desconectar ${session.deviceLabel}")
+                }
+            }
+        }
     }
 }
 
 @Composable
-private fun RegisterScreen(onBack: () -> Unit) {
-    var fullName by remember { mutableStateOf("") }
-    var username by remember { mutableStateOf("") }
-    var email by remember { mutableStateOf("") }
-    var password by remember { mutableStateOf("") }
-    var confirmation by remember { mutableStateOf("") }
+private fun RegisterScreen(authService: SupabaseAuthService, onBack: () -> Unit) {
+    var fullName by rememberSaveable { mutableStateOf("") }
+    var username by rememberSaveable { mutableStateOf("") }
+    var email by rememberSaveable { mutableStateOf("") }
+    var password by rememberSaveable { mutableStateOf("") }
+    var confirmation by rememberSaveable { mutableStateOf("") }
     var message by remember { mutableStateOf<String?>(null) }
     var messageIsError by remember { mutableStateOf(true) }
+    var busy by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
 
     AuthPage(
         title = "Crear cuenta",
@@ -249,6 +376,7 @@ private fun RegisterScreen(onBack: () -> Unit) {
             onValueChange = { fullName = it; message = null },
             label = { Text("Nombre completo") },
             singleLine = true,
+            enabled = !busy,
             modifier = Modifier.fillMaxWidth()
         )
         Spacer(modifier = Modifier.height(10.dp))
@@ -257,6 +385,7 @@ private fun RegisterScreen(onBack: () -> Unit) {
             onValueChange = { username = it; message = null },
             label = { Text("Nombre de usuario") },
             singleLine = true,
+            enabled = !busy,
             modifier = Modifier.fillMaxWidth()
         )
         Spacer(modifier = Modifier.height(10.dp))
@@ -265,6 +394,7 @@ private fun RegisterScreen(onBack: () -> Unit) {
             onValueChange = { email = it; message = null },
             label = { Text("Correo electrónico") },
             singleLine = true,
+            enabled = !busy,
             modifier = Modifier.fillMaxWidth()
         )
         Spacer(modifier = Modifier.height(10.dp))
@@ -273,6 +403,7 @@ private fun RegisterScreen(onBack: () -> Unit) {
             onValueChange = { password = it; message = null },
             label = { Text("Contraseña (mínimo 8 caracteres)") },
             singleLine = true,
+            enabled = !busy,
             visualTransformation = PasswordVisualTransformation(),
             modifier = Modifier.fillMaxWidth()
         )
@@ -282,6 +413,7 @@ private fun RegisterScreen(onBack: () -> Unit) {
             onValueChange = { confirmation = it; message = null },
             label = { Text("Confirmar contraseña") },
             singleLine = true,
+            enabled = !busy,
             visualTransformation = PasswordVisualTransformation(),
             modifier = Modifier.fillMaxWidth()
         )
@@ -291,17 +423,33 @@ private fun RegisterScreen(onBack: () -> Unit) {
                 val validationError = AuthValidation.validateRegistration(
                     fullName, username, email, password, confirmation
                 )
-                messageIsError = validationError != null
-                message = validationError
-                    ?: "Los datos son válidos. El registro y su envío para aprobación estarán disponibles al conectar el backend. No se ha creado ninguna cuenta."
+                if (validationError != null) {
+                    messageIsError = true
+                    message = validationError
+                } else {
+                    busy = true
+                    message = null
+                    scope.launch {
+                        try {
+                            message = authService.register(fullName, username, email, password)
+                            messageIsError = false
+                        } catch (error: Exception) {
+                            messageIsError = true
+                            message = error.message ?: "No se pudo enviar el registro."
+                        } finally {
+                            busy = false
+                        }
+                    }
+                }
             },
+            enabled = !busy,
             modifier = Modifier.fillMaxWidth()
         ) {
-            Text("Enviar solicitud de registro")
+            Text(if (busy) "Enviando…" else "Enviar solicitud de registro")
         }
         message?.let {
             Text(
-                text = it,
+                it,
                 color = if (messageIsError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
                 style = MaterialTheme.typography.bodySmall,
                 modifier = Modifier.padding(top = 16.dp)
@@ -311,10 +459,12 @@ private fun RegisterScreen(onBack: () -> Unit) {
 }
 
 @Composable
-private fun RecoveryScreen(onBack: () -> Unit) {
-    var account by remember { mutableStateOf("") }
+private fun RecoveryScreen(authService: SupabaseAuthService, onBack: () -> Unit) {
+    var account by rememberSaveable { mutableStateOf("") }
     var message by remember { mutableStateOf<String?>(null) }
     var messageIsError by remember { mutableStateOf(true) }
+    var busy by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
 
     AuthPage(
         title = "Recuperar acceso",
@@ -326,27 +476,232 @@ private fun RecoveryScreen(onBack: () -> Unit) {
             onValueChange = { account = it; message = null },
             label = { Text("Usuario o correo electrónico") },
             singleLine = true,
+            enabled = !busy,
             modifier = Modifier.fillMaxWidth()
         )
         Spacer(modifier = Modifier.height(18.dp))
         Button(
             onClick = {
                 val validationError = AuthValidation.validateRecovery(account)
-                messageIsError = validationError != null
-                message = validationError
-                    ?: "El servicio de recuperación aún no está conectado. No se ha enviado ninguna solicitud."
+                if (validationError != null) {
+                    messageIsError = true
+                    message = validationError
+                } else {
+                    busy = true
+                    message = null
+                    scope.launch {
+                        try {
+                            message = authService.recover(account)
+                            messageIsError = false
+                        } catch (error: Exception) {
+                            messageIsError = true
+                            message = error.message ?: "No se pudo procesar la solicitud."
+                        } finally {
+                            busy = false
+                        }
+                    }
+                }
             },
+            enabled = !busy,
             modifier = Modifier.fillMaxWidth()
         ) {
-            Text("Continuar")
+            Text(if (busy) "Enviando…" else "Continuar")
         }
         message?.let {
             Text(
-                text = it,
+                it,
                 color = if (messageIsError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
                 style = MaterialTheme.typography.bodySmall,
                 modifier = Modifier.padding(top = 16.dp)
             )
+        }
+    }
+}
+
+@Composable
+private fun AuthenticatedScreen(
+    authService: SupabaseAuthService,
+    isOfflineSession: Boolean,
+    onBack: () -> Unit,
+    onLogout: (String) -> Unit
+) {
+    var busy by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+
+    AuthPage(
+        title = "Sesión iniciada",
+        subtitle = if (isOfflineSession) "Autorización offline verificada en este dispositivo." else "Tu cuenta y este dispositivo han sido autorizados por Supabase.",
+        onBack = onBack,
+        showBack = false
+    ) {
+        Text(
+            if (isOfflineSession) {
+                "Estás trabajando sin conexión con un permiso firmado y limitado a siete días. Las acciones que requieren al servidor permanecerán bloqueadas hasta recuperar la conexión."
+            } else {
+                "La sesión está activa. Las funciones de usuario se habilitarán en las siguientes entregas de la Fase 2 y Fase 3."
+            },
+            style = MaterialTheme.typography.bodyMedium
+        )
+        Spacer(modifier = Modifier.height(20.dp))
+        Button(
+            onClick = {
+                busy = true
+                scope.launch {
+                    try {
+                        val logoutMessage = authService.logout()
+                        onLogout(logoutMessage)
+                    } catch (error: Exception) {
+                        message = error.message ?: "No se pudo cerrar la sesión."
+                    } finally {
+                        busy = false
+                    }
+                }
+            },
+            enabled = !busy,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text(if (busy) "Cerrando…" else "Cerrar sesión")
+        }
+        message?.let {
+            Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 12.dp))
+        }
+    }
+}
+ 
+@Composable
+private fun PasswordResetScreen(
+    authService: SupabaseAuthService,
+    accessToken: String?,
+    onComplete: () -> Unit
+) {
+    var password by rememberSaveable { mutableStateOf("") }
+    var confirmation by rememberSaveable { mutableStateOf("") }
+    var message by remember { mutableStateOf<String?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    var completed by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+
+    AuthPage(
+        title = "Nueva contraseña",
+        subtitle = "Establece una contraseña nueva para tu cuenta.",
+        onBack = onComplete
+    ) {
+        if (accessToken == null) {
+            Text(
+                "El enlace no es válido o ha caducado. Solicita uno nuevo desde Recuperar acceso.",
+                color = MaterialTheme.colorScheme.error
+            )
+        } else if (!completed) {
+            OutlinedTextField(
+                value = password,
+                onValueChange = { password = it; message = null },
+                label = { Text("Nueva contraseña") },
+                singleLine = true,
+                enabled = !busy,
+                visualTransformation = PasswordVisualTransformation(),
+                modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(modifier = Modifier.height(10.dp))
+            OutlinedTextField(
+                value = confirmation,
+                onValueChange = { confirmation = it; message = null },
+                label = { Text("Confirmar contraseña") },
+                singleLine = true,
+                enabled = !busy,
+                visualTransformation = PasswordVisualTransformation(),
+                modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(modifier = Modifier.height(18.dp))
+            Button(
+                onClick = {
+                    val validation = when {
+                        password.length < 8 -> "La contraseña debe tener al menos 8 caracteres."
+                        password.none { it.isLetter() } || password.none { it.isDigit() } ->
+                            "La contraseña debe incluir al menos una letra y un número."
+                        password != confirmation -> "Las contraseñas no coinciden."
+                        else -> null
+                    }
+                    if (validation != null) {
+                        message = validation
+                    } else {
+                        busy = true
+                        scope.launch {
+                            try {
+                                message = authService.updatePassword(accessToken, password)
+                                completed = true
+                            } catch (error: Exception) {
+                                message = error.message ?: "No se pudo actualizar la contraseña."
+                            } finally {
+                                busy = false
+                            }
+                        }
+                    }
+                },
+                enabled = !busy,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(if (busy) "Actualizando…" else "Guardar nueva contraseña")
+            }
+        }
+        message?.let {
+            Text(
+                it,
+                color = if (completed) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.padding(top = 16.dp)
+            )
+        }
+        if (completed || accessToken == null) {
+            Spacer(modifier = Modifier.height(12.dp))
+            OutlinedButton(onClick = onComplete, modifier = Modifier.fillMaxWidth()) {
+                Text("Volver al inicio de sesión")
+            }
+        }
+    }
+}
+
+
+@Composable
+private fun EmailConfirmationScreen(
+    authService: SupabaseAuthService,
+    accessToken: String?,
+    onComplete: () -> Unit
+) {
+    var message by remember { mutableStateOf("Verificando el correo…") }
+    var isError by remember { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(true) }
+    androidx.compose.runtime.LaunchedEffect(accessToken) {
+        if (accessToken == null) {
+            message = "El enlace de confirmación no es válido o ha caducado. Revisa el correo e inténtalo de nuevo."
+            isError = true
+            busy = false
+        } else {
+            try {
+                message = authService.confirmEmail(accessToken)
+                isError = false
+            } catch (error: Exception) {
+                message = error.message ?: "No se pudo verificar el correo."
+                isError = true
+            } finally {
+                busy = false
+            }
+        }
+    }
+
+    AuthPage(
+        title = "Confirmación de correo",
+        subtitle = "Estamos verificando la dirección de correo asociada a tu cuenta.",
+        onBack = onComplete
+    ) {
+        Text(
+            message,
+            color = if (isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+            style = MaterialTheme.typography.bodyMedium
+        )
+        Spacer(modifier = Modifier.height(20.dp))
+        OutlinedButton(onClick = onComplete, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
+            Text("Volver al inicio de sesión")
         }
     }
 }

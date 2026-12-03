@@ -28,7 +28,7 @@ class CatalogSnapshotValidatorTest {
     }
 
     @Test fun acceptsCompleteOfficialSnapshot() {
-        val report = CatalogSnapshotValidator.validate(validSnapshot())
+        val report = CatalogSnapshotValidator.validate(validSnapshot(), CatalogSnapshotValidator.OFFICIAL_SEED_EXPECTATION)
         assertTrue(report.errors.joinToString(), report.isValid)
     }
 
@@ -55,10 +55,31 @@ class CatalogSnapshotValidatorTest {
     @Test fun rejectsIncompleteCatalog() {
         val snapshot = validSnapshot()
         val report = CatalogSnapshotValidator.validate(
-            snapshot.copy(specialties = snapshot.specialties.dropLast(1))
+            snapshot.copy(specialties = snapshot.specialties.dropLast(1)),
+            CatalogSnapshotValidator.OFFICIAL_SEED_EXPECTATION
         )
         assertFalse(report.isValid)
         assertTrue(report.errors.any { it.contains("519 especialidades") })
+    }
+
+
+    @Test fun acceptsRemoteCatalogGrowthWhenCodesAndBadgesMatch() {
+        val original = validSnapshot()
+        val added = Specialty(
+            id = "id-520",
+            code = "AB001",
+            name = "Nueva especialidad",
+            category = original.specialties.first().category,
+            level = "I",
+            prerequisiteCodes = emptyList(),
+            badgeAssetName = "AB001.jpg"
+        )
+        val expanded = original.copy(
+            specialties = original.specialties + added,
+            availableBadgeFiles = original.availableBadgeFiles + "AB001.jpg"
+        )
+        val report = CatalogSnapshotValidator.validate(expanded)
+        assertTrue(report.errors.joinToString(), report.isValid)
     }
 
     @Test fun rejectsMissingBadgeFile() {

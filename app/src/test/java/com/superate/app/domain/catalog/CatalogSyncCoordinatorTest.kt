@@ -4,6 +4,7 @@ import com.superate.app.domain.model.Specialty
 import com.superate.app.domain.repository.SpecialtyRepository
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
+import java.util.concurrent.atomic.AtomicInteger
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -57,6 +58,27 @@ class CatalogSyncCoordinatorTest {
         assertTrue(repository.replaced)
     }
 
+
+    @Test fun doesNotPublishCatalogIfSignedManifestChangesDuringSync() = kotlinx.coroutines.runBlocking {
+        val snapshot = validCatalog()
+        val entries = snapshot.specialties.map { BadgeManifestEntry(it.code, "a".repeat(64)) }
+        val original = SignedBadgeManifest(snapshot.version, entries, byteArrayOf(1))
+        val changed = original.copy(catalogVersion = snapshot.version + 1)
+        val remote = FakeRemote(listOf(original, changed), snapshot)
+        val repository = FakeRepository()
+        val coordinator = CatalogSyncCoordinator(
+            remote,
+            BadgeManifestVerifier(BadgeManifestSignatureVerifier { _, _ -> true }),
+            FakeCache(),
+            repository
+        )
+
+        val result = coordinator.synchronize()
+
+        assertTrue(result is CatalogSyncResult.Failed)
+        assertFalse(repository.replaced)
+    }
+
     private fun validCatalog(): CatalogSnapshot {
         val levels = listOf("I", "II", "III", "IV", "V")
         val specialties = (1..519).map { index ->
@@ -75,14 +97,21 @@ class CatalogSyncCoordinatorTest {
     }
 
     private class FakeRemote(
-        private val manifest: SignedBadgeManifest,
+        private val manifests: List<SignedBadgeManifest>,
         private val snapshot: CatalogSnapshot
     ) : CatalogRemoteDataSource {
-        var downloadCount = 0
-        override suspend fun fetchSignedBadgeManifest() = manifest
-        override suspend fun fetchCatalogSnapshot() = snapshot
-        override suspend fun downloadBadge(specialtyCode: String): ByteArray {
-            downloadCount++
+        constructor(manifest: SignedBadgeManifest, snapshot: CatalogSnapshot) : this(listOf(manifest), snapshot)
+        private val downloads = AtomicInteger()
+        val downloadCount: Int get() = downloads.get()
+        private var manifestIndex = 0
+        override suspend fun fetchSignedBadgeManifest(): SignedBadgeManifest {
+            val result = manifests[minOf(manifestIndex, manifests.lastIndex)]
+            manifestIndex++
+            return result
+        }
+        override suspend fun fetchCatalogSnapshot(catalogVersion: Long) = snapshot
+        override suspend fun downloadBadge(specialtyCode: String, catalogVersion: Long): ByteArray {
+            downloads.incrementAndGet()
             return byteArrayOf(1, 2, 3)
         }
     }

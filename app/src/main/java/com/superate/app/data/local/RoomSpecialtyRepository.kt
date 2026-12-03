@@ -70,6 +70,7 @@ class RoomSpecialtyRepository(
         prerequisiteCodes = JSONArray(prerequisiteCodes).let { json ->
             List(json.length()) { index -> json.getString(index) }
         },
-        badgeAssetName = badgeAssetName
+        badgeAssetName = badgeAssetName,
+        catalogVersion = catalogVersion
     )
 }

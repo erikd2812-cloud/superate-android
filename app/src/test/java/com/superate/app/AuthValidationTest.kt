@@ -13,8 +13,8 @@ class AuthValidationTest {
 
     @Test fun registrationRejectsMissingAndMalformedFields() {
         assertEquals("Introduce tu nombre completo.", AuthValidation.validateRegistration("", "erik", "e@x.com", "secret123", "secret123"))
-        assertEquals("El nombre de usuario debe tener entre 3 y 24 caracteres.", AuthValidation.validateRegistration("Erik D", "ab", "e@x.com", "secret123", "secret123"))
-        assertEquals("El usuario solo puede contener letras, números, punto, guion y guion bajo.", AuthValidation.validateRegistration("Erik D", "erik name", "e@x.com", "secret123", "secret123"))
+        assertEquals("El nombre de usuario debe tener entre 3 y 20 caracteres.", AuthValidation.validateRegistration("Erik D", "ab", "e@x.com", "secret123", "secret123"))
+        assertEquals("El usuario solo puede contener letras, números y guion bajo.", AuthValidation.validateRegistration("Erik D", "erik-name", "e@x.com", "secret123", "secret123"))
         assertEquals("Introduce un correo electrónico válido.", AuthValidation.validateRegistration("Erik D", "erik", "not-an-email", "secret123", "secret123"))
     }
 

@@ -39,22 +39,24 @@ class CatalogSeedLoader(
             specialties = specialties,
             availableBadgeFiles = specialties.mapNotNull { it.badgeAssetName }.toSet()
         )
-        val validation = CatalogSnapshotValidator.validate(snapshot)
+        val validation = CatalogSnapshotValidator.validate(snapshot, CatalogSnapshotValidator.OFFICIAL_SEED_EXPECTATION)
         require(validation.isValid) {
             "El catálogo inicial incluido en la APK no superó la validación: " +
                 validation.errors.joinToString(" ")
         }
 
         val localVersion = repository.currentCatalogVersion()
-        if (localVersion == null) {
-            repository.replaceCatalog(snapshot)
-        }
-        // Never overwrite a newer locally cached badge set with older packaged assets.
+        // Install the complete versioned badge directory before Room switches its catalog rows.
+        // A crash before the Room transaction leaves only an unused directory; the old catalog
+        // continues reading its own version. A crash after the transaction finds the new directory.
         if (localVersion == null || localVersion <= snapshot.version) {
             badgeAssetStore.installBundledBadgeBundles(
                 catalogVersion = snapshot.version,
                 expectedCodes = specialties.map { it.code }.toSet()
             )
+            if (localVersion == null || localVersion < snapshot.version) {
+                repository.replaceCatalog(snapshot)
+            }
         }
     }
 }

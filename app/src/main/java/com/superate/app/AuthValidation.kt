@@ -23,9 +23,9 @@ object AuthValidation {
         confirmation: String
     ): String? = when {
         fullName.trim().length < 2 -> "Introduce tu nombre completo."
-        username.trim().length !in 3..24 -> "El nombre de usuario debe tener entre 3 y 24 caracteres."
-        !username.trim().matches(Regex("^[A-Za-z0-9._-]+$")) ->
-            "El usuario solo puede contener letras, números, punto, guion y guion bajo."
+        username.trim().length !in 3..20 -> "El nombre de usuario debe tener entre 3 y 20 caracteres."
+        !username.trim().matches(Regex("^[A-Za-z0-9_]+$")) ->
+            "El usuario solo puede contener letras, números y guion bajo."
         !emailPattern.matches(email.trim()) -> "Introduce un correo electrónico válido."
         password.length < 8 -> "La contraseña debe tener al menos 8 caracteres."
         password.none { it.isLetter() } || password.none { it.isDigit() } ->
