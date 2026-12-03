@@ -26,7 +26,11 @@ class ProfilePhotoRepository(
         val cachedKey = readEncryptedText(keyFile)
 
         try {
-            val downloaded = remote.downloadWithKey(userId)
+            var downloaded = remote.downloadWithKey(userId, cachedKey)
+            if (downloaded?.notModified == true) {
+                readCachedPhoto(localFile)?.let { return@withContext it }
+                downloaded = remote.downloadWithKey(userId)
+            }
             if (downloaded == null) {
                 localFile.delete()
                 keyFile.delete()
