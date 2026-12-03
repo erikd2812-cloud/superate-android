@@ -90,7 +90,7 @@ class RoomSupabaseSessionRepository(
         authService.syncSession(storedAuthSession, identityStore.deviceId())
         val offlineLease = runCatching { authService.issueOfflineLease() }.getOrNull()
         deviceSessionRemote.list().forEach { record ->
-            val lease = if (record.sessionId == registered.sessionId) offlineLease else null
+            val lease = if (record.sessionId == registered.sessionId) offlineLease ?: authService.currentOfflineLease() else null
             deviceSessionDao.upsert(record.toEntity(role, lease))
         }
         if (offlineLease != null) deviceSessionDao.upsert(registered.toEntity(role, offlineLease))
