@@ -1,8 +1,13 @@
 package com.superate.app
 
 import android.app.Application
+import android.app.NotificationChannel
+import android.app.NotificationManager
 import android.os.Build
+import com.google.firebase.FirebaseApp
+import com.google.firebase.FirebaseOptions
 import com.superate.app.data.local.BadgeAssetStore
+import com.superate.app.data.local.BundledBrandingAssetStore
 import com.superate.app.data.local.CatalogSeedLoader
 import com.superate.app.auth.SecureAuthStore
 import com.superate.app.auth.SupabaseAuthService
@@ -39,8 +44,14 @@ class SuperateApplication : Application() {
         RoomSpecialtyRepository(database)
     }
 
+    val chatMessageCacheDao by lazy { database.chatMessageCacheDao() }
+
     val outboxRepository: RoomOutboxRepository by lazy {
         RoomOutboxRepository(database.outboxDao())
+    }
+
+    val brandingAssetStore: BundledBrandingAssetStore by lazy {
+        BundledBrandingAssetStore(this)
     }
 
     val badgeAssetStore: BadgeAssetStore by lazy {
@@ -57,6 +68,32 @@ class SuperateApplication : Application() {
     }
 
     suspend fun synchronizeCatalog() = catalogSyncCoordinator.synchronize()
+
+    private fun initializePush() {
+        val firebaseAppId = if (BuildConfig.DEBUG) BuildConfig.FIREBASE_DEBUG_APP_ID else BuildConfig.FIREBASE_APP_ID
+        if (BuildConfig.FIREBASE_API_KEY.isNotBlank() &&
+            firebaseAppId.isNotBlank() &&
+            BuildConfig.FIREBASE_PROJECT_ID.isNotBlank() &&
+            BuildConfig.FIREBASE_MESSAGING_SENDER_ID.isNotBlank() &&
+            FirebaseApp.getApps(this).isEmpty()
+        ) {
+            val options = FirebaseOptions.Builder()
+                .setApiKey(BuildConfig.FIREBASE_API_KEY)
+                .setApplicationId(firebaseAppId)
+                .setProjectId(BuildConfig.FIREBASE_PROJECT_ID)
+                .setGcmSenderId(BuildConfig.FIREBASE_MESSAGING_SENDER_ID)
+                .build()
+            FirebaseApp.initializeApp(this, options)
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val channel = NotificationChannel(
+                "superate_updates",
+                "Avisos de Supérate",
+                NotificationManager.IMPORTANCE_DEFAULT
+            ).apply { description = "Avisos de solicitudes y comunicados oficiales." }
+            getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
+        }
+    }
 
     /** Null until the isolated development URL and publishable key are supplied at build time. */
     val supabaseClient: SupabaseClient? by lazy {
@@ -124,7 +161,9 @@ class SuperateApplication : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        initializePush()
         applicationScope.launch {
+            brandingAssetStore.installBundledAssets()
             runCatching {
                 CatalogSeedLoader(this@SuperateApplication, specialtyRepository, badgeAssetStore).seedIfEmpty()
             }
