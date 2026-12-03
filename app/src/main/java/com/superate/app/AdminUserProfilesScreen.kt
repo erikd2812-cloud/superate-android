@@ -438,7 +438,7 @@ private fun AdminUserProfileCard(
     var bitmap by remember(user.userId) { mutableStateOf<Bitmap?>(null) }
     LaunchedEffect(user.userId) {
         runCatching {
-            val bytes = authService.downloadProfilePhoto(user.userId) ?: return@runCatching
+            val bytes = profilePhotoRepository.loadPhoto(user.userId) ?: return@runCatching
             bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
         }
     }
