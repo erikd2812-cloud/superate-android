@@ -621,6 +621,24 @@ private fun AuthenticatedScreen(
     ) {
         TextButton(onClick = { scope.launch { drawerState.open() } }, enabled = !busy) { Text("☰ Menú") }
         if (accountReadOnly && !offline) Text("Tu cuenta está suspendida. Puedes consultar la información, pero no realizar cambios.", color = MaterialTheme.colorScheme.error)
+        if (offline) {
+            Text("Sin conexión: las modificaciones están pausadas y solo se muestra la información local.", color = MaterialTheme.colorScheme.primary)
+            OutlinedButton(
+                onClick = {
+                    scope.launch {
+                        busy = true
+                        message = null
+                        val result = sessionRepository?.refreshSession()
+                        result?.onSuccess(onSessionUpdated)
+                        result?.onFailure { message = it.message ?: "No se pudo restablecer la conexión." }
+                        busy = false
+                    }
+                },
+                enabled = !busy && sessionRepository != null,
+                modifier = Modifier.fillMaxWidth()
+            ) { Text(if (busy) "Comprobando…" else "Reintentar conexión") }
+        }
+        message?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
