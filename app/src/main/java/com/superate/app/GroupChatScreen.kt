@@ -82,13 +82,13 @@ fun GroupChatScreen(
     var initialPositioned by remember { mutableStateOf(false) }
     var scrollToBottomAfterUpdate by remember { mutableStateOf(false) }
 
-    LaunchedEffect(repository, readOnly) {
-        if (!readOnly) {
+    LaunchedEffect(repository, isOfflineSession) {
+        if (!isOfflineSession) {
             runCatching {
                 val page = repository.refreshLatest()
                 olderCursor = page.nextOlderCursor
                 hasMore = page.hasMore
-                repository.markRead()
+                if (!readOnly) repository.markRead()
                 unreadCount = repository.unreadCount()
             }.onFailure { error = it.message ?: "No se pudo cargar el chat." }
             canModerate = runCatching { authService.fetchChatPermissionLevel() >= 2 }.getOrDefault(false)
@@ -119,8 +119,8 @@ fun GroupChatScreen(
         }
     }
 
-    DisposableEffect(repository, readOnly) {
-        val realtime = if (readOnly) null else ChatRealtimeClient().start(
+    DisposableEffect(repository, isOfflineSession) {
+        val realtime = if (isOfflineSession) null else ChatRealtimeClient().start(
             tokenProvider = { authService.chatSessionCredentials().accessToken },
             onChange = {
                 scope.launch {
@@ -131,7 +131,7 @@ fun GroupChatScreen(
                         if (wasAtBottom) {
                             kotlinx.coroutines.yield()
                             if (listState.layoutInfo.totalItemsCount > 0) listState.animateScrollToItem(listState.layoutInfo.totalItemsCount - 1)
-                            repository.markRead()
+                            if (!readOnly) repository.markRead()
                         }
                         unreadCount = repository.unreadCount()
                     }.onFailure { error = it.message ?: "Se perdió la sincronización del chat." }
@@ -143,7 +143,7 @@ fun GroupChatScreen(
     }
 
     fun runAction(action: suspend () -> Unit) {
-        if (busy) return
+        if (busy || readOnly) return
         busy = true
         error = null
         scope.launch {
@@ -170,7 +170,7 @@ fun GroupChatScreen(
             Column(horizontalAlignment = Alignment.End) {
                 Text("Chat grupal", style = MaterialTheme.typography.titleLarge)
                 Text(
-                    if (readOnly) "Historial local" else if (realtimeConnected) "En tiempo real" else "Reconectando…",
+                    if (isOfflineSession) "Historial local" else if (isReadOnly) "Solo lectura" else if (realtimeConnected) "En tiempo real" else "Reconectando…",
                     style = MaterialTheme.typography.labelSmall,
                     color = if (realtimeConnected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -200,7 +200,7 @@ fun GroupChatScreen(
                         }
                     }
                 },
-                enabled = !busy && !loadingOlder && !readOnly
+                enabled = !busy && !loadingOlder && !isOfflineSession
             ) { Text(if (loadingOlder) "Cargando…" else "Cargar mensajes anteriores") }
         }
         LazyColumn(
