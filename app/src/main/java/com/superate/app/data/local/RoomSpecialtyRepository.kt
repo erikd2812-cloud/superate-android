@@ -9,6 +9,7 @@ import com.superate.app.domain.model.Specialty
 import com.superate.app.domain.repository.SpecialtyRepository
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.first
 import org.json.JSONArray
 
 class RoomSpecialtyRepository(
@@ -44,7 +45,7 @@ class RoomSpecialtyRepository(
         require(snapshot.version >= currentVersion) {
             "La versión recibida es anterior al catálogo local."
         }
-        if (snapshot.version == currentVersion) return
+        if (snapshot.version == currentVersion && levelDao.observeCodes().first().toSet() == snapshot.availableLevels) return
 
         val rows = snapshot.specialties.map { specialty ->
             SpecialtyEntity(
