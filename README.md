@@ -6,52 +6,72 @@ Aplicación Android nativa de Supérate.
 
 ## Estado
 
-Base técnica en desarrollo. La compilación de desarrollo y las pruebas automatizadas deben pasar antes de considerar validada esta base. Todavía no es una APK de distribución.
+Integración de las fases 3 y 4 en auditoría dentro de la Fase 5.1. No considerar esta rama una APK de distribución ni iniciar pruebas físicas/E2E hasta que la integración completa, el backend y el CI estén aprobados.
 
 ## Arquitectura
 
-- Kotlin y Jetpack Compose.
-- Android mínimo: API 28 (Android 9).
-- Room para persistencia local y SQLCipher para cifrado de la base de datos.
-- Clave de cifrado protegida mediante Android Keystore.
-- Separación por capas: presentación, dominio, repositorios y fuentes de datos.
-- Catálogo offline-first: Room/SQLCipher conserva las 519 especialidades, categorías, niveles y prerrequisitos; la APK incluye el catálogo inicial y las 519 insignias oficiales para funcionar sin red desde la primera instalación.
-- CI valida los 519 JPEG empaquetados: código, formato, cobertura y SHA-256 antes de compilar.
-- Insignias privadas en caché local, con hashes SHA-256, manifiesto RSA/SHA-256 firmado y reemplazo por lote recuperable ante interrupciones.
-- Las operaciones privilegiadas se validarán en el servidor.
-- No se conecta ni modifica Supabase de producción durante esta etapa.
+- Kotlin y Jetpack Compose; Android mínimo API 28 (Android 9), objetivo API 36.
+- Room con SQLCipher para persistencia local cifrada; claves protegidas mediante Android Keystore.
+- Catálogo offline-first: 519 especialidades, categorías, niveles, prerrequisitos y 519 insignias oficiales empaquetadas.
+- Insignias privadas en caché local, validadas mediante hashes SHA-256 y manifiesto firmado RSA/SHA-256.
+- Chat grupal con persistencia local de mensajes y sincronización Realtime. El chat no muestra fotografías de perfil.
+- Bandeja de notificaciones y push mediante Firebase Cloud Messaging. Los avisos NEWS son exclusivamente in-app; la base de datos, la Edge Function y el cliente Android rechazan su entrega push.
+- Panel administrativo con control de permisos por área, auditoría, gestión de usuarios, solicitudes, acreditaciones, sesiones, chat y reportes.
+- Doce temas: Claro, Oscuro, Automático, Rosa, Magenta, Violeta, Verde, Amarillo, Naranja, Azul, Nocturno y Ártico.
+- Logo maestro incluido en el paquete y copiado al almacenamiento privado local durante el arranque.
+- La APK usa únicamente el proyecto Supabase DEV `fhmnovnowavuzcieulkq`; no modificar ni conectar Supérate Web ni Supabase de producción.
+
+## Sesiones y modo sin conexión
+
+- Sesiones online administradas por Supabase Auth y un registro de dispositivos en el servidor.
+- Tras una sesión aprobada, el servidor emite una licencia offline firmada y vinculada al usuario, dispositivo, sesión de la APK y versión de autorización.
+- La licencia se guarda cifrada con Android Keystore y se valida con firma RSA, reloj monotónico confiable y contador de arranque.
+- Vigencia máxima: siete días; reiniciar el dispositivo invalida la licencia offline.
+- El modo offline es de solo lectura salvo las solicitudes de especialidades, que pueden quedar en cola local para sincronizarse cuando vuelva la conexión.
+- No se permite cerrar sesión ni revocar dispositivos sin conexión.
+- Una cuenta suspendida o no aprobada permanece en modo de solo lectura.
 
 ## Versionado
 
-- Versión inicial visible de producción: `2.0.0.700.03`.
-- En las actualizaciones ordinarias solo aumenta el último bloque: `2.0.0.700.02`, `2.0.0.700.03`, etc.
-- Android exige que `versionCode` sea un entero. Se codifica la versión inicial como `200070003`; la siguiente revisión será `200070004`.
-- Las compilaciones debug añaden el sufijo `-debug` y usan un identificador de aplicación separado.
+- Versión visible objetivo: `2.0.0.700.03`.
+- En las actualizaciones ordinarias solo aumenta el último bloque.
+- `versionCode` Android inicial: `200070003`; la siguiente revisión será `200070004`.
+- Las compilaciones debug usan un identificador de aplicación separado.
 
 ## ABI
 
 - `arm64-v8a`
 - `armeabi-v7a`
 
-## Identificador provisional
+## Identificador
 
 `com.superate.app`
 
-El identificador de paquete debe confirmarse antes de distribuir la primera APK; cambiarlo después afecta la identidad de instalación y las actualizaciones.
+## Supabase DEV y migraciones
 
-## Seguridad
+- Proyecto exclusivo de desarrollo: `fhmnovnowavuzcieulkq`.
+- Las 59 migraciones aplicadas en DEV están representadas por archivos SQL en `supabase/migrations`.
+- `docs/supabase-dev-migration-ledger.json` conserva la instantánea de versiones y nombres del historial DEV.
+- `scripts/verify_migration_history.py` valida que no falte ninguna migración ni haya versiones duplicadas.
+- Cinco archivos históricos ausentes fueron reconstruidos desde definiciones vivas verificadas. Las claves de firma permanecen en Supabase Vault y no se guardan en Git.
+- No volver a ejecutar migraciones ya aplicadas ni aplicar SQL manualmente sin una revisión específica.
 
-- No guardar claves service-role, contraseñas, tokens privados ni secretos de firma en el repositorio.
-- La APK apunta exclusivamente al proyecto Supabase DEV y usa claves públicas anon/publicable; nunca contiene la service-role key.
-- La función DEV `catalog-badge-manifest` firma el manifiesto usando `APK_CATALOG_PRIVATE_KEY`, secreto de Edge Functions que nunca se guarda en Git ni en la APK.
-- La clave pública RSA de DEV está fijada en el verificador Android; producción tendrá una clave distinta.
-- No se conectará ni modificará el proyecto Supabase de producción durante el bootstrap.
-- Las copias de seguridad seguirán siendo exclusivamente manuales.
+## Seguridad y presupuesto
 
-## Presupuesto
+- No guardar service-role keys, contraseñas, tokens privados ni secretos de firma en el repositorio o en la APK.
+- Las claves Firebase cliente se inyectan desde variables de GitHub; la cuenta de servicio FCM y el secreto del webhook permanecen en configuración segura del servidor.
+- Las Edge Functions y tablas privadas aplican validación de identidad, sesión, rol y permisos.
+- Copias de seguridad exclusivamente manuales.
+- Presupuesto de desarrollo: **0 USD**. No añadir servicios de pago ni activar recursos facturables.
 
-El desarrollo debe mantenerse dentro del presupuesto aprobado de **0 USD**. No añadir servicios de pago ni activar recursos facturables.
+## CI
 
-## Compilación y pruebas
+GitHub Actions verifica:
 
-GitHub Actions ejecuta `testDebugUnitTest` y `assembleDebug`. Si ambos pasan, conserva el APK debug como artefacto temporal de CI durante siete días. Ese artefacto no es una publicación ni una versión firmada para distribución.
+1. Los 519 archivos JPEG oficiales y sus hashes.
+2. El logo maestro y el icono de lanzamiento.
+3. La correspondencia exacta de las 59 migraciones con el historial DEV.
+4. Pruebas unitarias Android.
+5. APK Debug y APK Release; Release se verifica firmado cuando se configuran las credenciales de firma.
+
+Los artefactos de CI son temporales y no constituyen una publicación. La APK final solo se declara lista tras completar Fase 5.1, Fase 5.2 y Fase 5.3.
