@@ -321,7 +321,7 @@ private fun LoginScreen(
         try {
             authService.login(username, password)
             messageIsError = false
-            message = "Sesión iniciada y dispositivo autorizado."
+            message = "Sesión iniciada correctamente."
             onLoginSuccess()
         } catch (error: Exception) {
             messageIsError = true
