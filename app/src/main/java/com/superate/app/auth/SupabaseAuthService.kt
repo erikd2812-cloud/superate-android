@@ -7,9 +7,13 @@ import com.superate.app.domain.security.RsaOfflineLeaseSignatureVerifier
 import com.superate.app.BuildConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import org.json.JSONObject
 import java.io.IOException
 import java.net.HttpURLConnection
+import java.io.IOException
 import java.net.URL
 import java.net.URLEncoder
 import java.util.UUID
@@ -68,6 +72,13 @@ class DeviceSessionLimitException(
 ) : IllegalStateException("Has alcanzado el límite de dispositivos. Elige cuál desconectar para continuar.")
 
 class SupabaseAuthService(private val store: SecureAuthStore) {
+    private val offlineModeState = MutableStateFlow(store.isOfflineMode())
+    val offlineMode: StateFlow<Boolean> = offlineModeState.asStateFlow()
+
+    private fun setOfflineMode(value: Boolean) {
+        store.setOfflineMode(value)
+        offlineModeState.value = value
+    }
     private val baseUrl = BuildConfig.SUPABASE_URL.trimEnd('/')
     private val anonKey = BuildConfig.SUPABASE_ANON_KEY
 
@@ -183,7 +194,7 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
             return false
         }
 
-        store.setOfflineMode(false)
+        setOfflineMode(false)
         refreshOfflineLease(session)
         return true
     }
@@ -201,7 +212,7 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
             signatureVerifier = RsaOfflineLeaseSignatureVerifier()
         )
         if (!valid) return false
-        store.setOfflineMode(true)
+        setOfflineMode(true)
         return true
     }
 
@@ -329,7 +340,7 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
 
     fun currentOfflineLease(): OfflineLease? = store.readOfflineLease()
 
-    fun clearLocalSession() = store.clear()
+    fun clearLocalSession() { store.clear(); setOfflineMode(false) }
 
     suspend fun issueOfflineLease(): OfflineLease? = withContext(Dispatchers.IO) {
         val session = store.read() ?: return@withContext null
@@ -341,7 +352,7 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
         restoreSessionOffline(session, expectedAuthorizationVersion)
     }
 
-    fun isOfflineSession(): Boolean = store.isOfflineMode()
+    fun isOfflineSession(): Boolean = offlineModeState.value || store.isOfflineMode()
 
     suspend fun logout(): String = withContext(Dispatchers.IO) {
         val session = store.read()
@@ -432,13 +443,10 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
 
 
     suspend fun chatSessionCredentials(): ChatSessionCredentials = withContext(Dispatchers.IO) {
-        check(!store.isOfflineMode()) { "El chat requiere conexión con el servidor." }
-        var session = store.read() ?: throw IllegalStateException("La sesión ya no está disponible.")
-        if (session.expiresAtEpochSeconds <= System.currentTimeMillis() / 1000L + 60L) {
-            if (!restoreSessionOnline(session)) {
-                throw IllegalStateException("La sesión del chat caducó. Vuelve a iniciar sesión.")
-            }
-            session = store.read() ?: throw IllegalStateException("La sesión ya no está disponible.")
+        check(!isOfflineSession()) { "El chat requiere conexión con el servidor." }
+        val session = store.read() ?: throw IllegalStateException("La sesión ya no está disponible.")
+        check(session.expiresAtEpochSeconds > System.currentTimeMillis() / 1000L + 60L) {
+            "La sesión necesita sincronizarse antes de abrir el chat."
         }
         ChatSessionCredentials(session.accessToken, session.userId)
     }
@@ -1186,9 +1194,13 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
                 connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
             }
             val code = connection.responseCode
+            if (bearer != null && !path.contains("issue-offline-lease") && code in 500..504) setOfflineMode(true)
             val stream = if (code in 200..299) connection.inputStream else connection.errorStream
             val text = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
             HttpResult(code, runCatching { JSONObject(text) }.getOrElse { JSONObject() }, text)
+        } catch (error: IOException) {
+            if (bearer != null && !path.contains("issue-offline-lease")) setOfflineMode(true)
+            throw error
         } finally {
             connection.disconnect()
         }
