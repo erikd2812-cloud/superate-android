@@ -84,13 +84,14 @@ Deno.serve(async (req: Request) => {
     if (error) return json({ error: "PHOTO_NOT_AUTHORIZED" }, 403);
     if (typeof key !== "string" || !key) return json({ error: "PHOTO_NOT_FOUND" }, 404);
 
+    const etag = `\"${key}\"`;
     const responseHeaders = {
       "Cache-Control": "private, no-store",
       "X-Content-Type-Options": "nosniff",
       "X-Profile-Photo-Key": key,
-      "ETag": key,
+      "ETag": etag,
     };
-    if (req.headers.get("if-none-match") === key) {
+    if (req.headers.get("if-none-match") === etag) {
       return new Response(null, { status: 304, headers: responseHeaders });
     }
 
