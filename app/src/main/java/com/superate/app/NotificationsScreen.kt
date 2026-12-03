@@ -36,10 +36,12 @@ import kotlinx.coroutines.launch
 fun NotificationsScreen(
     authService: SupabaseAuthService,
     isOfflineSession: Boolean,
+    isReadOnly: Boolean,
     onBack: () -> Unit,
     onOpenTarget: (String, String) -> Unit
 ) {
     val source = remember { NotificationRemoteDataSource(authService) }
+    val readOnly = isOfflineSession || isReadOnly
     val scope = rememberCoroutineScope()
     var notifications by remember { mutableStateOf<List<AppNotification>>(emptyList()) }
     var busy by remember { mutableStateOf(false) }
@@ -47,7 +49,7 @@ fun NotificationsScreen(
     var unreadCount by remember { mutableStateOf(0) }
 
     fun refresh() {
-        if (busy || isOfflineSession) return
+        if (busy || readOnly) return
         busy = true
         error = null
         scope.launch {
@@ -62,8 +64,8 @@ fun NotificationsScreen(
         }
     }
 
-    LaunchedEffect(isOfflineSession) {
-        if (isOfflineSession) {
+    LaunchedEffect(readOnly) {
+        if (readOnly) {
             notifications = emptyList()
             unreadCount = 0
             error = "Las notificaciones requieren conexión. Vuelve a conectarte para consultar la bandeja."
@@ -82,6 +84,7 @@ fun NotificationsScreen(
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Text("Notificaciones", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+        if (isReadOnly && !isOfflineSession) Text("Cuenta en modo de solo lectura.", color = MaterialTheme.colorScheme.error)
             TextButtonCompat(onClick = onBack, label = "Volver")
         }
         Row(
@@ -107,7 +110,7 @@ fun NotificationsScreen(
                         }
                     }
                 },
-                enabled = !busy && unreadCount > 0 && !isOfflineSession
+                enabled = !busy && unreadCount > 0 && !readOnly
             ) { Text("Marcar todo leído") }
         }
         error?.let {
