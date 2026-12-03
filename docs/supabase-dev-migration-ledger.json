@@ -1,0 +1,243 @@
+{
+  "project_ref": "fhmnovnowavuzcieulkq",
+  "source": "Supabase DEV migration history snapshot",
+  "migration_count": 59,
+  "migrations": [
+    {
+      "version": "20261201004338",
+      "name": "dev_backend_foundation"
+    },
+    {
+      "version": "20261201004458",
+      "name": "backend_schema_hardening"
+    },
+    {
+      "version": "20261201005100",
+      "name": "backend_rbac_permission_enforcement"
+    },
+    {
+      "version": "20261201005125",
+      "name": "profile_update_privilege_hardening"
+    },
+    {
+      "version": "20261201005217",
+      "name": "atomic_specialty_request_batch"
+    },
+    {
+      "version": "20261201113210",
+      "name": "admin_feedback_permission_area"
+    },
+    {
+      "version": "20261201120337",
+      "name": "20261201140000_harden_security_definer_functions"
+    },
+    {
+      "version": "20261201122620",
+      "name": "device_session_registry"
+    },
+    {
+      "version": "20261201123305",
+      "name": "device_session_revocation_hardening"
+    },
+    {
+      "version": "20261201123618",
+      "name": "profile_photo_privacy_and_cooldown"
+    },
+    {
+      "version": "20261201124350",
+      "name": "allow_recovery_session_device_revocation"
+    },
+    {
+      "version": "20261201173131",
+      "name": "replicate_web_community_profile_and_storage_schema"
+    },
+    {
+      "version": "20261201174237",
+      "name": "normalize_imported_auth_token_fields"
+    },
+    {
+      "version": "20261201181937",
+      "name": "replicate_remaining_production_catalog_tables"
+    },
+    {
+      "version": "20261201192006",
+      "name": "secure_apk_catalog_manifest_signing_key"
+    },
+    {
+      "version": "20261201192405",
+      "name": "enable_http_extension_for_dev_badge_packaging"
+    },
+    {
+      "version": "20261201193237",
+      "name": "create_apk_badge_manifest"
+    },
+    {
+      "version": "20261201193309",
+      "name": "seed_apk_badge_manifest_part1"
+    },
+    {
+      "version": "20261201193347",
+      "name": "seed_apk_badge_manifest_part2"
+    },
+    {
+      "version": "20261201214048",
+      "name": "align_device_session_limits"
+    },
+    {
+      "version": "20261201214424",
+      "name": "require_active_device_for_specialty_requests"
+    },
+    {
+      "version": "20261201220922",
+      "name": "persistent_auth_rate_limits"
+    },
+    {
+      "version": "20261201221150",
+      "name": "auth_rate_limits_cleanup_index"
+    },
+    {
+      "version": "20261201221812",
+      "name": "enable_rls_revoked_app_auth_sessions"
+    },
+    {
+      "version": "20261202012030",
+      "name": "harden_unpolicied_public_tables"
+    },
+    {
+      "version": "20261202014116",
+      "name": "catalog_version_tracking"
+    },
+    {
+      "version": "20261202014707",
+      "name": "restrict_catalog_state_service_role"
+    },
+    {
+      "version": "20261202070550",
+      "name": "phase_3_2_specialty_request_review_queue"
+    },
+    {
+      "version": "20261202070724",
+      "name": "phase_3_2_require_active_device_for_reviews"
+    },
+    {
+      "version": "20261202111249",
+      "name": "phase_3_4_enforce_profile_photo_cooldown"
+    },
+    {
+      "version": "20261202111540",
+      "name": "phase_3_4_profile_photo_path_validation"
+    },
+    {
+      "version": "20261202120042",
+      "name": "phase_4_1_group_chat_contract"
+    },
+    {
+      "version": "20261202120111",
+      "name": "phase_4_1_chat_realtime_and_own_restriction"
+    },
+    {
+      "version": "20261202120815",
+      "name": "phase_4_1_chat_edit_restriction_guard"
+    },
+    {
+      "version": "20261202121151",
+      "name": "phase_4_1_idempotent_chat_send"
+    },
+    {
+      "version": "20261202124808",
+      "name": "phase_4_2_notifications_inbox"
+    },
+    {
+      "version": "20261202130038",
+      "name": "phase_4_2_push_tokens"
+    },
+    {
+      "version": "20261202130234",
+      "name": "phase_4_2_push_token_indexes"
+    },
+    {
+      "version": "20261202130307",
+      "name": "phase_4_2_revoke_push_tokens"
+    },
+    {
+      "version": "20261202130331",
+      "name": "phase_4_2_push_dispatch_trigger"
+    },
+    {
+      "version": "20261202203120",
+      "name": "admin_account_status_controls"
+    },
+    {
+      "version": "20261202203512",
+      "name": "harden_account_status_admin_targets"
+    },
+    {
+      "version": "20261202203730",
+      "name": "harden_admin_role_target_protection"
+    },
+    {
+      "version": "20261202222444",
+      "name": "harden_admin_rpc_device_and_permission_checks"
+    },
+    {
+      "version": "20261202222637",
+      "name": "admin_user_profile_detail_rpc"
+    },
+    {
+      "version": "20261202223231",
+      "name": "complete_admin_modules_1_4"
+    },
+    {
+      "version": "20261202223434",
+      "name": "allow_expired_suspension_reactivation"
+    },
+    {
+      "version": "20261202223524",
+      "name": "admin_permission_audit_and_expiry_hardening"
+    },
+    {
+      "version": "20261202223613",
+      "name": "admin_registration_history_rpc"
+    },
+    {
+      "version": "20261202223647",
+      "name": "tighten_expired_suspension_transition"
+    },
+    {
+      "version": "20261202223716",
+      "name": "extend_admin_notification_types"
+    },
+    {
+      "version": "20261202223752",
+      "name": "harden_admin_batch_and_group_read"
+    },
+    {
+      "version": "20261202223907",
+      "name": "private_registration_review_notes"
+    },
+    {
+      "version": "20261202223953",
+      "name": "keep_private_registration_notes_out_of_user_access"
+    },
+    {
+      "version": "20261202224008",
+      "name": "preserve_registration_decision_history"
+    },
+    {
+      "version": "20261202224159",
+      "name": "admin_role_group_consistency"
+    },
+    {
+      "version": "20261202224536",
+      "name": "restrict_private_audit_visibility"
+    },
+    {
+      "version": "20261203145937",
+      "name": "enable_rls_private_admin_tables"
+    },
+    {
+      "version": "20261203151411",
+      "name": "phase_4_4_admin_operations"
+    }
+  ]
+}

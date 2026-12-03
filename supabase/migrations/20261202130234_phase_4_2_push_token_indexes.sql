@@ -1,0 +1,2 @@
+create index if not exists app_push_tokens_device_session_idx
+on public.app_push_tokens(app_device_session_id);
