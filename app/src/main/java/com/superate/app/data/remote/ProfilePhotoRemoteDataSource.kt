@@ -26,7 +26,7 @@ import java.io.IOException
 class ProfilePhotoNetworkException(cause: Throwable? = null) : IOException("No se pudo conectar con el servicio de fotografías.", cause)
 class ProfilePhotoAccessDeniedException : IllegalStateException("No tienes permiso para acceder a esta fotografía.")
 
-data class ProfilePhotoDownload(val photoKey: String, val bytes: ByteArray)
+data class ProfilePhotoDownload(val photoKey: String, val bytes: ByteArray, val notModified: Boolean = false)
 
 /** Private profile-photo transport. The service-role key is never present in this client. */
 class ProfilePhotoRemoteDataSource(context: Context) {
@@ -61,13 +61,14 @@ class ProfilePhotoRemoteDataSource(context: Context) {
         return json.decodeFromString<ProfilePhotoUpdate>(response.bodyAsText())
     }
 
-    suspend fun downloadWithKey(targetUserId: String): ProfilePhotoDownload? {
+    suspend fun downloadWithKey(targetUserId: String, cachedKey: String? = null): ProfilePhotoDownload? {
         val bearer = authorizationHeader()
         val response = try {
             httpClient.get("$DEVELOPMENT_PROJECT_URL/functions/v1/profile-photo?user_id=$targetUserId") {
                 header("apikey", BuildConfig.SUPABASE_PUBLISHABLE_KEY)
                 header(HttpHeaders.Authorization, bearer)
                 header(HttpHeaders.CacheControl, "no-store")
+                if (!cachedKey.isNullOrBlank()) header(HttpHeaders.IfNoneMatch, cachedKey)
             }
         } catch (cancelled: CancellationException) {
             throw cancelled
@@ -75,6 +76,11 @@ class ProfilePhotoRemoteDataSource(context: Context) {
             throw ProfilePhotoNetworkException(failure)
         }
 
+        if (response.status == HttpStatusCode.NotModified) {
+            val key = response.headers["X-Profile-Photo-Key"] ?: cachedKey
+            return key?.let { ProfilePhotoDownload(it, ByteArray(0), notModified = true) }
+                ?: throw IllegalStateException("El servidor no confirmó la versión de la fotografía.")
+        }
         if (response.status == HttpStatusCode.NotFound) return null
         if (response.status == HttpStatusCode.Forbidden || response.status == HttpStatusCode.Unauthorized) {
             throw ProfilePhotoAccessDeniedException()
