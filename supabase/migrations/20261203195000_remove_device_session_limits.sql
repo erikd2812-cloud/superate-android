@@ -55,7 +55,7 @@ begin
   where ua.user_id = v_user_id
   for update;
 
-  if not found or v_status <> 'approved' then
+  if not found or v_status not in ('approved', 'suspended') then
     raise exception 'La cuenta no tiene autorización para registrar sesiones.' using errcode = '42501';
   end if;
 
