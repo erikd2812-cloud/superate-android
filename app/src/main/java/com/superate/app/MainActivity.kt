@@ -22,6 +22,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.DrawerValue
@@ -56,6 +58,7 @@ import com.superate.app.auth.SupabaseAuthService
 import com.superate.app.auth.DeviceSessionInfo
 import com.superate.app.auth.DeviceSessionLimitException
 import com.superate.app.ui.theme.SuperateTheme
+import com.superate.app.ui.theme.SuperateColorTheme
 import kotlinx.coroutines.launch
 
 private enum class AuthScreen {
@@ -65,13 +68,18 @@ private enum class AuthScreen {
 class MainActivity : ComponentActivity() {
     private val recoveryLink = mutableStateOf<String?>(null)
     private val openNotifications = mutableStateOf(false)
+    private val selectedTheme = mutableStateOf(SuperateColorTheme.LIGHT)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         recoveryLink.value = intent?.dataString
+        selectedTheme.value = getSharedPreferences("superate_visual", MODE_PRIVATE)
+            .getString("theme", SuperateColorTheme.LIGHT.name)
+            ?.let { runCatching { SuperateColorTheme.valueOf(it) }.getOrDefault(SuperateColorTheme.LIGHT) }
+            ?: SuperateColorTheme.LIGHT
         openNotifications.value = intent?.getBooleanExtra("open_notifications", false) == true
         setContent {
-            SuperateTheme {
+            SuperateTheme(colorTheme = selectedTheme.value) {
                 Surface(
                     modifier = Modifier.fillMaxSize(),
                     color = MaterialTheme.colorScheme.background
@@ -80,6 +88,12 @@ class MainActivity : ComponentActivity() {
                         application as SuperateApplication,
                         recoveryLink.value,
                         openNotifications.value,
+                        selectedTheme = selectedTheme.value,
+                        onThemeChange = { theme ->
+                            selectedTheme.value = theme
+                            getSharedPreferences("superate_visual", MODE_PRIVATE).edit()
+                                .putString("theme", theme.name).apply()
+                        },
                         onConsumeNotificationIntent = { openNotifications.value = false }
                     )
                 }
@@ -100,6 +114,8 @@ private fun AuthenticationFlow(
     application: SuperateApplication,
     recoveryLink: String?,
     openNotifications: Boolean,
+    selectedTheme: SuperateColorTheme,
+    onThemeChange: (SuperateColorTheme) -> Unit,
     onConsumeNotificationIntent: () -> Unit
 ) {
     val incomingUri = remember(recoveryLink) { recoveryLink?.let(Uri::parse) }
@@ -186,6 +202,8 @@ private fun AuthenticationFlow(
             onBack = { screen = AuthScreen.WELCOME },
             onLogout = { message -> welcomeNotice = message; screen = AuthScreen.WELCOME },
             openNotifications = openNotifications,
+            selectedTheme = selectedTheme,
+            onThemeChange = onThemeChange,
             onConsumeNotificationIntent = onConsumeNotificationIntent
         )
         AuthScreen.PASSWORD_RESET -> PasswordResetScreen(
@@ -557,6 +575,8 @@ private fun AuthenticatedScreen(
     onBack: () -> Unit,
     onLogout: (String) -> Unit,
     openNotifications: Boolean,
+    selectedTheme: SuperateColorTheme,
+    onThemeChange: (SuperateColorTheme) -> Unit,
     onConsumeNotificationIntent: () -> Unit
 ) {
     var busy by remember { mutableStateOf(false) }
@@ -751,6 +771,7 @@ private fun AuthenticatedScreen(
     }
 
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
+    var showThemeDialog by remember { mutableStateOf(false) }
     ModalNavigationDrawer(
         drawerState = drawerState,
         drawerContent = {
@@ -758,6 +779,11 @@ private fun AuthenticatedScreen(
                 Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     HomeProfilePhoto(authService)
                     Text("Supérate", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                    NavigationDrawerItem(
+                        label = { Text("Apariencia · ${themeDisplayName(selectedTheme)}") },
+                        selected = false,
+                        onClick = { showThemeDialog = true }
+                    )
                     NavigationDrawerItem(
                         label = { Text("Mi cuenta") },
                         selected = false,
@@ -803,6 +829,26 @@ private fun AuthenticatedScreen(
                         )
                     }
                 }
+            }
+            if (showThemeDialog) {
+                AlertDialog(
+                    onDismissRequest = { showThemeDialog = false },
+                    title = { Text("Tema visual") },
+                    text = {
+                        Column {
+                            SuperateColorTheme.values().forEach { theme ->
+                                Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                    RadioButton(
+                                        selected = selectedTheme == theme,
+                                        onClick = { onThemeChange(theme); showThemeDialog = false }
+                                    )
+                                    Text(themeDisplayName(theme), modifier = Modifier.padding(start = 8.dp))
+                                }
+                            }
+                        }
+                    },
+                    confirmButton = { TextButton(onClick = { showThemeDialog = false }) { Text("Cerrar") } }
+                )
             }
         }
     ) {
@@ -1051,4 +1097,20 @@ private fun EmailConfirmationScreen(
             Text("Volver al inicio de sesión")
         }
     }
+}
+
+
+private fun themeDisplayName(theme: SuperateColorTheme): String = when (theme) {
+    SuperateColorTheme.LIGHT -> "Claro"
+    SuperateColorTheme.DARK -> "Oscuro"
+    SuperateColorTheme.SYSTEM -> "Automático"
+    SuperateColorTheme.PINK -> "Rosa"
+    SuperateColorTheme.MAGENTA -> "Magenta"
+    SuperateColorTheme.VIOLET -> "Violeta"
+    SuperateColorTheme.GREEN -> "Verde"
+    SuperateColorTheme.YELLOW -> "Amarillo"
+    SuperateColorTheme.ORANGE -> "Naranja"
+    SuperateColorTheme.BLUE -> "Azul"
+    SuperateColorTheme.MIDNIGHT -> "Nocturno"
+    SuperateColorTheme.ARCTIC -> "Ártico"
 }
