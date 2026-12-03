@@ -74,6 +74,9 @@ jobs:
       - name: Verify bundled catalog and all official badge assets
         run: python3 scripts/verify_badge_bundles.py
 
+      - name: Verify exact official Supérate branding assets
+        run: python3 scripts/verify_branding_assets.py
+
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
