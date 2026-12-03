@@ -92,6 +92,7 @@ Deno.serve(async (req: Request) => {
         "Content-Type": photo.type || "application/octet-stream",
         "Cache-Control": "private, no-store",
         "X-Content-Type-Options": "nosniff",
+        "X-Profile-Photo-Key": key,
         "Content-Disposition": "inline",
       },
     });
