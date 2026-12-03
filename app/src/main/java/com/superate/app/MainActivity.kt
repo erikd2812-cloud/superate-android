@@ -698,7 +698,8 @@ private fun AuthenticatedScreen(
             authService = authService,
             permissionLevels = adminOperationPermissions,
             onBack = { showAdminOperations = false },
-            onOpenSpecialtyReview = { showAdminOperations = false; showSpecialtyReview = true }
+            onOpenSpecialtyReview = { showAdminOperations = false; showSpecialtyReview = true },
+            onOpenGroupChat = { showAdminOperations = false; showGroupChat = true }
         )
         return
     }
