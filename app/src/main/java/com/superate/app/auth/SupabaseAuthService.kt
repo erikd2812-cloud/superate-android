@@ -316,7 +316,10 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
     }
 
     fun syncSession(session: StoredAuthSession, deviceId: String) {
-        store.clearOfflineLease()
+        val existing = store.read()
+        if (existing == null || existing.userId != session.userId || existing.sessionId != session.sessionId || store.deviceId() != deviceId) {
+            store.clearOfflineLease()
+        }
         store.setDeviceId(deviceId)
         store.save(session)
         store.setOfflineMode(false)
