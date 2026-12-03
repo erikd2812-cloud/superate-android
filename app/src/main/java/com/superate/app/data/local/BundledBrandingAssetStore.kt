@@ -2,7 +2,6 @@ package com.superate.app.data.local
 
 import android.content.Context
 import java.io.File
-import java.security.MessageDigest
 
 /**
  * Installs bundled visual resources into app-private persistent storage.
