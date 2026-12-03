@@ -14,6 +14,9 @@ interface DeviceSessionDao {
     @Query("SELECT * FROM device_sessions WHERE userId = :userId AND revokedAtEpochMillis IS NULL ORDER BY lastSeenAtEpochMillis DESC")
     suspend fun getActiveForUser(userId: String): List<DeviceSessionEntity>
 
+    @Query("SELECT * FROM device_sessions WHERE sessionId = :sessionId LIMIT 1")
+    suspend fun findBySessionId(sessionId: String): DeviceSessionEntity?
+
     @Upsert
     suspend fun upsert(session: DeviceSessionEntity)
 
