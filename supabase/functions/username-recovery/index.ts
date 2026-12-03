@@ -1,8 +1,5 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
-const WINDOW_MS = 60_000;
-const MAX_ATTEMPTS_PER_WINDOW = 5;
-const attempts = new Map<string, { startedAt: number; count: number }>();
 const REDIRECT_TO = "superate://auth?flow=recovery";
 
 function response(status = 200) {
@@ -26,45 +23,55 @@ function requestIp(req: Request): string {
     ?? "unknown";
 }
 
-function isRateLimited(ip: string): boolean {
-  const now = Date.now();
-  const current = attempts.get(ip);
-  if (!current || now - current.startedAt >= WINDOW_MS) {
-    attempts.set(ip, { startedAt: now, count: 1 });
-    for (const [key, value] of attempts) {
-      if (now - value.startedAt >= WINDOW_MS) attempts.delete(key);
-    }
-    return false;
-  }
-  current.count += 1;
-  return current.count > MAX_ATTEMPTS_PER_WINDOW;
+async function isRateLimited(admin: any, scope: string, value: string, maxAttempts: number): Promise<boolean> {
+  const input = new TextEncoder().encode(scope + ":" + value.trim().toLowerCase());
+  const digest = await crypto.subtle.digest("SHA-256", input);
+  const keyHash = Array.from(new Uint8Array(digest))
+    .map((byte) => byte.toString(16).padStart(2, "0"))
+    .join("");
+  const { data, error } = await admin.rpc("consume_auth_rate_limit", {
+    p_scope: scope,
+    p_key_hash: keyHash,
+    p_max_attempts: maxAttempts,
+    p_window_seconds: 60,
+  });
+  if (error) throw error;
+  return data !== true;
 }
 
 Deno.serve(async (req: Request) => {
-  // Native APK endpoint; reject browser-origin requests.
   if (req.headers.has("origin")) {
     return Response.json({ error: "INVALID_REQUEST" }, { status: 403 });
   }
   if (req.method !== "POST") {
     return Response.json({ error: "METHOD_NOT_ALLOWED" }, { status: 405 });
   }
-  if (isRateLimited(requestIp(req))) {
-    return Response.json({ error: "TOO_MANY_ATTEMPTS" }, { status: 429 });
+
+  const url = Deno.env.get("SUPABASE_URL");
+  const anonKey = Deno.env.get("SUPABASE_ANON_KEY");
+  const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+  if (!url || !anonKey || !serviceKey) return response(503);
+
+  const admin = createClient(url, serviceKey, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+
+  try {
+    if (await isRateLimited(admin, "username-recovery-ip", requestIp(req), 5)) {
+      return Response.json({ error: "TOO_MANY_ATTEMPTS" }, { status: 429 });
+    }
+  } catch (error) {
+    console.error("username-recovery rate-limit service failed:", error);
+    return response(503);
   }
 
   try {
     const payload = await req.json();
     const identifier = String(payload?.identifier ?? "").trim().toLowerCase();
+    if (await isRateLimited(admin, "username-recovery-identifier", identifier || "invalid", 3)) {
+      return response();
+    }
     if (identifier.length < 3 || identifier.length > 254) return response();
-
-    const url = Deno.env.get("SUPABASE_URL");
-    const anonKey = Deno.env.get("SUPABASE_ANON_KEY");
-    const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
-    if (!url || !anonKey || !serviceKey) return response(503);
-
-    const admin = createClient(url, serviceKey, {
-      auth: { persistSession: false, autoRefreshToken: false },
-    });
 
     let account: { email: string; status: string } | null = null;
     if (identifier.includes("@")) {
@@ -85,24 +92,18 @@ Deno.serve(async (req: Request) => {
       account = data;
     }
 
-    // Unknown, pending, rejected, suspended and blocked accounts are indistinguishable.
     if (account?.email && account.status === "approved") {
       const auth = createClient(url, anonKey, {
         auth: { persistSession: false, autoRefreshToken: false },
       });
-      // Auth itself enforces its password-reset email rate limit.
       const { error: sendError } = await auth.auth.resetPasswordForEmail(account.email, {
         redirectTo: REDIRECT_TO,
       });
-      if (sendError) {
-        // Keep the client response generic; diagnostics belong only in server logs.
-        console.error("username-recovery email handoff failed:", sendError.message);
-      }
+      if (sendError) console.error("username-recovery email handoff failed:", sendError.message);
     }
 
     return response();
   } catch (error) {
-    // Never reveal whether an account exists or whether an email was sent.
     console.error("username-recovery request failed:", error);
     return response();
   }
