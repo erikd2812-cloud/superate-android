@@ -51,11 +51,12 @@ private const val SPECIALTY_REQUEST_OPERATION = "specialty_request"
 internal fun SpecialtyRequestsScreen(
     application: SuperateApplication,
     authService: SupabaseAuthService,
+    readOnly: Boolean,
     onBack: () -> Unit
 ) {
     val userId = authService.currentUserId().orEmpty()
     val deviceId = authService.currentDeviceId()
-    val offline = authService.isOfflineSession()
+    val offline by authService.offlineMode.collectAsState()
     var query by rememberSaveable { mutableStateOf("") }
     var selectedCategory by rememberSaveable { mutableStateOf<String?>(null) }
     var selectedCodes by remember { mutableStateOf(setOf<String>()) }
@@ -261,7 +262,7 @@ internal fun SpecialtyRequestsScreen(
         }
         Button(
             modifier = Modifier.fillMaxWidth(),
-            enabled = !busy && selection is SpecialtySelectionResult.Valid && selectedCodes.none { code ->
+            enabled = !busy && !readOnly && selection is SpecialtySelectionResult.Valid && selectedCodes.none { code ->
                 val id = allSpecialties.firstOrNull { it.code == code }?.id
                 id != null && ((requestBySpecialtyId[id]?.status == "pending") || (requestBySpecialtyId[id]?.status == "approved") || code in queuedCodes)
             },
@@ -325,7 +326,7 @@ internal fun SpecialtyRequestsScreen(
             )
             Button(
                 modifier = Modifier.fillMaxWidth(),
-                enabled = !busy && !authService.isOfflineSession(),
+                enabled = !busy && !readOnly && !offline,
                 onClick = {
                     busy = true
                     scope.launch {
