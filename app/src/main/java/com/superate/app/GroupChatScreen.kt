@@ -213,7 +213,8 @@ fun GroupChatScreen(
                     message = message,
                     ownMessage = message.authorUserId == currentUserId,
                     canModerate = canModerate,
-                    busy = busy || readOnly,
+                    busy = busy,
+                    readOnly = readOnly,
                     onReply = { replyingTo = message; editingMessage = null },
                     onEdit = {
                         editingMessage = message
@@ -337,6 +338,7 @@ private fun ChatMessageCard(
     ownMessage: Boolean,
     canModerate: Boolean,
     busy: Boolean,
+    readOnly: Boolean,
     onReply: () -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
