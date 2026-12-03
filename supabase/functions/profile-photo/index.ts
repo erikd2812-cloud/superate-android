@@ -84,15 +84,23 @@ Deno.serve(async (req: Request) => {
     if (error) return json({ error: "PHOTO_NOT_AUTHORIZED" }, 403);
     if (typeof key !== "string" || !key) return json({ error: "PHOTO_NOT_FOUND" }, 404);
 
+    const responseHeaders = {
+      "Cache-Control": "private, no-store",
+      "X-Content-Type-Options": "nosniff",
+      "X-Profile-Photo-Key": key,
+      "ETag": key,
+    };
+    if (req.headers.get("if-none-match") === key) {
+      return new Response(null, { status: 304, headers: responseHeaders });
+    }
+
     const { data: photo, error: downloadError } = await admin.storage.from(BUCKET).download(key);
     if (downloadError || !photo) return json({ error: "PHOTO_NOT_FOUND" }, 404);
     return new Response(photo, {
       status: 200,
       headers: {
+        ...responseHeaders,
         "Content-Type": photo.type || "application/octet-stream",
-        "Cache-Control": "private, no-store",
-        "X-Content-Type-Options": "nosniff",
-        "X-Profile-Photo-Key": key,
         "Content-Disposition": "inline",
       },
     });
