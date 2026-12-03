@@ -2,63 +2,58 @@ package com.superate.app.data.repository
 
 import android.content.Context
 import com.superate.app.core.security.ProfilePhotoCipher
-import com.superate.app.data.local.dao.AccountDao
+import com.superate.app.data.remote.ProfilePhotoAccessDeniedException
+import com.superate.app.data.remote.ProfilePhotoNetworkException
 import com.superate.app.data.remote.ProfilePhotoRemoteDataSource
 import com.superate.app.data.remote.ProfilePhotoRemoteDataSource.ProfilePhotoUpdate
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.nio.charset.StandardCharsets
 
-/** Encrypted local photo cache backed by the private profile-photo Edge Function. */
+/** Encrypted local photo cache backed by the private, shared Supabase profile-photo service. */
 class ProfilePhotoRepository(
     context: Context,
-    private val accountDao: AccountDao,
     private val remote: ProfilePhotoRemoteDataSource
 ) {
     private val appContext = context.applicationContext
     private val cipher = ProfilePhotoCipher()
     private val photoDirectory = File(appContext.filesDir, "profile_photos")
 
-    suspend fun loadPhoto(userId: String, remoteKey: String?): ByteArray? = withContext(Dispatchers.IO) {
-        val account = accountDao.findById(userId) ?: return@withContext null
-        val localFile = File(photoDirectory, "$userId.enc")
+    suspend fun loadPhoto(userId: String): ByteArray? = withContext(Dispatchers.IO) {
+        val localFile = photoFile(userId)
+        val keyFile = keyFile(userId)
+        val cachedKey = readEncryptedText(keyFile)
 
-        if (remoteKey.isNullOrBlank()) {
-            localFile.delete()
-            accountDao.upsert(
-                account.copy(
-                    profilePhotoLocalPath = null,
-                    profilePhotoRemoteKey = null,
-                    updatedAtEpochMillis = System.currentTimeMillis()
-                )
-            )
-            return@withContext null
-        }
-
-        if (account.profilePhotoRemoteKey == remoteKey && localFile.isFile) {
-            runCatching { cipher.decrypt(localFile.readBytes()) }.getOrNull()?.let {
-                return@withContext it
+        try {
+            val downloaded = remote.downloadWithKey(userId)
+            if (downloaded == null) {
+                localFile.delete()
+                keyFile.delete()
+                return@withContext null
             }
-        }
 
-        val downloaded = remote.download(userId)
-        if (downloaded.isEmpty()) {
+            if (cachedKey == downloaded.photoKey && localFile.isFile) {
+                runCatching { cipher.decrypt(localFile.readBytes()) }.getOrNull()?.let {
+                    return@withContext it
+                }
+            }
+
+            photoDirectory.mkdirs()
+            writeEncryptedAtomically(localFile, downloaded.bytes)
+            writeEncryptedAtomically(keyFile, downloaded.photoKey.toByteArray(StandardCharsets.UTF_8))
+            downloaded.bytes
+        } catch (denied: ProfilePhotoAccessDeniedException) {
             localFile.delete()
-            accountDao.upsert(account.copy(profilePhotoLocalPath = null, profilePhotoRemoteKey = null))
-            return@withContext null
+            keyFile.delete()
+            throw denied
+        } catch (network: ProfilePhotoNetworkException) {
+            readCachedPhoto(localFile)
         }
-
-        photoDirectory.mkdirs()
-        writeEncryptedAtomically(localFile, downloaded)
-        accountDao.upsert(
-            account.copy(
-                profilePhotoLocalPath = localFile.absolutePath,
-                profilePhotoRemoteKey = remoteKey,
-                updatedAtEpochMillis = System.currentTimeMillis()
-            )
-        )
-        downloaded
     }
+
+    /** Compatibility overload for the session snapshot; the server remains the source of truth. */
+    suspend fun loadPhoto(userId: String, remoteKey: String?): ByteArray? = loadPhoto(userId)
 
     suspend fun updatePhoto(userId: String, bytes: ByteArray, mimeType: String): ProfilePhotoUpdate =
         withContext(Dispatchers.IO) {
@@ -66,38 +61,34 @@ class ProfilePhotoRepository(
                 "La fotografía debe pesar como máximo 5 MB."
             }
             require(mimeType in ALLOWED_MIME_TYPES) { "Usa una imagen JPG, PNG o WebP." }
-            val account = accountDao.findById(userId)
-                ?: throw IllegalStateException("No se encontró la cuenta local para guardar la fotografía.")
             val update = remote.upload(userId, bytes, mimeType)
-            val key = update.photoKey
-                ?: throw IllegalStateException("El servidor no confirmó la fotografía.")
+            val key = update.photoKey ?: throw IllegalStateException("El servidor no confirmó la fotografía.")
             photoDirectory.mkdirs()
-            val localFile = File(photoDirectory, "$userId.enc")
-            writeEncryptedAtomically(localFile, bytes)
-            accountDao.upsert(
-                account.copy(
-                    profilePhotoLocalPath = localFile.absolutePath,
-                    profilePhotoRemoteKey = key,
-                    updatedAtEpochMillis = System.currentTimeMillis()
-                )
-            )
+            writeEncryptedAtomically(photoFile(userId), bytes)
+            writeEncryptedAtomically(keyFile(userId), key.toByteArray(StandardCharsets.UTF_8))
             update
         }
 
     suspend fun removePhoto(userId: String): ProfilePhotoUpdate = withContext(Dispatchers.IO) {
-        val account = accountDao.findById(userId)
-            ?: throw IllegalStateException("No se encontró la cuenta local.")
         val update = remote.delete(userId)
-        File(photoDirectory, "$userId.enc").delete()
-        accountDao.upsert(
-            account.copy(
-                profilePhotoLocalPath = null,
-                profilePhotoRemoteKey = null,
-                updatedAtEpochMillis = System.currentTimeMillis()
-            )
-        )
+        photoFile(userId).delete()
+        keyFile(userId).delete()
         update
     }
+
+    suspend fun clearPhotoCache(userId: String) = withContext(Dispatchers.IO) {
+        photoFile(userId).delete()
+        keyFile(userId).delete()
+    }
+
+    private fun photoFile(userId: String) = File(photoDirectory, "$userId.photo.enc")
+    private fun keyFile(userId: String) = File(photoDirectory, "$userId.key.enc")
+
+    private fun readCachedPhoto(file: File): ByteArray? =
+        if (file.isFile) runCatching { cipher.decrypt(file.readBytes()) }.getOrNull() else null
+
+    private fun readEncryptedText(file: File): String? =
+        if (file.isFile) runCatching { String(cipher.decrypt(file.readBytes()), StandardCharsets.UTF_8) }.getOrNull() else null
 
     private fun writeEncryptedAtomically(destination: File, plainBytes: ByteArray) {
         val temporary = File(destination.parentFile, destination.name + ".tmp")
