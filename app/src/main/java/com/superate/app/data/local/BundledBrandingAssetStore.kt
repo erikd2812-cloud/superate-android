@@ -19,7 +19,7 @@ class BundledBrandingAssetStore(private val context: Context) {
         if (names.isEmpty()) return
         if (!destination.exists() && !destination.mkdirs()) return
 
-        names.filter { it.isNotBlank() && !it.contains('/') && !it.contains('\\\\') }
+        names.filter { it.isNotBlank() && !it.contains('/') && !it.contains(92.toChar()) }
             .forEach { name ->
                 runCatching {
                     val bytes = context.assets.open("branding/$name").use { it.readBytes() }
@@ -51,7 +51,7 @@ class BundledBrandingAssetStore(private val context: Context) {
     }
 
     fun localAsset(name: String): File? {
-        if (name.isBlank() || name.contains('/') || name.contains('\\\\')) return null
+        if (name.isBlank() || name.contains('/') || name.contains(92.toChar())) return null
         return File(destination, name).takeIf { it.isFile }
     }
 }
