@@ -17,12 +17,17 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.superate.app.auth.SupabaseAuthService
+import com.superate.app.auth.UserProfileRecord
+import com.superate.app.data.repository.ProfilePhotoRepository
+import com.superate.app.domain.repository.SessionSnapshot
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 @Composable
 internal fun MyAccountScreen(
     authService: SupabaseAuthService,
+    profilePhotoRepository: ProfilePhotoRepository,
+    snapshot: SessionSnapshot,
     isReadOnly: Boolean,
     onBack: () -> Unit
 ) {
@@ -41,8 +46,18 @@ internal fun MyAccountScreen(
         busy = true
         error = null
         try {
-            profile = authService.fetchMyProfile()
-            val bytes = authService.downloadProfilePhoto(profile!!.userId)
+            profile = if (authOffline || snapshot.isOffline) {
+                UserProfileRecord(
+                    userId = snapshot.userId,
+                    username = snapshot.username,
+                    displayName = snapshot.displayName,
+                    status = snapshot.accountState.name,
+                    adminRole = snapshot.role
+                )
+            } else {
+                authService.fetchMyProfile()
+            }
+            val bytes = profilePhotoRepository.loadPhoto(profile!!.userId)
             photo = bytes?.let { BitmapFactory.decodeByteArray(it, 0, it.size) }
             hasPhoto = photo != null
         } catch (cancelled: CancellationException) {
@@ -64,13 +79,13 @@ internal fun MyAccountScreen(
                 notice = null
                 try {
                     val photoBytes = readProfilePhotoBytes(context.contentResolver, uri)
-                    val result = authService.uploadProfilePhoto(
+                    val result = profilePhotoRepository.updatePhoto(
                         profile?.userId ?: throw IllegalStateException("No se ha cargado tu cuenta."),
                         photoBytes,
                         "image/jpeg"
                     )
                     refresh()
-                    notice = if (result == "UNCHANGED") "La imagen ya era tu foto actual; no se consumió el cambio." else "Foto de perfil actualizada."
+                    notice = if (result.unchanged) "La imagen ya era tu foto actual; no se consumió el cambio." else "Foto de perfil actualizada."
                 } catch (failure: Exception) {
                     error = failure.message ?: "No se pudo actualizar la foto."
                 } finally {
@@ -119,7 +134,7 @@ internal fun MyAccountScreen(
                         error = null
                         notice = null
                         try {
-                            authService.removeProfilePhoto(profile!!.userId)
+                            profilePhotoRepository.removePhoto(profile!!.userId)
                             photo = null
                             hasPhoto = false
                             notice = "Foto eliminada."
@@ -144,12 +159,12 @@ internal fun MyAccountScreen(
 }
 
 @Composable
-internal fun HomeProfilePhoto(authService: SupabaseAuthService) {
+internal fun HomeProfilePhoto(authService: SupabaseAuthService, profilePhotoRepository: ProfilePhotoRepository) {
     var bitmap by remember { mutableStateOf<Bitmap?>(null) }
     LaunchedEffect(authService) {
         runCatching {
             val id = authService.currentUserId() ?: return@runCatching
-            val bytes = authService.downloadProfilePhoto(id) ?: return@runCatching
+            val bytes = profilePhotoRepository.loadPhoto(id) ?: return@runCatching
             bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
         }
     }
