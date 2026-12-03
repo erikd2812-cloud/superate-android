@@ -4,6 +4,8 @@ import android.app.Application
 import android.os.Build
 import com.superate.app.data.local.BadgeAssetStore
 import com.superate.app.data.local.CatalogSeedLoader
+import com.superate.app.auth.SecureAuthStore
+import com.superate.app.auth.SupabaseAuthService
 import com.superate.app.core.security.DeviceSessionIdentityStore
 import com.superate.app.data.local.RoomOutboxRepository
 import com.superate.app.data.local.RoomSpecialtyRepository
@@ -89,6 +91,10 @@ class SuperateApplication : Application() {
         DeviceSessionIdentityStore(this)
     }
 
+    val authService: SupabaseAuthService by lazy {
+        SupabaseAuthService(SecureAuthStore(this))
+    }
+
     private val deviceLabel: String by lazy {
         listOf(Build.MANUFACTURER, Build.MODEL)
             .map(String::trim)
@@ -111,7 +117,8 @@ class SuperateApplication : Application() {
             deviceSessionRemote = deviceSessions,
             identityStore = deviceSessionIdentityStore,
             deviceLabel = deviceLabel,
-            profileRemote = profile
+            profileRemote = profile,
+            authService = authService
         )
     }
 
