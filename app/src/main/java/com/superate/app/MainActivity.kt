@@ -646,7 +646,7 @@ private fun AuthenticatedScreen(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            HomeProfilePhoto(authService)
+            HomeProfilePhoto(authService, application.profilePhotoRepository)
             Column {
                 Text("Tu cuenta", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                 Text("Perfil y fotografía", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
