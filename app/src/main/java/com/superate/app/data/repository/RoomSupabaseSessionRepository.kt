@@ -178,12 +178,14 @@ class RoomSupabaseSessionRepository(
             // The server-side registry is already revoked; clear the local Auth session
             // so the UI cannot remain on an account screen backed by a dead access token.
             supabase.auth.clearSession()
+            authService.clearLocalSession()
         } finally {
             sessionState.value = null
         }
     }
 
     suspend fun revokeAllDeviceSessions() {
+        check(!authService.isOfflineSession()) { "No puedes desconectar dispositivos sin conexión." }
         deviceSessionRemote.revokeAll()
     }
 
