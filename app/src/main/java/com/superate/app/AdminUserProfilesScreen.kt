@@ -21,6 +21,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.superate.app.auth.SupabaseAuthService
+import com.superate.app.data.repository.ProfilePhotoRepository
 import com.superate.app.auth.UserProfileRecord
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -29,6 +30,7 @@ import org.json.JSONObject
 @Composable
 internal fun AdminUserProfilesScreen(
     authService: SupabaseAuthService,
+    profilePhotoRepository: ProfilePhotoRepository,
     onBack: () -> Unit
 ) {
     val context = LocalContext.current
@@ -104,12 +106,12 @@ internal fun AdminUserProfilesScreen(
                 notice = null
                 try {
                     val photoBytes = readProfilePhotoBytes(context.contentResolver, uri)
-                    val result = authService.uploadProfilePhoto(target, photoBytes, "image/jpeg")
+                    val result = profilePhotoRepository.updatePhoto(target, photoBytes, "image/jpeg")
                     if (selected?.userId == target) {
-                        val bytes = authService.downloadProfilePhoto(target)
+                        val bytes = profilePhotoRepository.loadPhoto(target)
                         detailPhoto = bytes?.let { BitmapFactory.decodeByteArray(it, 0, it.size) }
                     }
-                    notice = if (result == "UNCHANGED") "La imagen ya era la foto actual; no se modificó el plazo." else "Foto del usuario actualizada."
+                    notice = if (result.unchanged) "La imagen ya era la foto actual; no se modificó el plazo." else "Foto del usuario actualizada."
                 } catch (failure: Exception) {
                     error = failure.message ?: "No se pudo actualizar la fotografía."
                 } finally {
@@ -170,7 +172,7 @@ internal fun AdminUserProfilesScreen(
                             detailLoading = true
                             scope.launch {
                                 detailPhoto = runCatching {
-                                    authService.downloadProfilePhoto(user.userId)?.let { BitmapFactory.decodeByteArray(it, 0, it.size) }
+                                    profilePhotoRepository.loadPhoto(user.userId)?.let { BitmapFactory.decodeByteArray(it, 0, it.size) }
                                 }.getOrNull()
                                 try {
                                     detail = authService.fetchAdminUserProfileDetail(user.userId)
