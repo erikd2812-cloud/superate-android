@@ -2,43 +2,56 @@ package com.superate.app.data.local
 
 import android.content.Context
 import java.io.File
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 
 /**
- * Installs bundled visual resources into app-private persistent storage.
- * The APK remains the source of truth for updates; copying is atomic and
- * never requires external-storage permissions or network access.
+ * Installs visual resources shipped in the APK into app-private persistent storage.
+ * Files are replaced atomically so an interrupted update never destroys the last
+ * successfully installed copy. No network or shared-storage permission is needed.
  */
 class BundledBrandingAssetStore(private val context: Context) {
     private val destination = File(context.filesDir, "branding")
 
     fun installBundledAssets() {
-        val assetRoot = "branding"
-        val names = runCatching { context.assets.list(assetRoot).orEmpty() }.getOrDefault(emptyArray())
+        val names = runCatching { context.assets.list("branding").orEmpty() }
+            .getOrDefault(emptyArray())
         if (names.isEmpty()) return
         if (!destination.exists() && !destination.mkdirs()) return
 
-        names.filterNot { it.isBlank() || it.contains('/') }.forEach { name ->
-            runCatching {
-                val target = File(destination, name)
-                val sourceBytes = context.assets.open("$assetRoot/$name").use { it.readBytes() }
-                if (target.isFile && target.readBytes().contentEquals(sourceBytes)) return@runCatching
+        names.filter { it.isNotBlank() && !it.contains('/') && !it.contains('\\\\') }
+            .forEach { name ->
+                runCatching {
+                    val bytes = context.assets.open("branding/$name").use { it.readBytes() }
+                    val target = File(destination, name)
+                    if (target.isFile && target.readBytes().contentEquals(bytes)) return@runCatching
 
-                val temporary = File(destination, ".$name.tmp")
-                temporary.outputStream().use { it.write(sourceBytes) }
-                if (target.exists() && !target.delete()) {
-                    temporary.delete()
-                    return@runCatching
-                }
-                if (!temporary.renameTo(target)) {
-                    temporary.delete()
-                    return@runCatching
+                    val temporary = File.createTempFile("branding-", ".tmp", destination)
+                    try {
+                        temporary.outputStream().use { it.write(bytes) }
+                        try {
+                            Files.move(
+                                temporary.toPath(),
+                                target.toPath(),
+                                StandardCopyOption.REPLACE_EXISTING,
+                                StandardCopyOption.ATOMIC_MOVE
+                            )
+                        } catch (_: Exception) {
+                            Files.move(
+                                temporary.toPath(),
+                                target.toPath(),
+                                StandardCopyOption.REPLACE_EXISTING
+                            )
+                        }
+                    } finally {
+                        if (temporary.exists()) temporary.delete()
+                    }
                 }
             }
-        }
     }
 
     fun localAsset(name: String): File? {
-        if (name.isBlank() || name.contains('/') || name.contains('\\')) return null
+        if (name.isBlank() || name.contains('/') || name.contains('\\\\')) return null
         return File(destination, name).takeIf { it.isFile }
     }
 }
