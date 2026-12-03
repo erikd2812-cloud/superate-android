@@ -412,8 +412,19 @@ private fun AuthenticatedScreen(
             runCatching { authService.fetchPermissionLevel(area) }.getOrDefault(0)
         }
     }
+    LaunchedEffect(readOnly) {
+        if (readOnly) {
+            showSpecialtyReview = false
+            showAdminUsers = false
+            showAdminPermissions = false
+            showAdminAccountStatus = false
+            showAdminRegistrations = false
+            showAdminOperations = false
+            showAdminDashboard = false
+        }
+    }
 
-    if (showSpecialtyReview) {
+    if (showSpecialtyReview && !readOnly) {
         SpecialtyReviewScreen(authService = authService, onBack = { showSpecialtyReview = false })
         return
     }
@@ -442,27 +453,27 @@ private fun AuthenticatedScreen(
         return
     }
 
-    if (showAdminUsers) {
+    if (showAdminUsers && !readOnly) {
         AdminUserProfilesScreen(authService = authService, onBack = { showAdminUsers = false })
         return
     }
 
-    if (showAdminPermissions) {
+    if (showAdminPermissions && !readOnly) {
         AdminPermissionsScreen(authService = authService, onBack = { showAdminPermissions = false })
         return
     }
 
-    if (showAdminAccountStatus) {
+    if (showAdminAccountStatus && !readOnly) {
         AdminAccountStatusScreen(authService = authService, onBack = { showAdminAccountStatus = false })
         return
     }
 
-    if (showAdminRegistrations) {
+    if (showAdminRegistrations && !readOnly) {
         AdminRegistrationReviewScreen(authService = authService, onBack = { showAdminRegistrations = false })
         return
     }
 
-    if (showAdminOperations) {
+    if (showAdminOperations && !readOnly) {
         AdminOperationsScreen(
             authService = authService,
             permissionLevels = adminOperationPermissions,
@@ -473,7 +484,7 @@ private fun AuthenticatedScreen(
         return
     }
 
-    if (showAdminDashboard) {
+    if (showAdminDashboard && !readOnly) {
         AdminDashboardScreen(
             canManageUsers = canManageUsers,
             canReviewRegistrations = canReviewRegistrations,
