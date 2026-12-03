@@ -23,9 +23,12 @@ import kotlinx.coroutines.launch
 @Composable
 internal fun MyAccountScreen(
     authService: SupabaseAuthService,
+    isReadOnly: Boolean,
     onBack: () -> Unit
 ) {
     val context = LocalContext.current
+    val authOffline by authService.offlineMode.collectAsState()
+    val readOnly = isReadOnly || authOffline
     val scope = rememberCoroutineScope()
     var profile by remember { mutableStateOf<com.superate.app.auth.UserProfileRecord?>(null) }
     var photo by remember { mutableStateOf<Bitmap?>(null) }
@@ -99,12 +102,13 @@ internal fun MyAccountScreen(
                 }
             }
         }
+        if (readOnly) Text("Cuenta en modo de solo lectura.", color = MaterialTheme.colorScheme.error)
         profile?.let {
             Text(it.displayName, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
             Text("@${it.username}", style = MaterialTheme.typography.bodyMedium)
             Text("Estado: ${it.status}", style = MaterialTheme.typography.bodySmall)
         } ?: Text("Cargando los datos de tu cuenta…")
-        Button(onClick = { picker.launch("image/*") }, enabled = !busy && profile != null) {
+        Button(onClick = { picker.launch("image/*") }, enabled = !busy && !readOnly && profile != null) {
             Text(if (busy) "Procesando…" else if (hasPhoto) "Cambiar foto" else "Añadir foto")
         }
         if (hasPhoto) {
@@ -126,7 +130,7 @@ internal fun MyAccountScreen(
                         }
                     }
                 },
-                enabled = !busy
+                enabled = !busy && !readOnly
             ) { Text("Eliminar foto") }
         }
         Text(
