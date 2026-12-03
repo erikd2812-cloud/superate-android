@@ -1067,6 +1067,80 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
         }
     }
 
+    suspend fun fetchAdminOperationList(rpcName: String, limit: Int = 200): org.json.JSONArray = withContext(Dispatchers.IO) {
+        val allowed = setOf("admin_list_specialty_requests", "admin_list_accreditations", "admin_list_device_sessions",
+            "admin_list_audit_events", "admin_list_feedback", "admin_list_badge_resources", "admin_list_chat_messages")
+        require(rpcName in allowed) { "Operación administrativa no válida." }
+        val session = store.read() ?: throw IllegalStateException("La sesión ya no está disponible.")
+        check(!store.isOfflineMode()) { "Este módulo requiere conexión." }
+        val body = JSONObject().put("p_limit", limit.coerceIn(1, 1000))
+        val result = request("/rest/v1/rpc/$rpcName", "POST", body, session.accessToken)
+        if (result.code !in 200..299) throw IllegalStateException(result.body.optString("message").ifBlank {
+            result.body.optString("details").ifBlank { "No se pudieron cargar los datos administrativos." }
+        })
+        org.json.JSONArray(result.raw)
+    }
+
+    suspend fun fetchAdminReportSummary(): JSONObject = withContext(Dispatchers.IO) {
+        val session = store.read() ?: throw IllegalStateException("La sesión ya no está disponible.")
+        check(!store.isOfflineMode()) { "Los informes requieren conexión." }
+        val result = request("/rest/v1/rpc/admin_report_summary", "POST", JSONObject(), session.accessToken)
+        if (result.code !in 200..299) throw IllegalStateException(result.body.optString("message").ifBlank {
+            result.body.optString("details").ifBlank { "No se pudo cargar el informe." }
+        })
+        JSONObject(result.raw)
+    }
+
+    suspend fun revokeAdminAccreditation(accreditationId: String, reason: String) = withContext(Dispatchers.IO) {
+        require(reason.trim().length >= 3) { "Indica un motivo de al menos 3 caracteres." }
+        adminMutation("admin_revoke_accreditation", JSONObject().put("p_accreditation_id", accreditationId).put("p_reason", reason.trim()))
+    }
+
+    suspend fun revokeAdminDeviceSession(sessionId: String, reason: String) = withContext(Dispatchers.IO) {
+        adminMutation("admin_revoke_device_session", JSONObject().put("p_session_id", sessionId).put("p_reason", reason.trim()))
+    }
+
+    suspend fun updateAdminFeedback(feedbackId: String, status: String, note: String?) = withContext(Dispatchers.IO) {
+        require(status in setOf("open", "in_progress", "resolved", "closed"))
+        adminMutation("admin_update_feedback", JSONObject().put("p_feedback_id", feedbackId)
+            .put("p_status", status).put("p_admin_note", note?.takeIf { it.isNotBlank() } ?: JSONObject.NULL))
+    }
+
+    suspend fun publishAdminAnnouncement(body: String): Long = withContext(Dispatchers.IO) {
+        require(body.trim().isNotEmpty()) { "Escribe el comunicado." }
+        val session = store.read() ?: throw IllegalStateException("La sesión ya no está disponible.")
+        check(!store.isOfflineMode()) { "Publicar comunicados requiere conexión." }
+        val result = request("/rest/v1/rpc/admin_publish_announcement", "POST",
+            JSONObject().put("p_body", body.trim()), session.accessToken)
+        if (result.code !in 200..299) throw IllegalStateException(result.body.optString("message").ifBlank {
+            result.body.optString("details").ifBlank { "No se pudo publicar el comunicado." }
+        })
+        result.raw.trim().toLongOrNull() ?: throw IllegalStateException("El servidor no devolvió el identificador del comunicado.")
+    }
+
+    suspend fun submitAppFeedback(category: String, subject: String, body: String): String = withContext(Dispatchers.IO) {
+        val session = store.read() ?: throw IllegalStateException("La sesión ya no está disponible.")
+        check(!store.isOfflineMode()) { "Enviar sugerencias requiere conexión." }
+        val result = request("/rest/v1/rpc/submit_app_feedback", "POST",
+            JSONObject().put("p_category", category).put("p_subject", subject.trim()).put("p_body", body.trim()),
+            session.accessToken)
+        if (result.code !in 200..299) throw IllegalStateException(result.body.optString("message").ifBlank {
+            result.body.optString("details").ifBlank { "No se pudo enviar el reporte." }
+        })
+        result.raw.trim().trim('"')
+    }
+
+    private suspend fun adminMutation(name: String, body: JSONObject) {
+        val allowed = setOf("admin_revoke_accreditation", "admin_revoke_device_session", "admin_update_feedback")
+        require(name in allowed) { "Operación administrativa no válida." }
+        val session = store.read() ?: throw IllegalStateException("La sesión ya no está disponible.")
+        check(!store.isOfflineMode()) { "Esta operación requiere conexión." }
+        val result = request("/rest/v1/rpc/$name", "POST", body, session.accessToken)
+        if (result.code !in 200..299) throw IllegalStateException(result.body.optString("message").ifBlank {
+            result.body.optString("details").ifBlank { "No se pudo completar la operación." }
+        })
+    }
+
     private data class HttpResult(val code: Int, val body: JSONObject, val raw: String)
 
     private fun request(path: String, method: String, body: JSONObject, bearer: String?): HttpResult {
