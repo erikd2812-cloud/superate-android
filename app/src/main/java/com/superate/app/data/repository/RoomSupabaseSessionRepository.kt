@@ -258,13 +258,13 @@ class RoomSupabaseSessionRepository(
         else -> throw IllegalStateException("Estado de cuenta desconocido.")
     }
     private fun isAuthorizationFailure(error: Throwable): Boolean {
-        val text = generateSequence(error) { it.cause }.take(6).joinToString(" ") { it.message.orEmpty() }.lowercase()
+        val text = (error.toString() + " " + generateSequence(error) { it.cause }.take(6).joinToString(" ") { it.message.orEmpty() }).lowercase()
         return listOf("device_session_limit_reached", "unauthorized", "forbidden", "not approved", "suspended", "revoked", "401", "403").any(text::contains)
     }
 
     private fun isNetworkFailure(error: Throwable): Boolean {
         val chain = generateSequence(error) { it.cause }.take(6).toList()
-        val text = chain.joinToString(" ") { it.message.orEmpty() }.lowercase()
+        val text = (error.toString() + " " + chain.joinToString(" ") { it.message.orEmpty() }).lowercase()
         if (listOf("device_session_limit_reached", "unauthorized", "forbidden", "not approved", "suspended", "revoked", "401", "403").any(text::contains)) return false
         if (chain.any { it is IOException || it.javaClass.simpleName.contains("Timeout", true) || it.javaClass.simpleName.contains("UnknownHost", true) || it.javaClass.simpleName.contains("ConnectException", true) }) return true
         return listOf("500", "502", "503", "504", "network is unreachable", "no internet", "connection reset").any(text::contains)
