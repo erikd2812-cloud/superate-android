@@ -1,34 +1,48 @@
 package com.superate.app
 
+import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.BitmapFactory
+import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
-import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalDrawerSheet
+import androidx.compose.material3.ModalNavigationDrawer
+import androidx.compose.material3.NavigationDrawerItem
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -36,25 +50,90 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
-import androidx.compose.foundation.layout.size
-import com.superate.app.ui.theme.SuperateTheme
+import androidx.core.content.ContextCompat
+import com.google.firebase.FirebaseApp
+import com.google.firebase.messaging.FirebaseMessaging
+import com.superate.app.auth.DeviceSessionInfo
+import com.superate.app.auth.DeviceSessionLimitException
+import com.superate.app.auth.SecureAuthStore
+import com.superate.app.auth.SupabaseAuthService
+import com.superate.app.data.notifications.NotificationRemoteDataSource
+import com.superate.app.data.remote.DeviceSessionRecord
 import com.superate.app.data.remote.PasswordUpdatedButGlobalRevocationFailedException
 import com.superate.app.data.repository.DeviceSessionLimitException
-import com.superate.app.data.remote.DeviceSessionRecord
 import com.superate.app.data.repository.RoomSupabaseSessionRepository
 import com.superate.app.domain.model.AccountState
 import com.superate.app.domain.repository.SessionSnapshot
+import com.superate.app.ui.theme.SuperateColorTheme
+import com.superate.app.ui.theme.SuperateTheme
 import io.github.jan.supabase.auth.handleDeeplinks
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 private enum class AuthScreen {
     WELCOME, LOGIN, REGISTER, RECOVERY, PASSWORD_RECOVERY, CATALOG
@@ -62,6 +141,60 @@ private enum class AuthScreen {
 
 class MainActivity : ComponentActivity() {
     private val recoverySessionReady = mutableStateOf(false)
+    private val selectedTheme = mutableStateOf(SuperateColorTheme.LIGHT)
+    private val openNotifications = mutableStateOf(false)
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val preferences = getSharedPreferences("superate_preferences", MODE_PRIVATE)
+        selectedTheme.value = runCatching {
+            SuperateColorTheme.valueOf(preferences.getString("color_theme", "LIGHT") ?: "LIGHT")
+        }.getOrDefault(SuperateColorTheme.LIGHT)
+        openNotifications.value = intent?.getBooleanExtra("open_notifications", false) == true
+        setContent {
+            SuperateTheme(colorTheme = selectedTheme.value) {
+                Surface(
+                    modifier = Modifier.fillMaxSize(),
+                    color = MaterialTheme.colorScheme.background
+                ) {
+                    AuthenticationFlow(
+                        recoverySessionReady = recoverySessionReady.value,
+                        sessionRepository = (application as? SuperateApplication)?.sessionRepository,
+                        application = application as SuperateApplication,
+                        selectedTheme = selectedTheme.value,
+                        onThemeChange = { theme ->
+                            selectedTheme.value = theme
+                            preferences.edit().putString("color_theme", theme.name).apply()
+                        },
+                        openNotifications = openNotifications.value,
+                        onConsumeNotificationIntent = { openNotifications.value = false }
+                    )
+                }
+            }
+        }
+        handleSupabaseDeepLink(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (intent.getBooleanExtra("open_notifications", false)) openNotifications.value = true
+        handleSupabaseDeepLink(intent)
+    }
+
+    private fun handleSupabaseDeepLink(intent: Intent?) {
+        if (intent == null) return
+        val client = (application as? SuperateApplication)?.supabaseClient ?: return
+        val isRecovery = intent.data?.getQueryParameter("flow") == "recovery"
+        if (isRecovery) {
+            client.handleDeeplinks(intent = intent, onSessionSuccess = {
+                recoverySessionReady.value = true
+            })
+        } else {
+            client.handleDeeplinks(intent = intent)
+        }
+    }
+}
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -106,11 +239,16 @@ class MainActivity : ComponentActivity() {
 private fun AuthenticationFlow(
     recoverySessionReady: Boolean,
     sessionRepository: RoomSupabaseSessionRepository?,
-    application: SuperateApplication
+    application: SuperateApplication,
+    selectedTheme: SuperateColorTheme,
+    onThemeChange: (SuperateColorTheme) -> Unit,
+    openNotifications: Boolean,
+    onConsumeNotificationIntent: () -> Unit
 ) {
     var screen by rememberSaveable { mutableStateOf(AuthScreen.WELCOME) }
     var session by remember { mutableStateOf<SessionSnapshot?>(null) }
     var restoringSession by remember { mutableStateOf(true) }
+    var welcomeNotice by rememberSaveable { mutableStateOf<String?>(null) }
 
     // Restore the encrypted Supabase session and revalidate the account against the server.
     LaunchedEffect(sessionRepository) {
@@ -126,14 +264,22 @@ private fun AuthenticationFlow(
     }
 
     if (session != null) {
-        AccountSessionScreen(
-            snapshot = session!!,
+        AuthenticatedScreen(
+            application = application,
+            authService = application.authService,
             sessionRepository = sessionRepository,
-            onUpdated = { session = it },
-            onSignedOut = {
+            onSessionUpdated = { session = it },
+            isOfflineSession = session!!.isOffline,
+            onBack = {},
+            onLogout = { notice ->
                 session = null
                 screen = AuthScreen.WELCOME
-            }
+                welcomeNotice = notice
+            },
+            openNotifications = openNotifications,
+            selectedTheme = selectedTheme,
+            onThemeChange = onThemeChange,
+            onConsumeNotificationIntent = onConsumeNotificationIntent
         )
         return
     }
@@ -187,6 +333,420 @@ private fun AuthenticationFlow(
 }
 
 @Composable
+private fun AuthenticatedScreen(
+    application: SuperateApplication,
+    authService: SupabaseAuthService,
+    sessionRepository: RoomSupabaseSessionRepository?,
+    onSessionUpdated: (SessionSnapshot) -> Unit,
+    isOfflineSession: Boolean,
+    onBack: () -> Unit,
+    onLogout: (String) -> Unit,
+    openNotifications: Boolean,
+    selectedTheme: SuperateColorTheme,
+    onThemeChange: (SuperateColorTheme) -> Unit,
+    onConsumeNotificationIntent: () -> Unit
+) {
+    val authOffline by authService.offlineMode.collectAsState()
+    val offline = isOfflineSession || authOffline
+    var busy by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(sessionRepository) {
+        if (sessionRepository != null) {
+            while (true) {
+                delay(45L * 60L * 1000L)
+                val refreshed = sessionRepository.refreshSession()
+                refreshed.onSuccess(onSessionUpdated)
+                if (refreshed.isFailure) {
+                    onLogout("La sesión dejó de estar autorizada. Inicia sesión de nuevo.")
+                    return@LaunchedEffect
+                }
+            }
+        }
+    }
+    var showSpecialtyRequests by rememberSaveable { mutableStateOf(false) }
+    var showSpecialtyReview by rememberSaveable { mutableStateOf(false) }
+    var showAccreditationProgress by rememberSaveable { mutableStateOf(false) }
+    var showMyAccount by rememberSaveable { mutableStateOf(false) }
+    var showAdminUsers by rememberSaveable { mutableStateOf(false) }
+    var showAdminDashboard by rememberSaveable { mutableStateOf(false) }
+    var showAdminRegistrations by rememberSaveable { mutableStateOf(false) }
+    var showAdminAccountStatus by rememberSaveable { mutableStateOf(false) }
+    var showAdminPermissions by rememberSaveable { mutableStateOf(false) }
+    var showAdminOperations by rememberSaveable { mutableStateOf(false) }
+    var showGroupChat by rememberSaveable { mutableStateOf(false) }
+    var showNotifications by rememberSaveable { mutableStateOf(false) }
+    var showAppFeedback by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(openNotifications) {
+        if (openNotifications) {
+            showNotifications = true
+            onConsumeNotificationIntent()
+        }
+    }
+    var canManageUsers by remember { mutableStateOf(false) }
+    var canReviewRegistrations by remember { mutableStateOf(false) }
+    var canManageAccountStates by remember { mutableStateOf(false) }
+    var canManagePermissions by remember { mutableStateOf(false) }
+    var canOpenSpecialtyReview by remember { mutableStateOf(false) }
+    var adminOperationPermissions by remember { mutableStateOf<Map<String, Int>>(emptyMap()) }
+    var chatUnreadCount by remember { mutableStateOf(0L) }
+    var notificationUnreadCount by remember { mutableStateOf(0) }
+
+    val pushConfigured = remember(application) { FirebaseApp.getApps(application).isNotEmpty() }
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { /* Permission is optional; the in-app inbox remains available. */ }
+
+    LaunchedEffect(offline, pushConfigured) {
+        if (!offline && pushConfigured) {
+            runCatching {
+                FirebaseMessaging.getInstance().token.addOnSuccessListener { token ->
+                    scope.launch {
+                        runCatching {
+                            NotificationRemoteDataSource(authService).registerPushToken(token)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    LaunchedEffect(showGroupChat, offline) {
+        if (!showGroupChat && !offline) {
+            chatUnreadCount = runCatching {
+                com.superate.app.data.chat.ChatRemoteDataSource(authService).unreadCount()
+            }.getOrDefault(0L)
+        } else if (offline) {
+            chatUnreadCount = 0L
+        }
+    }
+
+    LaunchedEffect(showNotifications, offline) {
+        if (!showNotifications && !offline) {
+            notificationUnreadCount = runCatching {
+                NotificationRemoteDataSource(authService).unreadCount()
+            }.getOrDefault(0)
+        } else if (offline) {
+            notificationUnreadCount = 0
+        }
+    }
+
+    LaunchedEffect(offline) {
+        canOpenSpecialtyReview = if (offline) false else
+            runCatching { authService.fetchAccreditationPermissionLevel() > 0 }.getOrDefault(false)
+        canManageUsers = if (offline) false else
+            runCatching { authService.fetchPermissionLevel("USERS") > 0 }.getOrDefault(false)
+        canReviewRegistrations = if (offline) false else
+            runCatching { authService.fetchPermissionLevel("REGISTRATIONS") > 0 }.getOrDefault(false)
+        canManageAccountStates = if (offline) false else
+            runCatching { authService.fetchPermissionLevel("USERS") >= 2 }.getOrDefault(false)
+        canManagePermissions = if (offline) false else
+            runCatching { authService.fetchPermissionLevel("USERS") >= 3 }.getOrDefault(false)
+        val areas = listOf("SPECIALTIES","ACCREDITATIONS","REGISTRATIONS","CHAT","COMMUNICATIONS","SESSIONS","REPORTS","RESOURCES","AUDIT","FEEDBACK")
+        adminOperationPermissions = if (offline) emptyMap() else areas.associateWith { area ->
+            runCatching { authService.fetchPermissionLevel(area) }.getOrDefault(0)
+        }
+    }
+
+    if (showSpecialtyReview) {
+        SpecialtyReviewScreen(authService = authService, onBack = { showSpecialtyReview = false })
+        return
+    }
+
+    if (showSpecialtyRequests) {
+        SpecialtyRequestsScreen(
+            application = application,
+            authService = authService,
+            onBack = { showSpecialtyRequests = false }
+        )
+        return
+    }
+
+    if (showAccreditationProgress) {
+        AccreditationProgressScreen(
+            application = application,
+            authService = authService,
+            onBack = { showAccreditationProgress = false }
+        )
+        return
+    }
+
+    if (showMyAccount) {
+        MyAccountScreen(authService = authService, onBack = { showMyAccount = false })
+        return
+    }
+
+    if (showAdminUsers) {
+        AdminUserProfilesScreen(authService = authService, onBack = { showAdminUsers = false })
+        return
+    }
+
+    if (showAdminPermissions) {
+        AdminPermissionsScreen(authService = authService, onBack = { showAdminPermissions = false })
+        return
+    }
+
+    if (showAdminAccountStatus) {
+        AdminAccountStatusScreen(authService = authService, onBack = { showAdminAccountStatus = false })
+        return
+    }
+
+    if (showAdminRegistrations) {
+        AdminRegistrationReviewScreen(authService = authService, onBack = { showAdminRegistrations = false })
+        return
+    }
+
+    if (showAdminOperations) {
+        AdminOperationsScreen(
+            authService = authService,
+            permissionLevels = adminOperationPermissions,
+            onBack = { showAdminOperations = false },
+            onOpenSpecialtyReview = { showAdminOperations = false; showSpecialtyReview = true },
+            onOpenGroupChat = { showAdminOperations = false; showGroupChat = true }
+        )
+        return
+    }
+
+    if (showAdminDashboard) {
+        AdminDashboardScreen(
+            canManageUsers = canManageUsers,
+            canReviewRegistrations = canReviewRegistrations,
+            canManageAccountStates = canManageAccountStates,
+            canManagePermissions = canManagePermissions,
+            canAccessOperations = adminOperationPermissions.values.any { it > 0 },
+            onUsers = { showAdminDashboard = false; showAdminUsers = true },
+            onRegistrations = { showAdminDashboard = false; showAdminRegistrations = true },
+            onAccountStates = { showAdminDashboard = false; showAdminAccountStatus = true },
+            onPermissions = { showAdminDashboard = false; showAdminPermissions = true },
+            onOperations = { showAdminDashboard = false; showAdminOperations = true },
+            onBack = { showAdminDashboard = false }
+        )
+        return
+    }
+
+    if (showAppFeedback) {
+        AppFeedbackScreen(authService = authService, onBack = { showAppFeedback = false })
+        return
+    }
+
+    if (showNotifications) {
+        NotificationsScreen(
+            authService = authService,
+            offline = offline,
+            onBack = { showNotifications = false },
+            onOpenTarget = { targetType, _ ->
+                showNotifications = false
+                if (targetType == "chat_message") showGroupChat = true else showSpecialtyRequests = true
+            }
+        )
+        return
+    }
+
+    if (showGroupChat) {
+        GroupChatScreen(
+            application = application,
+            authService = authService,
+            offline = offline,
+            onBack = { showGroupChat = false }
+        )
+        return
+    }
+
+    val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
+    var showThemeDialog by remember { mutableStateOf(false) }
+    ModalNavigationDrawer(
+        drawerState = drawerState,
+        drawerContent = {
+            ModalDrawerSheet {
+                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    HomeProfilePhoto(authService)
+                    Text("Supérate", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                    NavigationDrawerItem(
+                        label = { Text("Apariencia · ${themeDisplayName(selectedTheme)}") },
+                        selected = false,
+                        onClick = { showThemeDialog = true }
+                    )
+                    NavigationDrawerItem(
+                        label = { Text("Mi cuenta") },
+                        selected = false,
+                        onClick = { scope.launch { drawerState.close(); showMyAccount = true } }
+                    )
+                    NavigationDrawerItem(
+                        label = { Text(if (notificationUnreadCount > 0) "Notificaciones · ${notificationUnreadCount.coerceAtMost(99)}" else "Notificaciones") },
+                        selected = false,
+                        onClick = { scope.launch { drawerState.close(); showNotifications = true } }
+                    )
+                    NavigationDrawerItem(
+                        label = { Text(if (chatUnreadCount > 0) "Chat grupal · ${chatUnreadCount.coerceAtMost(99)}" else "Chat grupal") },
+                        selected = false,
+                        onClick = { scope.launch { drawerState.close(); showGroupChat = true } }
+                    )
+                    NavigationDrawerItem(
+                        label = { Text("Enviar error o sugerencia") },
+                        selected = false,
+                        onClick = { scope.launch { drawerState.close(); showAppFeedback = true } }
+                    )
+                    NavigationDrawerItem(
+                        label = { Text("Mis especialidades y solicitudes") },
+                        selected = false,
+                        onClick = { scope.launch { drawerState.close(); showSpecialtyRequests = true } }
+                    )
+                    NavigationDrawerItem(
+                        label = { Text("Mis acreditaciones y progreso") },
+                        selected = false,
+                        onClick = { scope.launch { drawerState.close(); showAccreditationProgress = true } }
+                    )
+                    if (canOpenSpecialtyReview) {
+                        NavigationDrawerItem(
+                            label = { Text("Revisar solicitudes") },
+                            selected = false,
+                            onClick = { scope.launch { drawerState.close(); showSpecialtyReview = true } }
+                        )
+                    }
+                    if (canManageUsers || canReviewRegistrations) {
+                        NavigationDrawerItem(
+                            label = { Text("Panel administrativo") },
+                            selected = false,
+                            onClick = { scope.launch { drawerState.close(); showAdminDashboard = true } }
+                        )
+                    }
+                }
+            }
+            if (showThemeDialog) {
+                AlertDialog(
+                    onDismissRequest = { showThemeDialog = false },
+                    title = { Text("Tema visual") },
+                    text = {
+                        Column {
+                            SuperateColorTheme.values().forEach { theme ->
+                                Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                    RadioButton(
+                                        selected = selectedTheme == theme,
+                                        onClick = { onThemeChange(theme); showThemeDialog = false }
+                                    )
+                                    Text(themeDisplayName(theme), modifier = Modifier.padding(start = 8.dp))
+                                }
+                            }
+                        }
+                    },
+                    confirmButton = { TextButton(onClick = { showThemeDialog = false }) { Text("Cerrar") } }
+                )
+            }
+        }
+    ) {
+    AuthPage(
+        title = "Sesión iniciada",
+        subtitle = if (offline) "Autorización offline verificada en este dispositivo." else "Tu cuenta y este dispositivo han sido autorizados por Supabase.",
+        onBack = onBack,
+        showBack = false
+    ) {
+        TextButton(onClick = { scope.launch { drawerState.open() } }, enabled = !busy) { Text("☰ Menú") }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            HomeProfilePhoto(authService)
+            Column {
+                Text("Tu cuenta", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Text("Perfil y fotografía", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        OutlinedButton(
+            onClick = { showMyAccount = true },
+            enabled = !busy,
+            modifier = Modifier.fillMaxWidth()
+        ) { Text("Mi cuenta") }
+        Spacer(modifier = Modifier.height(12.dp))
+        OutlinedButton(
+            onClick = { showNotifications = true },
+            enabled = !busy && !offline,
+            modifier = Modifier.fillMaxWidth()
+        ) { Text(if (notificationUnreadCount > 0) "Notificaciones · ${notificationUnreadCount.coerceAtMost(99)}" else "Notificaciones") }
+
+        if (pushConfigured && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(application, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            Spacer(modifier = Modifier.height(8.dp))
+            OutlinedButton(
+                onClick = { notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS) },
+                enabled = !busy,
+                modifier = Modifier.fillMaxWidth()
+            ) { Text("Activar avisos del dispositivo") }
+        }
+        Spacer(modifier = Modifier.height(12.dp))
+        OutlinedButton(
+            onClick = { showGroupChat = true },
+            enabled = !busy,
+            modifier = Modifier.fillMaxWidth()
+        ) { Text(if (chatUnreadCount > 0) "Chat grupal · ${chatUnreadCount.coerceAtMost(99)}" else "Chat grupal") }
+        Spacer(modifier = Modifier.height(12.dp))
+        Text(
+            if (offline) {
+                "Estás trabajando sin conexión con un permiso firmado y limitado a siete días. Las acciones que requieren al servidor permanecerán bloqueadas hasta recuperar la conexión."
+            } else {
+                "Tu sesión está activa. Ya puedes consultar tus especialidades y gestionar tus solicitudes."
+            },
+            style = MaterialTheme.typography.bodyMedium
+        )
+        Spacer(modifier = Modifier.height(20.dp))
+        OutlinedButton(
+            onClick = { showSpecialtyRequests = true },
+            enabled = !busy,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text("Mis especialidades y solicitudes")
+        }
+        Spacer(modifier = Modifier.height(12.dp))
+        OutlinedButton(
+            onClick = { showAccreditationProgress = true },
+            enabled = !busy,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text("Mis acreditaciones y progreso")
+        }
+        Spacer(modifier = Modifier.height(12.dp))
+        if (canOpenSpecialtyReview) {
+            OutlinedButton(onClick = { showSpecialtyReview = true }, enabled = !busy && !offline, modifier = Modifier.fillMaxWidth()) {
+                Text("Revisar solicitudes (administración)")
+            }
+            Spacer(modifier = Modifier.height(12.dp))
+        }
+        if (canManageUsers || canReviewRegistrations) {
+            OutlinedButton(onClick = { showAdminDashboard = true }, enabled = !busy && !offline, modifier = Modifier.fillMaxWidth()) {
+                Text("Panel administrativo")
+            }
+            Spacer(modifier = Modifier.height(12.dp))
+        }
+        Button(
+            onClick = {
+                busy = true
+                scope.launch {
+                    try {
+                        sessionRepository?.signOut()
+                            ?: throw IllegalStateException("No está disponible el servicio de sesión.")
+                        onLogout("Sesión cerrada correctamente.")
+                    } catch (error: Exception) {
+                        message = error.message ?: "No se pudo cerrar la sesión."
+                    } finally {
+                        busy = false
+                    }
+                }
+            },
+            enabled = !busy && !offline,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text(if (busy) "Cerrando…" else if (offline) "Cierre de sesión requiere conexión" else "Cerrar sesión")
+        }
+        message?.let {
+            Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 12.dp))
+        }
+    }
+    }
+}
+ 
+@Composable
+
 private fun AccountSessionScreen(
     snapshot: SessionSnapshot,
     sessionRepository: RoomSupabaseSessionRepository?,
