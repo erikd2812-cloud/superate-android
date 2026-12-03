@@ -161,7 +161,7 @@ class RoomSupabaseSessionRepository(
             profilePhotoUpdatedAtEpochMillis = null,
             accountState = account.accountStatus.toAccountState(),
             authorizationVersion = device.authorizationVersion,
-            lastServerValidationEpochMillis = account.updatedAtEpochMillis,
+            lastServerValidationEpochMillis = device.lastSeenAtEpochMillis,
             isOffline = true
         ).also { sessionState.value = it }
     }
