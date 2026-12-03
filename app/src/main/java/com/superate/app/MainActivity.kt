@@ -640,7 +640,7 @@ private fun AuthenticatedScreen(
             runCatching { authService.fetchPermissionLevel("USERS") >= 2 }.getOrDefault(false)
         canManagePermissions = if (isOfflineSession) false else
             runCatching { authService.fetchPermissionLevel("USERS") >= 3 }.getOrDefault(false)
-        val areas = listOf("SPECIALTIES","ACCREDITATIONS","CHAT","COMMUNICATIONS","SESSIONS","REPORTS","RESOURCES","AUDIT","FEEDBACK")
+        val areas = listOf("SPECIALTIES","ACCREDITATIONS","REGISTRATIONS","CHAT","COMMUNICATIONS","SESSIONS","REPORTS","RESOURCES","AUDIT","FEEDBACK")
         adminOperationPermissions = if (isOfflineSession) emptyMap() else areas.associateWith { area ->
             runCatching { authService.fetchPermissionLevel(area) }.getOrDefault(0)
         }
