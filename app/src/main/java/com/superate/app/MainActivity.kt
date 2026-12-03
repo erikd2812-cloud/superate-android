@@ -493,7 +493,7 @@ private fun AuthenticatedScreen(
     if (showNotifications) {
         NotificationsScreen(
             authService = authService,
-            offline = offline,
+            isOfflineSession = offline,
             onBack = { showNotifications = false },
             onOpenTarget = { targetType, _ ->
                 showNotifications = false
@@ -507,7 +507,7 @@ private fun AuthenticatedScreen(
         GroupChatScreen(
             application = application,
             authService = authService,
-            offline = offline,
+            isOfflineSession = offline,
             onBack = { showGroupChat = false }
         )
         return
