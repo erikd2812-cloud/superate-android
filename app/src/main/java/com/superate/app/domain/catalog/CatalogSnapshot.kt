@@ -5,6 +5,8 @@ import com.superate.app.domain.model.Specialty
 data class CatalogSnapshot(
     val version: Long,
     val specialties: List<Specialty>,
+    /** Global level list; levels exist even when no specialty is assigned to them yet. */
+    val availableLevels: Set<String>,
     /** Exact packaged asset names, for example AD001.jpg. */
     val availableBadgeFiles: Set<String>
 )
@@ -34,12 +36,17 @@ object CatalogSnapshotValidator {
         }
         if (items.map { it.id }.distinct().size != items.size) errors += "Hay identificadores duplicados."
         if (items.map { it.code }.distinct().size != items.size) errors += "Hay códigos duplicados."
+        if (snapshot.availableLevels != officialLevels) {
+            errors += "La lista global debe contener exactamente los cinco niveles oficiales I–V."
+        }
 
         items.forEach { item ->
             if (!codePattern.matches(item.code)) errors += "Código inválido: ${item.code}"
             if (item.name.isBlank()) errors += "Hay una especialidad sin nombre."
             if (item.category.isBlank()) errors += "Hay una especialidad sin categoría."
-            if (item.level == null || item.level !in officialLevels) errors += "Nivel inválido en ${item.code}."
+            if (item.level != null && item.level !in snapshot.availableLevels) {
+                errors += "Nivel no reconocido en ${item.code}."
+            }
             if (item.prerequisiteCodes.distinct().size != item.prerequisiteCodes.size) {
                 errors += "Prerrequisito repetido en ${item.code}."
             }
@@ -51,9 +58,6 @@ object CatalogSnapshotValidator {
 
         if (items.map { it.category }.toSet().size != EXPECTED_CATEGORIES) {
             errors += "El catálogo debe contener exactamente $EXPECTED_CATEGORIES categorías."
-        }
-        if (items.mapNotNull { it.level }.toSet() != officialLevels) {
-            errors += "El catálogo debe contener los cinco niveles oficiales I–V."
         }
 
         val prerequisiteCount = items.sumOf { it.prerequisiteCodes.size }

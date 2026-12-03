@@ -5,9 +5,10 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class CatalogSnapshotValidatorTest {
+    private val levels = listOf("I", "II", "III", "IV", "V")
+
     private fun validSnapshot(): CatalogSnapshot {
         val categories = (1..11).map { "Categoría $it" }
-        val levels = listOf("I", "II", "III", "IV", "V")
         val items = (1..519).map { index ->
             val code = "AA%03d".format(index)
             Specialty(
@@ -23,12 +24,22 @@ class CatalogSnapshotValidatorTest {
         return CatalogSnapshot(
             version = 1,
             specialties = items,
+            availableLevels = levels.toSet(),
             availableBadgeFiles = items.map { it.badgeAssetName!! }.toSet()
         )
     }
 
     @Test fun acceptsCompleteOfficialSnapshot() {
         val report = CatalogSnapshotValidator.validate(validSnapshot())
+        assertTrue(report.errors.joinToString(), report.isValid)
+    }
+
+    @Test fun acceptsCatalogWhereMostSpecialtiesHaveNoAssignedLevel() {
+        val snapshot = validSnapshot()
+        val items = snapshot.specialties.mapIndexed { index, item ->
+            if (index >= 9) item.copy(level = null) else item
+        }
+        val report = CatalogSnapshotValidator.validate(snapshot.copy(specialties = items))
         assertTrue(report.errors.joinToString(), report.isValid)
     }
 
@@ -77,5 +88,14 @@ class CatalogSnapshotValidatorTest {
         val report = CatalogSnapshotValidator.validate(original.copy(specialties = items))
         assertFalse(report.isValid)
         assertTrue(report.errors.any { it.contains("no coincide") })
+    }
+
+    @Test fun rejectsIncompleteGlobalLevelList() {
+        val snapshot = validSnapshot()
+        val report = CatalogSnapshotValidator.validate(
+            snapshot.copy(availableLevels = setOf("I", "II"))
+        )
+        assertFalse(report.isValid)
+        assertTrue(report.errors.any { it.contains("cinco niveles oficiales") })
     }
 }

@@ -26,6 +26,7 @@ Las comprobaciones son jerárquicas: Administración incluye Gestión y Consulta
 9. Informes.
 10. Recursos.
 11. Auditoría.
+12. Errores y sugerencias.
 
 ## Roles base
 
@@ -75,6 +76,7 @@ Los permisos efectivos del rol son una base. Las excepciones individuales solo p
 | Informes | Consulta | Consulta | Consulta | Consulta | Administración | Administración |
 | Recursos | Consulta | — | Gestión | Gestión | Administración | Administración |
 | Auditoría | — | Consulta | — | — | Consulta | Administración |
+| Errores y sugerencias | — | — | — | — | Administración | Administración |
 
 La matriz se aplica con los límites individuales y las protecciones de identidad descritas arriba. No representa permisos de base de datos ni sustituye RLS.
 
@@ -88,3 +90,6 @@ La matriz se aplica con los límites individuales y las protecciones de identida
 - Delegación de roles restringida y probada.
 - Pruebas unitarias y compilación Android satisfactorias.
 - Sin cambios de backend, Supabase, Supérate Web ni costes.
+
+
+El área técnica `FEEDBACK` se reserva para el módulo aprobado de errores y sugerencias. Solo Administración operativa y Administrador principal tienen acceso base; los overrides individuales pueden reducir ese acceso, nunca ampliarlo.

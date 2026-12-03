@@ -1,5 +1,6 @@
 package com.superate.app
 
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -21,23 +22,31 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.superate.app.ui.theme.SuperateTheme
+import com.superate.app.data.remote.PasswordUpdatedButGlobalRevocationFailedException
+import io.github.jan.supabase.auth.handleDeeplinks
+import kotlinx.coroutines.launch
 
 private enum class AuthScreen {
-    WELCOME, LOGIN, REGISTER, RECOVERY
+    WELCOME, LOGIN, REGISTER, RECOVERY, PASSWORD_RECOVERY
 }
 
 class MainActivity : ComponentActivity() {
+    private val recoverySessionReady = mutableStateOf(false)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
@@ -46,21 +55,46 @@ class MainActivity : ComponentActivity() {
                     modifier = Modifier.fillMaxSize(),
                     color = MaterialTheme.colorScheme.background
                 ) {
-                    AuthenticationFlow()
+                    AuthenticationFlow(recoverySessionReady = recoverySessionReady.value)
                 }
             }
+        }
+        handleSupabaseDeepLink(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleSupabaseDeepLink(intent)
+    }
+
+    private fun handleSupabaseDeepLink(intent: Intent?) {
+        if (intent == null) return
+        val client = (application as? SuperateApplication)?.supabaseClient ?: return
+        val isRecovery = intent.data?.getQueryParameter("flow") == "recovery"
+        if (isRecovery) {
+            client.handleDeeplinks(intent = intent, onSessionSuccess = {
+                recoverySessionReady.value = true
+            })
+        } else {
+            client.handleDeeplinks(intent = intent)
         }
     }
 }
 
 @Composable
-private fun AuthenticationFlow() {
+private fun AuthenticationFlow(recoverySessionReady: Boolean) {
     var screen by rememberSaveable { mutableStateOf(AuthScreen.WELCOME) }
+
+    // Only show the password form after supabase-kt successfully exchanges the PKCE callback.
+    LaunchedEffect(recoverySessionReady) {
+        if (recoverySessionReady) screen = AuthScreen.PASSWORD_RECOVERY
+    }
 
     BackHandler(enabled = screen != AuthScreen.WELCOME) {
         screen = when (screen) {
             AuthScreen.LOGIN, AuthScreen.REGISTER -> AuthScreen.WELCOME
-            AuthScreen.RECOVERY -> AuthScreen.LOGIN
+            AuthScreen.RECOVERY, AuthScreen.PASSWORD_RECOVERY -> AuthScreen.LOGIN
             AuthScreen.WELCOME -> AuthScreen.WELCOME
         }
     }
@@ -78,6 +112,9 @@ private fun AuthenticationFlow() {
             onBack = { screen = AuthScreen.WELCOME }
         )
         AuthScreen.RECOVERY -> RecoveryScreen(
+            onBack = { screen = AuthScreen.LOGIN }
+        )
+        AuthScreen.PASSWORD_RECOVERY -> PasswordRecoveryScreen(
             onBack = { screen = AuthScreen.LOGIN }
         )
     }
@@ -167,6 +204,10 @@ private fun LoginScreen(
     var password by remember { mutableStateOf("") }
     var message by remember { mutableStateOf<String?>(null) }
     var messageIsError by remember { mutableStateOf(true) }
+    var loading by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    val authRemote = (context.applicationContext as? SuperateApplication)?.usernameAuthRemote
 
     AuthPage(
         title = "Bienvenido",
@@ -178,6 +219,7 @@ private fun LoginScreen(
             onValueChange = { username = it; message = null },
             label = { Text("Nombre de usuario") },
             singleLine = true,
+            enabled = !loading,
             modifier = Modifier.fillMaxWidth()
         )
         Spacer(modifier = Modifier.height(12.dp))
@@ -186,25 +228,47 @@ private fun LoginScreen(
             onValueChange = { password = it; message = null },
             label = { Text("Contraseña") },
             singleLine = true,
+            enabled = !loading,
             visualTransformation = PasswordVisualTransformation(),
             modifier = Modifier.fillMaxWidth()
         )
         TextButton(
             onClick = onRecovery,
+            enabled = !loading,
             modifier = Modifier.align(Alignment.End)
         ) {
             Text("¿Olvidaste tu contraseña?")
         }
         Button(
+            enabled = !loading,
             onClick = {
                 val validationError = AuthValidation.validateLogin(username, password)
-                messageIsError = validationError != null
-                message = validationError
-                    ?: "Los datos están completos, pero el servicio de autenticación aún no está conectado. No se ha iniciado ninguna sesión."
+                if (validationError != null) {
+                    messageIsError = true
+                    message = validationError
+                } else if (authRemote == null) {
+                    messageIsError = true
+                    message = "El servicio de autenticación no está configurado."
+                } else {
+                    loading = true
+                    message = null
+                    scope.launch {
+                        try {
+                            authRemote.signIn(username, password)
+                            messageIsError = false
+                            message = "Sesión iniciada correctamente. La conexión con la pantalla principal se completará en la siguiente fase."
+                        } catch (error: Exception) {
+                            messageIsError = true
+                            message = error.message ?: "No se pudo iniciar sesión."
+                        } finally {
+                            loading = false
+                        }
+                    }
+                }
             },
             modifier = Modifier.fillMaxWidth()
         ) {
-            Text("Iniciar sesión")
+            Text(if (loading) "Conectando…" else "Iniciar sesión")
         }
         message?.let {
             Text(
@@ -226,6 +290,10 @@ private fun RegisterScreen(onBack: () -> Unit) {
     var confirmation by remember { mutableStateOf("") }
     var message by remember { mutableStateOf<String?>(null) }
     var messageIsError by remember { mutableStateOf(true) }
+    var loading by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    val authRemote = (context.applicationContext as? SuperateApplication)?.usernameAuthRemote
 
     AuthPage(
         title = "Crear cuenta",
@@ -237,6 +305,7 @@ private fun RegisterScreen(onBack: () -> Unit) {
             onValueChange = { fullName = it; message = null },
             label = { Text("Nombre completo") },
             singleLine = true,
+            enabled = !loading,
             modifier = Modifier.fillMaxWidth()
         )
         Spacer(modifier = Modifier.height(10.dp))
@@ -245,6 +314,7 @@ private fun RegisterScreen(onBack: () -> Unit) {
             onValueChange = { username = it; message = null },
             label = { Text("Nombre de usuario") },
             singleLine = true,
+            enabled = !loading,
             modifier = Modifier.fillMaxWidth()
         )
         Spacer(modifier = Modifier.height(10.dp))
@@ -253,6 +323,7 @@ private fun RegisterScreen(onBack: () -> Unit) {
             onValueChange = { email = it; message = null },
             label = { Text("Correo electrónico") },
             singleLine = true,
+            enabled = !loading,
             modifier = Modifier.fillMaxWidth()
         )
         Spacer(modifier = Modifier.height(10.dp))
@@ -261,6 +332,7 @@ private fun RegisterScreen(onBack: () -> Unit) {
             onValueChange = { password = it; message = null },
             label = { Text("Contraseña (mínimo 8 caracteres)") },
             singleLine = true,
+            enabled = !loading,
             visualTransformation = PasswordVisualTransformation(),
             modifier = Modifier.fillMaxWidth()
         )
@@ -270,22 +342,45 @@ private fun RegisterScreen(onBack: () -> Unit) {
             onValueChange = { confirmation = it; message = null },
             label = { Text("Confirmar contraseña") },
             singleLine = true,
+            enabled = !loading,
             visualTransformation = PasswordVisualTransformation(),
             modifier = Modifier.fillMaxWidth()
         )
         Spacer(modifier = Modifier.height(18.dp))
         Button(
+            enabled = !loading,
             onClick = {
                 val validationError = AuthValidation.validateRegistration(
                     fullName, username, email, password, confirmation
                 )
-                messageIsError = validationError != null
-                message = validationError
-                    ?: "Los datos son válidos. El registro y su envío para aprobación estarán disponibles al conectar el backend. No se ha creado ninguna cuenta."
+                if (validationError != null) {
+                    messageIsError = true
+                    message = validationError
+                } else if (authRemote == null) {
+                    messageIsError = true
+                    message = "El servicio de registro no está configurado."
+                } else {
+                    loading = true
+                    message = null
+                    scope.launch {
+                        try {
+                            authRemote.signUp(fullName, username, email, password)
+                            messageIsError = false
+                            message = "Solicitud de registro enviada. La cuenta queda pendiente de aprobación administrativa. Si se solicita confirmar el correo, revisa tu bandeja de entrada."
+                            password = ""
+                            confirmation = ""
+                        } catch (error: Exception) {
+                            messageIsError = true
+                            message = "No se pudo completar el registro. Comprueba los datos e inténtalo de nuevo."
+                        } finally {
+                            loading = false
+                        }
+                    }
+                }
             },
             modifier = Modifier.fillMaxWidth()
         ) {
-            Text("Enviar solicitud de registro")
+            Text(if (loading) "Enviando…" else "Enviar solicitud de registro")
         }
         message?.let {
             Text(
@@ -303,6 +398,10 @@ private fun RecoveryScreen(onBack: () -> Unit) {
     var account by remember { mutableStateOf("") }
     var message by remember { mutableStateOf<String?>(null) }
     var messageIsError by remember { mutableStateOf(true) }
+    var loading by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    val authRemote = (context.applicationContext as? SuperateApplication)?.usernameAuthRemote
 
     AuthPage(
         title = "Recuperar acceso",
@@ -314,19 +413,126 @@ private fun RecoveryScreen(onBack: () -> Unit) {
             onValueChange = { account = it; message = null },
             label = { Text("Usuario o correo electrónico") },
             singleLine = true,
+            enabled = !loading,
             modifier = Modifier.fillMaxWidth()
         )
         Spacer(modifier = Modifier.height(18.dp))
         Button(
+            enabled = !loading,
             onClick = {
                 val validationError = AuthValidation.validateRecovery(account)
-                messageIsError = validationError != null
-                message = validationError
-                    ?: "El servicio de recuperación aún no está conectado. No se ha enviado ninguna solicitud."
+                if (validationError != null) {
+                    messageIsError = true
+                    message = validationError
+                } else if (authRemote == null) {
+                    messageIsError = true
+                    message = "El servicio de recuperación no está configurado."
+                } else {
+                    loading = true
+                    message = null
+                    scope.launch {
+                        try {
+                            authRemote.requestPasswordRecovery(account)
+                            messageIsError = false
+                            message = "Si la cuenta existe y está habilitada, recibirás instrucciones para recuperar el acceso. Revisa tu correo."
+                        } catch (error: Exception) {
+                            messageIsError = true
+                            message = error.message ?: "No se pudo enviar la solicitud."
+                        } finally {
+                            loading = false
+                        }
+                    }
+                }
             },
             modifier = Modifier.fillMaxWidth()
         ) {
-            Text("Continuar")
+            Text(if (loading) "Enviando…" else "Enviar instrucciones")
+        }
+        message?.let {
+            Text(
+                text = it,
+                color = if (messageIsError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.padding(top = 16.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun PasswordRecoveryScreen(onBack: () -> Unit) {
+    var password by remember { mutableStateOf("") }
+    var confirmation by remember { mutableStateOf("") }
+    var message by remember { mutableStateOf<String?>(null) }
+    var messageIsError by remember { mutableStateOf(true) }
+    var loading by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    val authRemote = (context.applicationContext as? SuperateApplication)?.usernameAuthRemote
+
+    AuthPage(
+        title = "Nueva contraseña",
+        subtitle = "Elige una contraseña nueva para recuperar tu cuenta.",
+        onBack = onBack
+    ) {
+        OutlinedTextField(
+            value = password,
+            onValueChange = { password = it; message = null },
+            label = { Text("Nueva contraseña") },
+            singleLine = true,
+            enabled = !loading,
+            visualTransformation = PasswordVisualTransformation(),
+            modifier = Modifier.fillMaxWidth()
+        )
+        Spacer(modifier = Modifier.height(10.dp))
+        OutlinedTextField(
+            value = confirmation,
+            onValueChange = { confirmation = it; message = null },
+            label = { Text("Confirmar nueva contraseña") },
+            singleLine = true,
+            enabled = !loading,
+            visualTransformation = PasswordVisualTransformation(),
+            modifier = Modifier.fillMaxWidth()
+        )
+        Spacer(modifier = Modifier.height(18.dp))
+        Button(
+            enabled = !loading,
+            onClick = {
+                if (password.length < 8) {
+                    messageIsError = true
+                    message = "La contraseña debe tener al menos 8 caracteres."
+                } else if (password != confirmation) {
+                    messageIsError = true
+                    message = "Las contraseñas no coinciden."
+                } else if (authRemote == null) {
+                    messageIsError = true
+                    message = "El servicio de autenticación no está configurado."
+                } else {
+                    loading = true
+                    message = null
+                    scope.launch {
+                        try {
+                            authRemote.updatePassword(password)
+                            password = ""
+                            confirmation = ""
+                            messageIsError = false
+                            message = "Contraseña actualizada. Ya puedes iniciar sesión con tu nueva contraseña."
+                        } catch (error: Exception) {
+                            messageIsError = true
+                            message = if (error is PasswordUpdatedButGlobalRevocationFailedException) {
+                                "La contraseña se actualizó, pero no se pudo confirmar el cierre de las demás sesiones. Inicia sesión de nuevo y revisa tus dispositivos."
+                            } else {
+                                error.message ?: "No se pudo actualizar la contraseña. Solicita un nuevo enlace."
+                            }
+                        } finally {
+                            loading = false
+                        }
+                    }
+                }
+            },
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text(if (loading) "Actualizando…" else "Guardar nueva contraseña")
         }
         message?.let {
             Text(
