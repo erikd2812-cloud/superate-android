@@ -8,6 +8,7 @@ import com.google.firebase.FirebaseApp
 import com.google.firebase.FirebaseOptions
 import com.superate.app.BuildConfig
 import com.superate.app.data.local.BadgeAssetStore
+import com.superate.app.data.local.BundledBrandingAssetStore
 import com.superate.app.data.local.CatalogSeedLoader
 import com.superate.app.data.local.RoomOutboxRepository
 import com.superate.app.data.local.RoomSpecialtyRepository
@@ -36,6 +37,10 @@ class SuperateApplication : Application() {
 
     val outboxRepository: RoomOutboxRepository by lazy {
         RoomOutboxRepository(database.outboxDao())
+    }
+
+    val brandingAssetStore: BundledBrandingAssetStore by lazy {
+        BundledBrandingAssetStore(this)
     }
 
     val badgeAssetStore: BadgeAssetStore by lazy {
@@ -83,6 +88,8 @@ class SuperateApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         initializePush()
+        // Install visual resources from the APK into private persistent storage before UI use.
+        brandingAssetStore.installBundledAssets()
         applicationScope.launch {
             // Seed the audited catalog before networking so first launch already has offline data.
             runCatching {
