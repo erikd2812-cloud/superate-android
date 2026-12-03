@@ -112,6 +112,10 @@ class SecureAuthStore(private val context: Context) {
         )
     }.getOrNull()
 
+    fun clearOfflineLease() {
+        preferences.edit().remove("offline_lease_blob").remove("trusted_time_blob").remove("offline_mode").apply()
+    }
+
     fun setOfflineMode(value: Boolean) {
         preferences.edit().putBoolean("offline_mode", value).apply()
     }
