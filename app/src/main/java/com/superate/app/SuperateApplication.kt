@@ -8,6 +8,7 @@ import com.google.firebase.FirebaseApp
 import com.google.firebase.FirebaseOptions
 import com.superate.app.BuildConfig
 import com.superate.app.data.local.BadgeAssetStore
+import com.superate.app.data.local.BundledBrandingAssetStore
 import com.superate.app.data.local.CatalogSeedLoader
 import com.superate.app.data.local.RoomOutboxRepository
 import com.superate.app.data.local.RoomSpecialtyRepository
@@ -38,6 +39,10 @@ class SuperateApplication : Application() {
         RoomOutboxRepository(database.outboxDao())
     }
 
+    val brandingAssetStore: BundledBrandingAssetStore by lazy {
+        BundledBrandingAssetStore(this)
+    }
+
     val badgeAssetStore: BadgeAssetStore by lazy {
         BadgeAssetStore(this)
     }
@@ -52,7 +57,6 @@ class SuperateApplication : Application() {
     }
 
     suspend fun synchronizeCatalog() = catalogSyncCoordinator.synchronize()
-
 
     private fun initializePush() {
         val firebaseAppId = if (BuildConfig.DEBUG) BuildConfig.FIREBASE_DEBUG_APP_ID else BuildConfig.FIREBASE_APP_ID
@@ -84,6 +88,8 @@ class SuperateApplication : Application() {
         super.onCreate()
         initializePush()
         applicationScope.launch {
+            // Copy all packaged branding into private storage without blocking app startup.
+            brandingAssetStore.installBundledAssets()
             // Seed the audited catalog before networking so first launch already has offline data.
             runCatching {
                 CatalogSeedLoader(this@SuperateApplication, specialtyRepository, badgeAssetStore).seedIfEmpty()
