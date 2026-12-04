@@ -104,7 +104,7 @@ class ChatRemoteDataSource(
             )
         }
 
-    suspend fun sendMessage(body: String, replyToId: Long? = null, clientRequestId: String): Long =
+    suspend fun sendMessage(body: String, replyToId: Long? = null, clientRequestId: String, isAnnouncement: Boolean = false): Long =
         withContext(Dispatchers.IO) {
             val credentials = authService.chatSessionCredentials()
             val raw = rpc(
@@ -112,7 +112,7 @@ class ChatRemoteDataSource(
                 JSONObject()
                     .put("p_body", body)
                     .put("p_reply_to_id", replyToId ?: JSONObject.NULL)
-                    .put("p_is_announcement", false),
+                    .put("p_is_announcement", isAnnouncement),
                 credentials.accessToken
             )
             val message = runCatching { JSONObject(raw) }.getOrNull()
