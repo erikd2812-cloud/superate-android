@@ -1,6 +1,5 @@
 package com.superate.app.auth
 
-import android.os.Build
 import com.superate.app.domain.security.OfflineLease
 import com.superate.app.domain.security.OfflineLeasePolicy
 import com.superate.app.domain.security.RsaOfflineLeaseSignatureVerifier
@@ -351,28 +350,6 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
             )
         }
         "Si el correo corresponde a una cuenta, recibirás instrucciones para recuperar el acceso."
-    }
-
-
-    private fun listDeviceSessions(accessToken: String): List<DeviceSessionInfo> {
-        val result = request("/rest/v1/rpc/list_device_sessions", "POST", JSONObject(), accessToken)
-        if (result.code !in 200..299) {
-            throw IllegalStateException("No se pudieron consultar los dispositivos autorizados.")
-        }
-        val rows = org.json.JSONArray(result.raw)
-        return List(rows.length()) { index ->
-            val row = rows.getJSONObject(index)
-            DeviceSessionInfo(
-                sessionId = row.getString("session_id"),
-                deviceLabel = row.optString("device_label", "Dispositivo Android"),
-                lastSeenAt = row.optString("last_seen_at")
-            )
-        }.filter { session ->
-            (0 until rows.length()).any { index ->
-                val row = rows.optJSONObject(index)
-                row?.optString("session_id") == session.sessionId && row.isNull("revoked_at")
-            }
-        }
     }
 
 
