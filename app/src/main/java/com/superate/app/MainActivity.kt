@@ -533,13 +533,13 @@ private fun RecoveryScreen(authService: SupabaseAuthService, onBack: () -> Unit)
 
     AuthPage(
         title = "Recuperar acceso",
-        subtitle = "Introduce tu nombre de usuario o correo electrónico.",
+        subtitle = "Introduce el correo electrónico asociado a tu cuenta.",
         onBack = onBack
     ) {
         OutlinedTextField(
             value = account,
             onValueChange = { account = it; message = null },
-            label = { Text("Usuario o correo electrónico") },
+            label = { Text("Correo electrónico") },
             singleLine = true,
             enabled = !busy,
             modifier = Modifier.fillMaxWidth()
@@ -547,7 +547,7 @@ private fun RecoveryScreen(authService: SupabaseAuthService, onBack: () -> Unit)
         Spacer(modifier = Modifier.height(18.dp))
         Button(
             onClick = {
-                val validationError = AuthValidation.validateRecovery(account)
+                val validationError = AuthValidation.validateWebRecovery(account)
                 if (validationError != null) {
                     messageIsError = true
                     message = validationError
