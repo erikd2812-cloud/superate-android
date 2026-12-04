@@ -190,20 +190,6 @@ internal fun AdminUserProfilesScreen(
                     }
                     Text(user.displayName, fontWeight = FontWeight.SemiBold)
                     Text("@${user.username}")
-                    if (permission >= 2 && user.adminRole != "PRIMARY_ADMIN" && user.userId != actorUserId &&
-                        (user.adminRole != "OPERATIONS_ADMIN" || actorRole == "PRIMARY_ADMIN")) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            if (user.status == "approved") {
-                                TextButton(onClick = { profileStatusReason = ""; profileSuspendedUntil = ""; profileStatusTarget = "suspended" }) { Text("Suspender") }
-                                TextButton(onClick = { profileStatusReason = ""; profileStatusTarget = "blocked" }) { Text("Bloquear") }
-                            } else if (user.status in setOf("suspended", "blocked")) {
-                                TextButton(onClick = { profileStatusReason = ""; profileStatusTarget = "approved" }) { Text("Reactivar") }
-                            }
-                            if (permission >= 3 && user.status == "approved" && (user.adminRole != "OPERATIONS_ADMIN" || actorRole == "PRIMARY_ADMIN")) {
-                                TextButton(onClick = { roleSelection = user.adminRole; showRoleEdit = true }) { Text("Cambiar rol") }
-                            }
-                        }
-                    }
                     if (permission >= 2) {
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             TextButton(onClick = {
@@ -214,15 +200,7 @@ internal fun AdminUserProfilesScreen(
                                 editPhone = profile?.optString("phone_number").orEmpty().takeUnless { it == "null" }.orEmpty()
                                 showEdit = true
                             }) { Text("Editar datos") }
-                            TextButton(onClick = {
-                                auditLoading = true
-                                auditError = null
-                                scope.launch {
-                                    try { auditHistory = authService.fetchAdminUserAuditHistory(user.userId) }
-                                    catch (failure: Exception) { auditError = failure.message ?: "No se pudo cargar el historial." }
-                                    finally { auditLoading = false }
-                                }
-                            }) { Text("Historial administrativo") }
+                            Text("El historial administrativo detallado no está disponible en Supérate Web.", style = MaterialTheme.typography.bodySmall)
                         }
                     }
                     if (user.email.isNotBlank()) Text(user.email)
@@ -251,12 +229,6 @@ internal fun AdminUserProfilesScreen(
                                     Text("• ${item.optString("specialty_name")} · ${item.optString("category_name")}")
                                     Text(if (revoked) "Revocada" else "Acreditada", style = MaterialTheme.typography.bodySmall,
                                         color = if (revoked) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
-                                }
-                                if (!revoked && actorRole == "PRIMARY_ADMIN" && (user.userId == actorUserId || user.adminRole == "USER")) {
-                                    TextButton(onClick = {
-                                        accreditationRevokeReason = ""
-                                        accreditationToRevoke = JSONObject(item.toString())
-                                    }) { Text("Eliminar", color = MaterialTheme.colorScheme.error) }
                                 }
                             }
                         }
