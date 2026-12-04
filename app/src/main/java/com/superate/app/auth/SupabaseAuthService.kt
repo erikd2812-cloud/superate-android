@@ -1,8 +1,5 @@
 package com.superate.app.auth
 
-import com.superate.app.domain.security.OfflineLease
-import com.superate.app.domain.security.OfflineLeasePolicy
-import com.superate.app.domain.security.RsaOfflineLeaseSignatureVerifier
 import com.superate.app.BuildConfig
 import com.superate.app.data.remote.SupabaseWebContract
 import kotlinx.coroutines.Dispatchers
@@ -105,7 +102,11 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
         try {
             restoreSessionOnline(cached)
         } catch (_: IOException) {
-            restoreSessionOffline(cached)
+            // Supérate Web no emite leases offline para Android. Hasta que la
+            // Fase 4 defina y valide un contrato offline compatible, no se
+            // permite restaurar una sesión usando leases heredados de DEV.
+            store.setOfflineMode(false)
+            false
         }
     }
 
@@ -168,57 +169,6 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
         // Web does not register Android device sessions or issue DEV offline leases.
         store.setOfflineMode(false)
         return true
-    }
-
-    private fun restoreSessionOffline(session: StoredAuthSession): Boolean {
-        val lease = store.readOfflineLease() ?: return false
-        if (lease.appSessionId != session.sessionId) return false
-        val trustedNow = store.trustedNowEpochMillis() ?: return false
-        val valid = OfflineLeasePolicy.isValid(
-            lease = lease,
-            nowEpochMillis = trustedNow,
-            expectedUserId = session.userId,
-            expectedDeviceId = store.deviceId(),
-            expectedAuthorizationVersion = lease.authorizationVersion,
-            signatureVerifier = RsaOfflineLeaseSignatureVerifier()
-        )
-        if (!valid) return false
-        store.setOfflineMode(true)
-        return true
-    }
-
-    private fun refreshOfflineLease(session: StoredAuthSession): Boolean {
-        val result = request(
-            "/functions/v1/issue-offline-lease",
-            "POST",
-            JSONObject()
-                .put("app_session_id", session.sessionId)
-                .put("device_id", store.deviceId()),
-            session.accessToken
-        )
-        if (result.code !in 200..299) return false
-        val lease = runCatching {
-            OfflineLease(
-                issuedAtEpochMillis = result.body.getLong("issued_at_epoch_millis"),
-                expiresAtEpochMillis = result.body.getLong("expires_at_epoch_millis"),
-                userId = result.body.getString("user_id"),
-                deviceId = result.body.getString("device_id"),
-                appSessionId = result.body.getString("app_session_id"),
-                authorizationVersion = result.body.getLong("authorization_version"),
-                signedPayload = result.body.getString("signed_payload"),
-                signature = result.body.getString("signature")
-            )
-        }.getOrNull() ?: return false
-        val issuedAt = lease.issuedAtEpochMillis
-        if (lease.userId != session.userId || lease.deviceId != store.deviceId() ||
-            lease.appSessionId != session.sessionId) return false
-        if (!OfflineLeasePolicy.isValid(
-                lease, issuedAt, session.userId, store.deviceId(),
-                lease.authorizationVersion, RsaOfflineLeaseSignatureVerifier()
-            )
-        ) return false
-        // Anchor only to the signed server issue-time; do not trust an unsigned timestamp field.
-        return store.saveOfflineLease(lease, issuedAt)
     }
 
     private fun jwtExpiryEpochSeconds(token: String): Long {
