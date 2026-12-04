@@ -4,6 +4,9 @@ import com.superate.app.BuildConfig
 import com.superate.app.auth.SupabaseAuthService
 import com.superate.app.data.local.entity.ChatMessageCacheEntity
 import com.superate.app.domain.chat.ChatBadge
+import com.superate.app.domain.chat.CommunityBadge
+import com.superate.app.domain.chat.CommunityBadgeAssignment
+import com.superate.app.domain.chat.CommunityMember
 import com.superate.app.domain.chat.ChatMessage
 import com.superate.app.domain.chat.ChatMessagePage
 import com.superate.app.domain.chat.ChatReaction
