@@ -2,23 +2,31 @@ package com.superate.app
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.net.Uri
 import android.content.ContentResolver
 import java.io.ByteArrayOutputStream
 
 /**
- * Decodes large gallery images with sampling before allocating the full bitmap,
- * then scales to the server's 1200px profile-photo limit and encodes JPEG.
+ * Reads a selected document once, decodes it with sampling, and normalizes it
+ * to a JPEG no larger than 1200px on its longest side for profile-photo upload.
  */
-internal fun readProfilePhotoBytes(contentResolver: ContentResolver, uri: Uri): ByteArray {
-    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-    contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
-        ?: throw IllegalStateException("No se pudo leer la imagen seleccionada.")
+internal fun readProfilePhotoBytes(contentResolver: ContentResolver, uri: android.net.Uri): ByteArray {
+    val sourceBytes = contentResolver.openInputStream(uri)?.use { input ->
+        input.readBytes()
+    } ?: throw IllegalStateException("No se pudo abrir la imagen seleccionada. Elige otra imagen.")
 
+    if (sourceBytes.isEmpty()) {
+        throw IllegalStateException("El archivo seleccionado está vacío.")
+    }
+    if (sourceBytes.size > 30 * 1024 * 1024) {
+        throw IllegalStateException("La imagen original supera 30 MB. Elige una imagen más pequeña.")
+    }
+
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeByteArray(sourceBytes, 0, sourceBytes.size, bounds)
     val sourceWidth = bounds.outWidth
     val sourceHeight = bounds.outHeight
     if (sourceWidth <= 0 || sourceHeight <= 0) {
-        throw IllegalStateException("El archivo seleccionado no es una imagen válida.")
+        throw IllegalStateException("Android no pudo decodificar este archivo como imagen. Prueba con JPG o PNG.")
     }
 
     val maxDecodedSide = 2400
@@ -32,9 +40,8 @@ internal fun readProfilePhotoBytes(contentResolver: ContentResolver, uri: Uri): 
         inSampleSize = sampleSize
         inPreferredConfig = Bitmap.Config.ARGB_8888
     }
-    val decoded = contentResolver.openInputStream(uri)?.use {
-        BitmapFactory.decodeStream(it, null, options)
-    } ?: throw IllegalStateException("No se pudo procesar la imagen seleccionada.")
+    val decoded = BitmapFactory.decodeByteArray(sourceBytes, 0, sourceBytes.size, options)
+        ?: throw IllegalStateException("No se pudo procesar la imagen seleccionada. Prueba con JPG o PNG.")
 
     var scaled: Bitmap? = null
     try {
@@ -46,13 +53,11 @@ internal fun readProfilePhotoBytes(contentResolver: ContentResolver, uri: Uri): 
                 (decoded.height * ratio).toInt().coerceAtLeast(1),
                 true
             ).also { if (it !== decoded) scaled = it }
-        } else {
-            decoded
-        }
+        } else decoded
 
         return ByteArrayOutputStream().use { output ->
             if (!outputBitmap.compress(Bitmap.CompressFormat.JPEG, 86, output)) {
-                throw IllegalStateException("No se pudo procesar la imagen.")
+                throw IllegalStateException("No se pudo convertir la imagen a JPEG.")
             }
             output.toByteArray()
         }
