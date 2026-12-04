@@ -551,12 +551,9 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
     suspend fun fetchAdminUserAuditHistory(userId: String): org.json.JSONArray = withContext(Dispatchers.IO) {
         val session = store.read() ?: throw IllegalStateException("La sesión ya no está disponible.")
         check(!store.isOfflineMode()) { "El historial requiere conexión." }
-        val result = request("/rest/v1/rpc/admin_get_user_audit_history", "POST",
-            JSONObject().put("p_user_id", userId).put("p_limit", 50), session.accessToken)
-        if (result.code !in 200..299) throw IllegalStateException(result.body.optString("message").ifBlank {
-            result.body.optString("details").ifBlank { "No se pudo cargar el historial administrativo." }
-        })
-        org.json.JSONArray(result.raw)
+        if (!isOfficialWebAdmin(session.accessToken)) throw IllegalStateException("No autorizado.")
+        // Web does not expose a user-audit history table or RPC.
+        org.json.JSONArray()
     }
 
     suspend fun fetchAdminPermissionGroups(): org.json.JSONArray = withContext(Dispatchers.IO) {
@@ -582,18 +579,60 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
     suspend fun fetchAdminUserProfileDetail(userId: String): JSONObject = withContext(Dispatchers.IO) {
         val session = store.read() ?: throw IllegalStateException("La sesión ya no está disponible.")
         check(!store.isOfflineMode()) { "La ficha administrativa requiere conexión." }
-        val result = request(
-            "/rest/v1/rpc/admin_get_user_profile_detail",
-            "POST",
-            JSONObject().put("p_user_id", userId),
-            session.accessToken
+        if (!isOfficialWebAdmin(session.accessToken)) throw IllegalStateException("No autorizado.")
+        val encodedId = URLEncoder.encode(userId, "UTF-8")
+        val userResult = request(
+            "/rest/v1/user_access?select=user_id,email,display_name,public_name,username,birth_date,country_code,phone_number,status,created_at&user_id=eq.$encodedId",
+            "GET", JSONObject(), session.accessToken
         )
-        if (result.code !in 200..299) {
-            throw IllegalStateException(result.body.optString("message").ifBlank {
-                result.body.optString("details").ifBlank { "No se pudo cargar la ficha administrativa." }
-            })
+        if (userResult.code !in 200..299) throw IllegalStateException("No se pudo cargar la ficha del usuario.")
+        val user = org.json.JSONArray(userResult.raw).optJSONObject(0)
+            ?: throw IllegalStateException("No se encontró el usuario.")
+        val requestResult = request(
+            "/rest/v1/specialty_requests?select=id,specialty_id,status,submitted_at,review_note,reviewed_at&user_id=eq.$encodedId&order=submitted_at.desc&limit=1000",
+            "GET", JSONObject(), session.accessToken
+        )
+        if (requestResult.code !in 200..299) throw IllegalStateException("No se pudo cargar el historial de especialidades.")
+        val requests = org.json.JSONArray(requestResult.raw)
+        val specialtyIds = (0 until requests.length()).map { requests.getJSONObject(it).getLong("specialty_id") }.distinct()
+        val specialtyMap = if (specialtyIds.isEmpty()) emptyMap() else {
+            val specialtyResult = request(
+                "/rest/v1/specialties?select=id,name,category:specialty_categories(name)&id=in.(${specialtyIds.joinToString(",")})",
+                "GET", JSONObject(), session.accessToken
+            )
+            if (specialtyResult.code !in 200..299) throw IllegalStateException("No se pudo cargar el catálogo de especialidades.")
+            val specialtyRows = org.json.JSONArray(specialtyResult.raw)
+            (0 until specialtyRows.length()).associate { index ->
+                val row = specialtyRows.getJSONObject(index)
+                val category = row.optJSONObject("category")?.optString("name").orEmpty()
+                row.getLong("id") to (row.optString("name") to category)
+            }
         }
-        JSONObject(result.raw)
+        val enrichedRequests = JSONArray()
+        val accreditations = JSONArray()
+        for (index in 0 until requests.length()) {
+            val row = requests.getJSONObject(index)
+            val specialty = specialtyMap[row.getLong("specialty_id")]
+            val enriched = JSONObject(row.toString())
+                .put("specialty_name", specialty?.first.orEmpty())
+                .put("category_name", specialty?.second.orEmpty())
+            enrichedRequests.put(enriched)
+            if (row.optString("status") == "approved") {
+                accreditations.put(JSONObject()
+                    .put("id", row.getLong("id"))
+                    .put("specialty_id", row.getLong("specialty_id"))
+                    .put("specialty_name", specialty?.first.orEmpty())
+                    .put("category_name", specialty?.second.orEmpty())
+                    .put("submitted_at", row.optString("submitted_at"))
+                    .put("revoked_at", JSONObject.NULL))
+            }
+        }
+        JSONObject()
+            .put("user", user)
+            .put("accreditations", accreditations)
+            .put("requests", enrichedRequests)
+            .put("sessions", JSONArray())
+            .put("last_activity", JSONObject.NULL)
     }
 
     suspend fun fetchPendingSpecialtyRequests(): List<AdminSpecialtyRequestRecord> = withContext(Dispatchers.IO) {
