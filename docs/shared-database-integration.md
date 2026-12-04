@@ -1,0 +1,108 @@
+# Supérate — integración de una base de datos compartida
+
+## Objetivo obligatorio
+
+Supérate Web y Supérate Android son dos aplicaciones independientes que utilizan **un único proyecto Supabase oficial** para toda la información compartida. Una escritura aceptada por cualquiera de las dos aplicaciones debe quedar disponible para la otra sin exportaciones, importaciones ni bases duplicadas.
+
+- Web conserva su arquitectura, interfaz y funcionamiento de navegador.
+- Android conserva su arquitectura, interfaz, ajustes y funciones nativas.
+- Los temas personalizados de Android siguen siendo exclusivos de Android.
+- Las funciones exclusivas de una plataforma no obligan a la otra a imitar su interfaz.
+- Los datos compartidos tienen una sola fuente de verdad: Supabase oficial `stzziwphennkzqhsenlo`.
+- Supabase DEV `fhmnovnowavuzcieulkq` queda aislado para desarrollo y pruebas; nunca es una fuente alternativa de producción.
+
+## Seguridad de entornos
+
+Android debe tener variantes explícitas:
+- `development`: solo DEV.
+- `production`: solo Supabase oficial.
+
+La variante de producción exige una publishable/anon key oficial inyectada al compilar; nunca se usa una service-role key en la APK. CI normal compila y prueba la variante development. No se cambia la configuración de Supabase oficial ni se despliega nada desde esta rama sin autorización expresa.
+
+## Información compartida que debe tener una sola representación
+
+- Identidad, autenticación, nombre público, username, perfil y estado de autorización.
+- Catálogo, categorías, prerrequisitos e insignias.
+- Solicitudes y acreditaciones de especialidades.
+- Chat grupal, comunicados, reacciones, mensajes fijados, restricciones y distintivos.
+- Fotografías de perfil.
+- Notificaciones y preferencias/destinos de notificación.
+- Datos y operaciones administrativas que cambian cuentas o contenido.
+
+## Funciones Android que no se deben perder
+
+La integración debe conservar y hacer funcionar, no ocultar ni eliminar:
+- Sesiones de dispositivos, revocación y límites/controles administrativos.
+- Sesión offline protegida y actualización al recuperar conexión.
+- Notificaciones internas y push Android.
+- Administración por roles, grupos y permisos por área.
+- Suspensión, bloqueo, reactivación y protección de la cuenta administradora principal.
+- Auditoría administrativa e historial.
+- Revisión individual y por lote de registros, con notas visibles y privadas.
+- Acreditación administrativa y retirada auditada de acreditaciones.
+- Paneles, reportes, recursos/insignias, feedback y comunicados.
+- Administración de distintivos del chat.
+- Actualización verificable del catálogo e insignias.
+- Sustitución y eliminación de foto de perfil, con las protecciones de servidor.
+
+No se conserva una tabla paralela de acreditaciones si la solicitud aprobada ya representa la acreditación en Web. La solución debe ampliar el registro canónico de `specialty_requests` con estado de revocación auditado y adaptar ambas aplicaciones para leer la acreditación activa desde esa única fuente. Los niveles históricos de Web no se reintroducen en la lógica Android.
+
+## Capacidades de Web que Android debe conservar
+
+- Auth Web por correo/username y aprobación de cuenta.
+- Solicitudes y revisión con validación de prerrequisitos en servidor.
+- Catálogo oficial y relaciones de prerrequisitos.
+- Chat comunitario, reacciones, mensajes, comunicados y distintivos.
+- Perfiles y almacenamiento privado de fotos.
+
+## Extensiones compartidas requeridas
+
+La base oficial debe convertirse en un superset compatible, de forma aditiva y sin romper el contrato Web existente. La auditoría de DEV identifica estas extensiones a portar/adaptar:
+
+- `app_device_sessions` y validación/revocación de sesiones.
+- `app_notifications`, `app_push_tokens` y despacho push.
+- `admin_role_permissions`, `admin_permission_overrides`, grupos y asignaciones protegidos.
+- Auditoría administrativa privada.
+- `admin_feedback`.
+- Estado ampliado de cuenta y campos de autorización.
+- Historial/notas privadas de revisión de registros.
+- Estado de catálogo y manifiesto de hashes de insignias.
+- Idempotencia de mensajes mediante `client_request_id`.
+- Revocación de acreditaciones conservando el historial.
+
+Las funciones RPC y Edge Functions deben conservar las firmas Web existentes cuando sea posible. Cuando haya que ampliarlas, se crean versiones compatibles y se migran ambos clientes; no se cambian silenciosamente contratos consumidos por Web.
+
+## Modelo de acreditación
+
+La fuente canónica es `specialty_requests`. Una solicitud aprobada y no revocada es una acreditación activa. La revocación añade metadatos de auditoría al registro aprobado y deja intacto el historial. Ambas aplicaciones deben filtrar la acreditación activa con la misma regla. No mantener una tabla duplicada de acreditaciones que pueda divergir.
+
+## Reglas de implementación
+
+1. No quitar ni esconder opciones funcionales de Android para simular compatibilidad.
+2. No quitar ni esconder opciones funcionales de Web para simular compatibilidad.
+3. Mantener los ajustes locales/exclusivos en su plataforma.
+4. La seguridad se impone en Postgres/RPC/Edge Functions; la interfaz solo refleja permisos.
+5. Ninguna aplicación utiliza tablas o funciones de DEV al operar contra el proyecto oficial.
+6. No copiar usuarios ni datos de DEV a producción automáticamente.
+7. No ejecutar migraciones ni cambiar políticas, funciones, buckets o configuración de Supabase oficial sin autorización.
+8. Las migraciones preparadas se revisan y prueban en un entorno aislado antes de solicitar autorización de despliegue.
+9. El resultado debe probarse con escrituras reales en ambos sentidos, incluyendo concurrencia, reintentos y reconexión offline.
+
+## Estado de partida auditado
+
+- La ejecución CI #1053 del commit `96e811f50b57a18ced8dcef4e66472a0817d3ab8` terminó en Success.
+- Ese CI no validaba conexión al proyecto oficial.
+- La rama previa `integration/block-11-phase-2-web-contract` tenía el proyecto DEV fijado en `app/build.gradle.kts` y documentación que confirmaba que Android seguía apuntando exclusivamente a DEV.
+- La rama previa eliminó u ocultó varias funciones Android que dependen de tablas/RPC DEV. Esas eliminaciones no son aceptables bajo el objetivo actual y deben revertirse o reimplementarse contra el backend compartido.
+- Se creó una rama de trabajo aislada `integration/shared-database-full-feature-preservation` en Android y otra con el mismo nombre en Web. No se fusionaron ni desplegaron.
+
+## Criterio de finalización
+
+No se considera integrado por el mero hecho de compilar. La finalización requiere:
+- Las dos aplicaciones apuntando al mismo proyecto oficial en sus variantes de producción.
+- Contratos compartidos compatibles y aditivos.
+- Todas las funciones existentes conservadas.
+- Cada dato compartido escrito desde una aplicación visible en la otra.
+- Funciones exclusivas preservadas en su plataforma.
+- Seguridad/RLS/RPC verificadas.
+- Pruebas de sincronización bidireccional, concurrencia, reintentos y uso offline.
