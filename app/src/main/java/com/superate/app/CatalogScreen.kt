@@ -55,12 +55,16 @@ internal fun CatalogScreen(
     var syncMessage by remember { mutableStateOf<String?>(null) }
     var query by rememberSaveable { mutableStateOf("") }
     var selectedCategory by rememberSaveable { mutableStateOf<String?>(null) }
+    var selectedLevel by rememberSaveable { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     val categories by application.specialtyRepository.observeCategories()
         .collectAsState(initial = emptyList())
+    val levels by application.specialtyRepository.observeLevels()
+        .collectAsState(initial = listOf("I", "II", "III", "IV", "V"))
     val specialties by application.specialtyRepository.observeCatalog(
         query = query,
-        category = selectedCategory
+        category = selectedCategory,
+        level = selectedLevel
     ).collectAsState(initial = emptyList())
 
     LaunchedEffect(application) {
@@ -111,6 +115,24 @@ internal fun CatalogScreen(
                     selected = selectedCategory == category,
                     onClick = { selectedCategory = if (selectedCategory == category) null else category },
                     label = { Text(category) }
+                )
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            FilterChip(
+                selected = selectedLevel == null,
+                onClick = { selectedLevel = null },
+                label = { Text("Todos los niveles") }
+            )
+            levels.forEach { level ->
+                FilterChip(
+                    selected = selectedLevel == level,
+                    onClick = { selectedLevel = if (selectedLevel == level) null else level },
+                    label = { Text("Nivel $level") }
                 )
             }
         }
@@ -194,6 +216,7 @@ internal fun CatalogScreen(
                                 Text(specialty.name, fontWeight = FontWeight.SemiBold)
                                 Text(specialty.code, style = MaterialTheme.typography.labelSmall)
                                 Text(specialty.category, style = MaterialTheme.typography.bodySmall)
+                                specialty.level?.let { Text("Nivel $it", style = MaterialTheme.typography.bodySmall) }
                                 if (specialty.prerequisiteCodes.isNotEmpty()) {
                                     Text(
                                         "Requiere: ${specialty.prerequisiteCodes.joinToString()}",
