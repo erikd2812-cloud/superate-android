@@ -905,6 +905,7 @@ private fun AuthenticatedScreen(
         onOpenAccount = { showMyAccount = true },
         onOpenRequests = { showSpecialtyRequests = true },
         onOpenNotifications = { showNotifications = true },
+        onOpenFeedback = { showAppFeedback = true },
         onOpenAdmin = { showAdminDashboard = true },
         onOpenSettings = { showThemeDialog = true },
         onLogout = { scope.launch { performLogout() } }
