@@ -154,7 +154,6 @@ private fun SpecialtyHomeCard(application: SuperateApplication, specialty: Speci
                 Text(specialty.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, fontFamily = FontFamily.SansSerif)
                 Text(specialty.category, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
                 Text("Código: ${specialty.code}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                specialty.level?.let { Text("Nivel $it", style = MaterialTheme.typography.bodySmall) }
                 if (specialty.prerequisiteCodes.isNotEmpty()) Text("Prerrequisito: ${specialty.prerequisiteCodes.joinToString()}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
