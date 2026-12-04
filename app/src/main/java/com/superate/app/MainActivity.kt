@@ -697,10 +697,10 @@ private fun AuthenticatedScreen(
         canManageAccountStates = if (isOfflineSession) false else
             runCatching { authService.fetchPermissionLevel("USERS") >= 2 }.getOrDefault(false)
         canManagePermissions = if (isOfflineSession) false else
-            runCatching { authService.fetchPermissionLevel("PERMISSIONS") >= 3 }.getOrDefault(false)
+            runCatching { authService.fetchPermissionLevel("USERS") >= 3 }.getOrDefault(false)
         val areas = listOf(
             "ACCREDITATIONS", "REGISTRATIONS", "CHAT", "COMMUNICATIONS",
-            "SESSIONS", "AUDIT", "REPORTS", "RESOURCES", "FEEDBACK", "USERS", "PERMISSIONS"
+            "SESSIONS", "AUDIT", "REPORTS", "RESOURCES", "FEEDBACK", "USERS"
         )
         adminOperationPermissions = if (isOfflineSession) emptyMap() else areas.associateWith { area ->
             runCatching { authService.fetchPermissionLevel(area) }.getOrDefault(0)
@@ -898,7 +898,7 @@ private fun AuthenticatedScreen(
         unreadChat = chatUnreadCount,
         unreadNotifications = notificationUnreadCount,
         isOfflineSession = isOfflineSession,
-        canOpenAdmin = (canManageUsers || canReviewRegistrations) && !isOfflineSession,
+        canOpenAdmin = (canManageUsers || canReviewRegistrations || canManageAccountStates || canManagePermissions || adminOperationPermissions.values.any { it > 0 }) && !isOfflineSession,
         onOpenDrawer = { scope.launch { drawerState.open() } },
         onOpenCompleted = { showAccreditationProgress = true },
         onOpenChat = { showGroupChat = true },
