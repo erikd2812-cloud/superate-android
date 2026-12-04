@@ -834,7 +834,6 @@ private fun AuthenticatedScreen(
         unreadChat = chatUnreadCount,
         unreadNotifications = notificationUnreadCount,
         isOfflineSession = isOfflineSession,
-        canReviewSpecialties = canOpenSpecialtyReview && !isOfflineSession,
         canOpenAdmin = (canManageUsers || canReviewRegistrations) && !isOfflineSession,
         onOpenDrawer = { scope.launch { drawerState.open() } },
         onOpenCompleted = { showAccreditationProgress = true },
