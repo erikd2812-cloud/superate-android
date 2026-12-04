@@ -10,6 +10,12 @@ val releaseStorePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
 val releaseKeyAlias = System.getenv("ANDROID_KEY_ALIAS")
 val releaseKeyPassword = System.getenv("ANDROID_KEY_PASSWORD")
 val hasReleaseSigning = listOf(releaseKeystorePath, releaseStorePassword, releaseKeyAlias, releaseKeyPassword).all { !it.isNullOrBlank() }
+val devSupabaseUrl = "https://fhmnovnowavuzcieulkq.supabase.co"
+val devSupabaseAnonKey = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZobW5vdm5vd2F2dXpjaWV1bGtxIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU5OTc2MjgsImV4cCI6MjExMTU3MzYyOH0.49dS3lOdD_GoVR7KiKDhKdORSMVMfoQ12goOZk0AxAI"
+val officialSupabaseUrl = "https://stzziwphennkzqhsenlo.supabase.co"
+val officialSupabaseAnonKey = providers.gradleProperty("SUPABASE_OFFICIAL_ANON_KEY")
+    .orElse(providers.environmentVariable("SUPABASE_OFFICIAL_ANON_KEY"))
+    .getOrElse("")
 val firebaseApiKey = providers.gradleProperty("FIREBASE_API_KEY").orElse(providers.environmentVariable("FIREBASE_API_KEY")).getOrElse("")
 val firebaseAppId = providers.gradleProperty("FIREBASE_APP_ID").orElse(providers.environmentVariable("FIREBASE_APP_ID")).getOrElse("")
 val firebaseDebugAppId = providers.gradleProperty("FIREBASE_DEBUG_APP_ID").orElse(providers.environmentVariable("FIREBASE_DEBUG_APP_ID")).getOrElse("")
@@ -30,8 +36,9 @@ android {
         versionCode = 200070004
         versionName = "2.0.0.700.04"
 
-        buildConfigField("String", "SUPABASE_URL", "\"https://fhmnovnowavuzcieulkq.supabase.co\"")
-        buildConfigField("String", "SUPABASE_ANON_KEY", "\"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZobW5vdm5vd2F2dXpjaWV1bGtxIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU5OTc2MjgsImV4cCI6MjExMTU3MzYyOH0.49dS3lOdD_GoVR7KiKDhKdORSMVMfoQ12goOZk0AxAI\"")
+        buildConfigField("String", "SUPABASE_URL", buildConfigString(devSupabaseUrl))
+        buildConfigField("String", "SUPABASE_ANON_KEY", buildConfigString(devSupabaseAnonKey))
+        buildConfigField("String", "SUPABASE_TARGET", "\"development\"")
         buildConfigField("String", "FIREBASE_API_KEY", buildConfigString(firebaseApiKey))
         buildConfigField("String", "FIREBASE_APP_ID", buildConfigString(firebaseAppId))
         buildConfigField("String", "FIREBASE_DEBUG_APP_ID", buildConfigString(firebaseDebugAppId))
@@ -44,6 +51,22 @@ android {
 
         vectorDrawables {
             useSupportLibrary = true
+        }
+    }
+
+    flavorDimensions += "backend"
+    productFlavors {
+        create("development") {
+            dimension = "backend"
+            buildConfigField("String", "SUPABASE_URL", buildConfigString(devSupabaseUrl))
+            buildConfigField("String", "SUPABASE_ANON_KEY", buildConfigString(devSupabaseAnonKey))
+            buildConfigField("String", "SUPABASE_TARGET", "\"development\"")
+        }
+        create("production") {
+            dimension = "backend"
+            buildConfigField("String", "SUPABASE_URL", buildConfigString(officialSupabaseUrl))
+            buildConfigField("String", "SUPABASE_ANON_KEY", buildConfigString(officialSupabaseAnonKey))
+            buildConfigField("String", "SUPABASE_TARGET", "\"production\"")
         }
     }
 
