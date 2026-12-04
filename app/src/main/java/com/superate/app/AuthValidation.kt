@@ -85,6 +85,9 @@ object AuthValidation {
         return null
     }
 
+    fun validateWebRecovery(email: String): String? =
+        if (!emailPattern.matches(email.trim())) "Introduce un correo electrónico válido." else null
+
     fun validateRecovery(account: String): String? =
         if (account.isBlank()) "Introduce tu nombre de usuario o correo electrónico." else null
 }
