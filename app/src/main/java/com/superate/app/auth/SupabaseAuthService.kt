@@ -22,7 +22,8 @@ data class SpecialtyRequestRecord(
     val submittedAt: String,
     val reviewedAt: String?,
     val reviewNote: String?,
-    val revokedAt: String? = null
+    val revokedAt: String? = null,
+    val revocationReason: String? = null
 )
 
 data class AdminSpecialtyRequestRecord(
@@ -473,7 +474,7 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
         requireActiveDeviceSession(session)
         check(!store.isOfflineMode()) { "Conéctate para consultar el historial del servidor." }
         val result = request(
-            "/rest/v1/specialty_requests?select=id,specialty_id,status,submitted_at,reviewed_at,review_note,revoked_at&order=submitted_at.desc",
+            "/rest/v1/specialty_requests?select=id,specialty_id,status,submitted_at,reviewed_at,review_note,revoked_at,revocation_reason&order=submitted_at.desc",
             "GET", JSONObject(), session.accessToken
         )
         if (result.code !in 200..299) {
@@ -489,7 +490,8 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
                 submittedAt = row.optString("submitted_at"),
                 reviewedAt = row.optString("reviewed_at").takeIf { it.isNotBlank() && it != "null" },
                 reviewNote = row.optString("review_note").takeIf { it.isNotBlank() && it != "null" },
-                revokedAt = row.optString("revoked_at").takeIf { it.isNotBlank() && it != "null" }
+                revokedAt = row.optString("revoked_at").takeIf { it.isNotBlank() && it != "null" },
+                revocationReason = row.optString("revocation_reason").takeIf { it.isNotBlank() && it != "null" }
             )
         }
     }
