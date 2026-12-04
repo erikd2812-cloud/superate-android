@@ -494,23 +494,11 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
     }
 
     suspend fun fetchAdminPermissionGroups(): org.json.JSONArray = withContext(Dispatchers.IO) {
-        val session = store.read() ?: throw IllegalStateException("La sesión ya no está disponible.")
-        check(!store.isOfflineMode()) { "Los grupos de permisos requieren conexión." }
-        val result = request("/rest/v1/rpc/list_admin_permission_groups", "POST", JSONObject(), session.accessToken)
-        if (result.code !in 200..299) throw IllegalStateException(result.body.optString("message").ifBlank {
-            result.body.optString("details").ifBlank { "No se pudieron cargar los grupos." }
-        })
-        org.json.JSONArray(result.raw)
+        throw IllegalStateException("Esta operación administrativa no existe en el contrato oficial de Supérate Web.")
     }
 
     suspend fun assignManagedPermissionGroup(userId: String, groupId: String) = withContext(Dispatchers.IO) {
-        val session = store.read() ?: throw IllegalStateException("La sesión ya no está disponible.")
-        check(!store.isOfflineMode()) { "La asignación de grupos requiere conexión." }
-        val result = request("/rest/v1/rpc/assign_admin_permission_group", "POST",
-            JSONObject().put("p_user_id", userId).put("p_group_id", groupId), session.accessToken)
-        if (result.code !in 200..299) throw IllegalStateException(result.body.optString("message").ifBlank {
-            result.body.optString("details").ifBlank { "No se pudo asignar el grupo." }
-        })
+        throw IllegalStateException("Esta operación administrativa no existe en el contrato oficial de Supérate Web.")
     }
 
     suspend fun fetchAdminUserProfileDetail(userId: String): JSONObject = withContext(Dispatchers.IO) {
@@ -747,73 +735,22 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
         }
 
     suspend fun assignManagedUserRole(userId: String, role: String) = withContext(Dispatchers.IO) {
-        require(role in setOf("USER", "VIEWER", "MODERATOR", "COMMUNICATIONS", "SPECIALTY_MANAGER", "OPERATIONS_ADMIN")) {
-            "Rol administrativo no válido."
-        }
-        val session = store.read() ?: throw IllegalStateException("La sesión ya no está disponible.")
-        check(!store.isOfflineMode()) { "La gestión de roles requiere conexión." }
-        val body = JSONObject().put("p_user_id", userId).put("p_role", role)
-        val result = request("/rest/v1/rpc/assign_admin_role", "POST", body, session.accessToken)
-        if (result.code !in 200..299) {
-            throw IllegalStateException(result.body.optString("message").ifBlank {
-                result.body.optString("details").ifBlank { "No se pudo asignar el rol." }
-            })
-        }
+        throw IllegalStateException("Esta operación administrativa no existe en el contrato oficial de Supérate Web.")
     }
 
     suspend fun setManagedPermissionOverride(userId: String, area: String, mode: String, maximumLevel: String) =
         withContext(Dispatchers.IO) {
-            require(area in setOf("USERS", "REGISTRATIONS", "SPECIALTIES", "ACCREDITATIONS", "CHAT",
-                "COMMUNICATIONS", "NOTIFICATIONS", "SESSIONS", "REPORTS", "RESOURCES", "AUDIT", "FEEDBACK"))
-            require(mode in setOf("DENY", "LIMIT"))
-            require(maximumLevel in setOf("NONE", "VIEW", "MANAGE", "ADMINISTER"))
-            val session = store.read() ?: throw IllegalStateException("La sesión ya no está disponible.")
-            check(!store.isOfflineMode()) { "La gestión de permisos requiere conexión." }
-            val body = JSONObject().put("p_user_id", userId).put("p_area", area)
-                .put("p_mode", mode).put("p_maximum_level", maximumLevel)
-            val result = request("/rest/v1/rpc/set_admin_permission_override", "POST", body, session.accessToken)
-            if (result.code !in 200..299) {
-                throw IllegalStateException(result.body.optString("message").ifBlank {
-                    result.body.optString("details").ifBlank { "No se pudo guardar la restricción." }
-                })
-            }
+            throw IllegalStateException("Esta operación administrativa no existe en el contrato oficial de Supérate Web.")
         }
 
     suspend fun clearManagedPermissionOverride(userId: String, area: String) = withContext(Dispatchers.IO) {
-        require(area in setOf("USERS", "REGISTRATIONS", "SPECIALTIES", "ACCREDITATIONS", "CHAT",
-            "COMMUNICATIONS", "NOTIFICATIONS", "SESSIONS", "REPORTS", "RESOURCES", "AUDIT", "FEEDBACK"))
-        val session = store.read() ?: throw IllegalStateException("La sesión ya no está disponible.")
-        check(!store.isOfflineMode()) { "La gestión de permisos requiere conexión." }
-        val body = JSONObject().put("p_user_id", userId).put("p_area", area)
-        val result = request("/rest/v1/rpc/clear_admin_permission_override", "POST", body, session.accessToken)
-        if (result.code !in 200..299) {
-            throw IllegalStateException(result.body.optString("message").ifBlank {
-                result.body.optString("details").ifBlank { "No se pudo quitar la restricción." }
-            })
-        }
+        throw IllegalStateException("Esta operación administrativa no existe en el contrato oficial de Supérate Web.")
     }
 
     suspend fun setManagedUserStatus(
         userId: String, status: String, reason: String, suspendedUntil: String? = null
     ) = withContext(Dispatchers.IO) {
-        require(status in setOf("approved", "suspended", "blocked")) { "Estado de cuenta no válido." }
-        if (status != "approved") require(reason.trim().length >= 3) { "Indica un motivo de al menos 3 caracteres." }
-        if (status == "suspended" && suspendedUntil != null) require(suspendedUntil.matches(Regex("\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z"))) {
-            "Fecha de suspensión no válida. Usa formato UTC ISO-8601."
-        }
-        val session = store.read() ?: throw IllegalStateException("La sesión ya no está disponible.")
-        check(!store.isOfflineMode()) { "La gestión de estados requiere conexión." }
-        val body = JSONObject()
-            .put("p_user_id", userId)
-            .put("p_status", status)
-            .put("p_reason", reason.trim())
-            .put("p_suspended_until", suspendedUntil)
-        val result = request("/rest/v1/rpc/set_user_access_status_v2", "POST", body, session.accessToken)
-        if (result.code !in 200..299) {
-            throw IllegalStateException(result.body.optString("message").ifBlank {
-                result.body.optString("details").ifBlank { "No se pudo cambiar el estado de la cuenta." }
-            })
-        }
+        throw IllegalStateException("Supérate Web no ofrece suspensión, bloqueo ni reactivación administrativa desde la APK.")
     }
 
     suspend fun fetchMyProfile(): UserProfileRecord = withContext(Dispatchers.IO) {
@@ -978,64 +915,29 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
     }
 
     suspend fun fetchAdminReportSummary(): JSONObject = withContext(Dispatchers.IO) {
-        val session = store.read() ?: throw IllegalStateException("La sesión ya no está disponible.")
-        check(!store.isOfflineMode()) { "Los informes requieren conexión." }
-        val result = request("/rest/v1/rpc/admin_report_summary", "POST", JSONObject(), session.accessToken)
-        if (result.code !in 200..299) throw IllegalStateException(result.body.optString("message").ifBlank {
-            result.body.optString("details").ifBlank { "No se pudo cargar el informe." }
-        })
-        JSONObject(result.raw)
+        throw IllegalStateException("Esta operación administrativa no existe en el contrato oficial de Supérate Web.")
     }
 
     suspend fun revokeAdminAccreditation(accreditationId: String, reason: String) = withContext(Dispatchers.IO) {
-        require(reason.trim().length >= 3) { "Indica un motivo de al menos 3 caracteres." }
-        adminMutation("admin_revoke_accreditation", JSONObject().put("p_accreditation_id", accreditationId).put("p_reason", reason.trim()))
+        throw IllegalStateException("Supérate Web no ofrece revocación de acreditaciones desde esta operación.")
     }
 
     suspend fun revokeAdminDeviceSession(sessionId: String, reason: String) = withContext(Dispatchers.IO) {
-        adminMutation("admin_revoke_device_session", JSONObject().put("p_session_id", sessionId).put("p_reason", reason.trim()))
+        throw IllegalStateException("Supérate Web no ofrece gestión ni revocación de sesiones de dispositivos.")
     }
 
     suspend fun updateAdminFeedback(feedbackId: String, status: String, note: String?) = withContext(Dispatchers.IO) {
-        require(status in setOf("open", "in_progress", "resolved", "closed"))
-        adminMutation("admin_update_feedback", JSONObject().put("p_feedback_id", feedbackId)
-            .put("p_status", status).put("p_admin_note", note?.takeIf { it.isNotBlank() } ?: JSONObject.NULL))
+        throw IllegalStateException("Esta operación administrativa no existe en el contrato oficial de Supérate Web.")
     }
 
     suspend fun publishAdminAnnouncement(body: String): Long = withContext(Dispatchers.IO) {
-        require(body.trim().isNotEmpty()) { "Escribe el comunicado." }
-        val session = store.read() ?: throw IllegalStateException("La sesión ya no está disponible.")
-        check(!store.isOfflineMode()) { "Publicar comunicados requiere conexión." }
-        val result = request("/rest/v1/rpc/admin_publish_announcement", "POST",
-            JSONObject().put("p_body", body.trim()), session.accessToken)
-        if (result.code !in 200..299) throw IllegalStateException(result.body.optString("message").ifBlank {
-            result.body.optString("details").ifBlank { "No se pudo publicar el comunicado." }
-        })
-        result.raw.trim().toLongOrNull() ?: throw IllegalStateException("El servidor no devolvió el identificador del comunicado.")
+        throw IllegalStateException("Los comunicados deben publicarse como mensajes de anuncio en el chat comunitario.")
     }
 
     suspend fun submitAppFeedback(category: String, subject: String, body: String): String = withContext(Dispatchers.IO) {
-        val session = store.read() ?: throw IllegalStateException("La sesión ya no está disponible.")
-        check(!store.isOfflineMode()) { "Enviar sugerencias requiere conexión." }
-        val result = request("/rest/v1/rpc/submit_app_feedback", "POST",
-            JSONObject().put("p_category", category).put("p_subject", subject.trim()).put("p_body", body.trim()),
-            session.accessToken)
-        if (result.code !in 200..299) throw IllegalStateException(result.body.optString("message").ifBlank {
-            result.body.optString("details").ifBlank { "No se pudo enviar el reporte." }
-        })
-        result.raw.trim().trim('"')
+        throw IllegalStateException("Esta operación administrativa no existe en el contrato oficial de Supérate Web.")
     }
 
-    private suspend fun adminMutation(name: String, body: JSONObject) {
-        val allowed = setOf("admin_revoke_accreditation", "admin_revoke_device_session", "admin_update_feedback")
-        require(name in allowed) { "Operación administrativa no válida." }
-        val session = store.read() ?: throw IllegalStateException("La sesión ya no está disponible.")
-        check(!store.isOfflineMode()) { "Esta operación requiere conexión." }
-        val result = request("/rest/v1/rpc/$name", "POST", body, session.accessToken)
-        if (result.code !in 200..299) throw IllegalStateException(result.body.optString("message").ifBlank {
-            result.body.optString("details").ifBlank { "No se pudo completar la operación." }
-        })
-    }
 
     private data class HttpResult(val code: Int, val body: JSONObject, val raw: String)
 
