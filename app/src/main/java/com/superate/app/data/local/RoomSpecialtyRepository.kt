@@ -8,6 +8,7 @@ import com.superate.app.domain.model.Specialty
 import com.superate.app.domain.repository.SpecialtyRepository
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.flowOf
 import org.json.JSONArray
 
 class RoomSpecialtyRepository(
@@ -20,9 +21,11 @@ class RoomSpecialtyRepository(
         category: String?,
         level: String?
     ): Flow<List<Specialty>> =
-        dao.observeFiltered(query.trim(), category).map { rows -> rows.map { it.toDomain() } }
+        dao.observeFiltered(query.trim(), category, level).map { rows -> rows.map { it.toDomain() } }
 
     override fun observeCategories(): Flow<List<String>> = dao.observeCategories()
+
+    override fun observeLevels(): Flow<List<String>> = flowOf(OFFICIAL_LEVELS)
 
     suspend fun currentCatalogVersion(): Long? = dao.currentCatalogVersion()
 
@@ -73,4 +76,7 @@ class RoomSpecialtyRepository(
         badgeAssetName = badgeAssetName,
         catalogVersion = catalogVersion
     )
+    private companion object {
+        val OFFICIAL_LEVELS = listOf("I", "II", "III", "IV", "V")
+    }
 }
