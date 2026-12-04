@@ -6,7 +6,9 @@ data class CatalogSnapshot(
     val version: Long,
     val specialties: List<Specialty>,
     /** Exact packaged asset names, for example AD001.jpg. */
-    val availableBadgeFiles: Set<String>
+    val availableBadgeFiles: Set<String>,
+    /** Global level list; remains complete even when a level has no assigned specialty. */
+    val availableLevels: Set<String> = setOf("I", "II", "III", "IV", "V")
 )
 
 data class CatalogValidationReport(
@@ -46,6 +48,10 @@ object CatalogSnapshotValidator {
     ): CatalogValidationReport {
         val errors = mutableListOf<String>()
         val items = snapshot.specialties
+        val officialLevels = setOf("I", "II", "III", "IV", "V")
+        if (snapshot.availableLevels != officialLevels) {
+            errors += "La lista global debe contener exactamente los cinco niveles oficiales I–V."
+        }
         val categories = items.map { it.category }.toSet()
         val prerequisiteCount = items.sumOf { it.prerequisiteCodes.size }
 
@@ -69,6 +75,9 @@ object CatalogSnapshotValidator {
             if (!codePattern.matches(item.code)) errors += "Código inválido: ${item.code}"
             if (item.name.isBlank()) errors += "Hay una especialidad sin nombre."
             if (item.category.isBlank()) errors += "Hay una especialidad sin categoría."
+            if (item.level != null && item.level !in snapshot.availableLevels) {
+                errors += "Nivel no reconocido en ${item.code}."
+            }
             if (item.prerequisiteCodes.distinct().size != item.prerequisiteCodes.size) {
                 errors += "Prerrequisito repetido en ${item.code}."
             }
