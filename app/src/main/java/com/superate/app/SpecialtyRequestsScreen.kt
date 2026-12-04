@@ -223,8 +223,7 @@ internal fun SpecialtyRequestsScreen(
                         Column(modifier = Modifier.weight(1f)) {
                             Text(specialty.name, fontWeight = FontWeight.SemiBold)
                             Text("${specialty.code} · ${specialty.category}", style = MaterialTheme.typography.bodySmall)
-                            specialty.level?.let { Text("Nivel $it", style = MaterialTheme.typography.bodySmall) }
-                            when {
+                                    when {
                                 isAccredited -> Text("Ya acreditada", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelSmall)
                                 isQueued -> Text("En cola en este dispositivo", color = MaterialTheme.colorScheme.tertiary, style = MaterialTheme.typography.labelSmall)
                                 isServerPending -> Text("Solicitud pendiente", color = MaterialTheme.colorScheme.tertiary, style = MaterialTheme.typography.labelSmall)
