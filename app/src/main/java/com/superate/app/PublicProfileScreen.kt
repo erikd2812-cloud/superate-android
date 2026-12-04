@@ -34,12 +34,14 @@ internal fun PublicProfileScreen(
 ) {
     var currentUsername by remember(username) { mutableStateOf(username) }
     var displayName by remember(username) { mutableStateOf<String?>(null) }
+    var searchRequested by remember(username) { mutableStateOf(username) }
     var loading by remember(username) { mutableStateOf(true) }
     var searched by remember(username) { mutableStateOf(false) }
 
-    LaunchedEffect(username) {
+    LaunchedEffect(searchRequested) {
         loading = true
-        displayName = authService.fetchPublicProfileName(username)
+        searched = false
+        displayName = authService.fetchPublicProfileName(searchRequested)
         searched = true
         loading = false
     }
@@ -64,21 +66,10 @@ internal fun PublicProfileScreen(
             )
             Spacer(Modifier.height(12.dp))
             Button(
-                onClick = {
-                    loading = true
-                    searched = false
-                    displayName = null
-                },
+                onClick = { searchRequested = currentUsername },
                 enabled = !loading && currentUsername.matches(Regex("[a-z0-9_]{3,20}")),
                 modifier = Modifier.fillMaxWidth()
             ) { Text("Buscar perfil") }
-            LaunchedEffect(loading, searched, currentUsername) {
-                if (loading && !searched && currentUsername.matches(Regex("[a-z0-9_]{3,20}"))) {
-                    displayName = authService.fetchPublicProfileName(currentUsername)
-                    searched = true
-                    loading = false
-                }
-            }
             Spacer(Modifier.height(24.dp))
             when {
                 loading -> CircularProgressIndicator()
