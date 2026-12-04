@@ -43,14 +43,14 @@ class BadgeAssetStore(context: Context) : BadgeCache {
     }
 
     @Synchronized
-    fun containsValidBadge(code: String, manifest: VerifiedBadgeManifest): Boolean {
+    override fun containsValidBadge(code: String, manifest: VerifiedBadgeManifest): Boolean {
         if (!CODE_PATTERN.matches(code)) return false
         val expected = manifest.expectedSha256(code) ?: return false
         return findValidBadgeBytes(code, expected) != null
     }
 
     @Synchronized
-    fun installBadgesAtomically(
+    override fun installBadgesAtomically(
         badges: Map<String, ByteArray>,
         manifest: VerifiedBadgeManifest
     ) {
@@ -100,7 +100,7 @@ class BadgeAssetStore(context: Context) : BadgeCache {
     }
 
     @Synchronized
-    override fun installBundledBadges(catalogVersion: Long, expectedCodes: Set<String>): Int {
+    fun installBundledBadges(catalogVersion: Long, expectedCodes: Set<String>): Int {
         installBundledBadgeBundles(catalogVersion, expectedCodes)
         return expectedCodes.size
     }
