@@ -7,7 +7,6 @@ import android.graphics.ColorMatrixColorFilter
 import android.graphics.Matrix
 import android.graphics.Paint
 import android.net.Uri
-import android.os.Build
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.*
@@ -68,9 +67,19 @@ internal fun ProfilePhotoEditorDialog(
     LaunchedEffect(uri) {
         try {
             bitmap = withContext(Dispatchers.IO) {
-                context.contentResolver.openInputStream(uri)?.use { input ->
-                    BitmapFactory.decodeStream(input)
-                } ?: throw IllegalStateException("No se pudo abrir la imagen seleccionada.")
+                val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                    ?: throw IllegalStateException("No se pudo abrir la imagen seleccionada.")
+                if (bytes.isEmpty()) throw IllegalStateException("El archivo seleccionado está vacío.")
+                if (bytes.size > 30 * 1024 * 1024) throw IllegalStateException("La imagen original supera 30 MB.")
+                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+                if (bounds.outWidth <= 0 || bounds.outHeight <= 0) throw IllegalStateException("El archivo no es una imagen compatible.")
+                var sample = 1
+                while (max(bounds.outWidth, bounds.outHeight) / sample > 2400) sample *= 2
+                BitmapFactory.decodeByteArray(
+                    bytes, 0, bytes.size,
+                    BitmapFactory.Options().apply { inSampleSize = sample; inPreferredConfig = Bitmap.Config.ARGB_8888 }
+                )
             }
             if (bitmap == null) loadError = "El archivo no es una imagen compatible."
         } catch (failure: Exception) {
@@ -81,7 +90,7 @@ internal fun ProfilePhotoEditorDialog(
     Dialog(onDismissRequest = { if (!saving) onDismiss() }) {
         Surface(shape = RoundedCornerShape(24.dp), tonalElevation = 6.dp) {
             Column(
-                Modifier.fillMaxWidth().padding(18.dp),
+                Modifier.fillMaxWidth().heightIn(max = 680.dp).verticalScroll(rememberScrollState()).padding(18.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Text("Editar foto de perfil", style = MaterialTheme.typography.titleLarge)
