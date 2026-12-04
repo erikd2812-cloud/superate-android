@@ -2,6 +2,7 @@ package com.superate.app
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
@@ -62,6 +63,7 @@ internal fun AdminUserProfilesScreen(
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var notice by remember { mutableStateOf<String?>(null) }
+    var pendingPhotoUri by remember { mutableStateOf<Uri?>(null) }
     var searchQuery by remember { mutableStateOf("") }
     var statusFilter by remember { mutableStateOf("Todos") }
     var filterExpanded by remember { mutableStateOf(false) }
@@ -98,30 +100,8 @@ internal fun AdminUserProfilesScreen(
     LaunchedEffect(Unit) { refresh() }
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        val target = targetUserId
-        if (uri != null && target != null) {
-            scope.launch {
-                busy = true
-                error = null
-                notice = null
-                try {
-                    val photoBytes = readProfilePhotoBytes(context.contentResolver, uri)
-                    val result = authService.uploadProfilePhoto(target, photoBytes, "image/jpeg")
-                    if (selected?.userId == target) {
-                        val bytes = authService.downloadProfilePhoto(target)
-                        detailPhoto = bytes?.let { BitmapFactory.decodeByteArray(it, 0, it.size) }
-                    }
-                    notice = if (result == "UNCHANGED") "La imagen ya era la foto actual; no se modificó el plazo." else "Foto del usuario actualizada."
-                } catch (failure: Exception) {
-                    error = failure.message ?: "No se pudo actualizar la fotografía."
-                } finally {
-                    targetUserId = null
-                    busy = false
-                }
-            }
-        } else {
-            targetUserId = null
-        }
+        if (uri != null && targetUserId != null) pendingPhotoUri = uri
+        else targetUserId = null
     }
 
     Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -487,6 +467,39 @@ internal fun AdminUserProfilesScreen(
             dismissButton = { TextButton(enabled = !busy, onClick = { showEdit = false }) { Text("Cancelar") } }
         )
     }
+    pendingPhotoUri?.let { selectedUri ->
+        ProfilePhotoEditorDialog(
+            uri = selectedUri,
+            onDismiss = { pendingPhotoUri = null; targetUserId = null },
+            onSave = { photoBytes ->
+                val target = targetUserId
+                pendingPhotoUri = null
+                if (target != null) {
+                    scope.launch {
+                        busy = true
+                        error = null
+                        notice = null
+                        try {
+                            val result = authService.uploadProfilePhoto(target, photoBytes, "image/jpeg")
+                            if (selected?.userId == target) {
+                                val bytes = authService.downloadProfilePhoto(target)
+                                detailPhoto = bytes?.let { BitmapFactory.decodeByteArray(it, 0, it.size) }
+                            }
+                            notice = if (result == "UNCHANGED") "La imagen ya era la foto actual; no se modificó el plazo." else "Foto del usuario actualizada."
+                        } catch (failure: Exception) {
+                            error = failure.message ?: "No se pudo actualizar la fotografía."
+                        } finally {
+                            targetUserId = null
+                            busy = false
+                        }
+                    }
+                } else {
+                    targetUserId = null
+                }
+            }
+        )
+    }
+
 }
 
 @Composable
