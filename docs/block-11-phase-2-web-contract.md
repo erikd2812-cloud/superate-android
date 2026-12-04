@@ -92,4 +92,3 @@ El backend Web no emite leases offline Android. Se eliminó de `SupabaseAuthServ
 
 La Fase 2 se cierra cuando los servicios compartidos usan los contratos Web verificados, las funciones sin equivalencia están deshabilitadas y señaladas, no se consumen leases/servicios DEV para autenticación offline y el CI del commit final pasa. La prueba real contra Supabase oficial y Web, incluida la allowlist de redirecciones, queda para la Fase 6 tras autorización explícita.
 
-La integración real con producción y las pruebas cruzadas contra la Web oficial corresponden a la fase 6, después de autorización explícita.
