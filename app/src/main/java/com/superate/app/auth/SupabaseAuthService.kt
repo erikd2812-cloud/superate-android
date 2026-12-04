@@ -595,7 +595,11 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
         val users = org.json.JSONArray(usersResult.raw)
         val usersById = (0 until users.length()).associate { index ->
             val row = users.getJSONObject(index)
-            row.getString("user_id") to row.optString("username")
+            row.getString("user_id") to (
+                row.optString("username") to row.optString("public_name")
+                    .ifBlank { row.optString("display_name") }
+                    .ifBlank { row.optString("username") }
+            )
         }
         val specialties = org.json.JSONArray(specialtiesResult.raw)
         val specialtiesById = (0 until specialties.length()).associate { index ->
@@ -611,8 +615,8 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
             AdminSpecialtyRequestRecord(
                 requestId = row.getLong("id"),
                 userId = userId,
-                username = usersById[userId].orEmpty(),
-                displayName = usersById[userId].orEmpty(),
+                username = usersById[userId]?.first.orEmpty(),
+                displayName = usersById[userId]?.second.orEmpty(),
                 specialtyId = specialtyId,
                 specialtyName = specialty?.first.orEmpty(),
                 categoryName = specialty?.second.orEmpty(),
@@ -792,7 +796,7 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
     suspend fun fetchMyProfile(): UserProfileRecord = withContext(Dispatchers.IO) {
         val session = store.read() ?: throw IllegalStateException("La sesión ya no está disponible.")
         val result = request(
-            "/rest/v1/user_access?select=user_id,username,public_name,display_name,status,admin_role&user_id=eq.${session.userId}",
+            "/rest/v1/user_access?select=user_id,username,public_name,display_name,status&user_id=eq.${session.userId}",
             "GET", JSONObject(), session.accessToken
         )
         if (result.code !in 200..299) throw IllegalStateException("No se pudo cargar tu cuenta.")
@@ -803,7 +807,7 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
             username = row.optString("username"),
             displayName = row.optString("public_name").ifBlank { row.optString("display_name") }.ifBlank { row.optString("username") },
             status = row.optString("status"),
-            adminRole = row.optString("admin_role")
+            adminRole = if (isOfficialWebAdmin(session.accessToken)) "PRIMARY_ADMIN" else "USER"
         )
     }
 
@@ -937,31 +941,10 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
             "UPDATED"
         }
 
-    suspend fun removeProfilePhoto(targetUserId: String) = withContext(Dispatchers.IO) {
-        val session = store.read() ?: throw IllegalStateException("La sesión ya no está disponible.")
-        check(!store.isOfflineMode()) { "Necesitas conexión para eliminar la foto." }
-        val encodedId = URLEncoder.encode(targetUserId, "UTF-8")
-        val connection = (URL("$baseUrl/functions/v1/profile-photo?user_id=$encodedId").openConnection() as HttpURLConnection).apply {
-            requestMethod = "DELETE"
-            connectTimeout = 15000
-            readTimeout = 25000
-            setRequestProperty("apikey", anonKey)
-            setRequestProperty("Authorization", "Bearer ${session.accessToken}")
-        }
-        try {
-            val code = connection.responseCode
-            if (code !in 200..299) {
-                val detail = connection.errorStream?.bufferedReader()?.use { it.readText() }.orEmpty()
-                val serverCode = runCatching { JSONObject(detail).optString("error") }.getOrNull().orEmpty()
-                val message = when (serverCode) {
-                    "PHOTO_CHANGE_COOLDOWN" -> "Solo puedes cambiar o eliminar tu foto una vez cada 30 días."
-                    else -> "No se pudo eliminar la foto de perfil ($serverCode)."
-                }
-                throw IllegalStateException(message)
-            }
-        } finally {
-            connection.disconnect()
-        }
+    suspend fun removeProfilePhoto(targetUserId: String): Unit {
+        throw IllegalStateException(
+            "Supérate Web no ofrece actualmente una operación autorizada para eliminar la foto activa. Puedes sustituirla por otra fotografía."
+        )
     }
 
     suspend fun fetchAdminOperationList(rpcName: String, limit: Int = 200): org.json.JSONArray = withContext(Dispatchers.IO) {
