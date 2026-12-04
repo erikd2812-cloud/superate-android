@@ -37,7 +37,7 @@ class SupabaseCatalogRemoteDataSource : CatalogRemoteDataSource {
 
     override suspend fun fetchCatalogSnapshot(catalogVersion: Long): CatalogSnapshot = withContext(Dispatchers.IO) {
         val specialtyRows = getPagedArray(
-            "$baseUrl/rest/v1/specialties?select=id,code,name,badge_path,category:specialty_categories(name),level:specialty_levels(code)&order=id.asc"
+            "$baseUrl/rest/v1/specialties?select=id,code,name,badge_path,category:specialty_categories(name)&order=id.asc"
         )
         val prerequisiteRows = getPagedArray(
             "$baseUrl/rest/v1/specialty_prerequisites?select=specialty_id,prerequisite_specialty_id"
@@ -52,13 +52,12 @@ class SupabaseCatalogRemoteDataSource : CatalogRemoteDataSource {
             val code = row.getString("code")
             codesById[id] = code
             val category = relationObject(row, "category").optString("name")
-            val level = relationObject(row, "level").optString("code").takeIf { it.isNotBlank() && it != "null" }
             parsed += Specialty(
                 id = id,
                 code = code,
                 name = row.getString("name"),
                 category = category,
-                level = level,
+                level = null,
                 prerequisiteCodes = emptyList(),
                 badgeAssetName = row.optString("badge_path").takeIf { it.isNotBlank() && it != "null" }
                     ?: "$code.jpg"
