@@ -16,6 +16,7 @@ on:
       - feat/phase-4-4-admin-operations
       - feat/phase-4-5-visual-identity
       - fix/phase-4-5-authenticated-home-navigation
+      - integration/block-11-phase-2-web-contract
   pull_request:
     branches:
       - main
