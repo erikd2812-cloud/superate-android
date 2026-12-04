@@ -43,3 +43,13 @@ data class ChatMessagePage(
     val nextOlderCursor: Long?,
     val hasMore: Boolean
 )
+
+
+data class CommunityBadge(val id: Long, val name: String, val color: String)
+data class CommunityBadgeAssignment(val userId: String, val badgeId: Long)
+data class CommunityMember(
+    val userId: String,
+    val username: String,
+    val mutedUntil: String?,
+    val blockedAt: String?
+)
