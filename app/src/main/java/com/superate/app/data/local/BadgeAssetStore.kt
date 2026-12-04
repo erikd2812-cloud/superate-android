@@ -43,14 +43,14 @@ class BadgeAssetStore(context: Context) : BadgeCache {
     }
 
     @Synchronized
-    override fun containsValidBadge(code: String, manifest: VerifiedBadgeManifest): Boolean {
+    fun containsValidBadge(code: String, manifest: VerifiedBadgeManifest): Boolean {
         if (!CODE_PATTERN.matches(code)) return false
         val expected = manifest.expectedSha256(code) ?: return false
         return findValidBadgeBytes(code, expected) != null
     }
 
     @Synchronized
-    override fun installBadgesAtomically(
+    fun installBadgesAtomically(
         badges: Map<String, ByteArray>,
         manifest: VerifiedBadgeManifest
     ) {
@@ -97,6 +97,11 @@ class BadgeAssetStore(context: Context) : BadgeCache {
         } finally {
             deleteRecursively(stagingDirectory)
         }
+    }
+
+    @Synchronized
+    override fun installBundledBadges(catalogVersion: Long, expectedCodes: Set<String>) {
+        installBundledBadgeBundles(catalogVersion, expectedCodes)
     }
 
     /** Installs all 519 packaged JPEGs from the APK's base64 bundles for first-launch offline use. */
