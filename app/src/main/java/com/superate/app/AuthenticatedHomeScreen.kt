@@ -32,7 +32,7 @@ internal fun AuthenticatedHomeScreen(
     isOfflineSession: Boolean, canReviewSpecialties: Boolean, canOpenAdmin: Boolean,
     onOpenDrawer: () -> Unit, onOpenCompleted: () -> Unit, onOpenChat: () -> Unit, onOpenAccount: () -> Unit,
     onOpenCatalog: () -> Unit, onOpenRequests: () -> Unit, onOpenNotifications: () -> Unit,
-    onOpenReview: () -> Unit, onOpenAdmin: () -> Unit, onOpenFeedback: () -> Unit, onLogout: () -> Unit
+    onOpenAdmin: () -> Unit, onOpenSettings: () -> Unit, onLogout: () -> Unit
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
@@ -67,9 +67,8 @@ internal fun AuthenticatedHomeScreen(
                         DropdownMenuItem(text = { Text("Especialidades") }, onClick = { menuExpanded = false; scope.launch { listState.animateScrollToItem(2) } })
                         DropdownMenuItem(text = { Text("Solicitudes") }, onClick = { menuExpanded = false; onOpenRequests() })
                         DropdownMenuItem(text = { Text(if (unreadNotifications > 0) "Notificaciones · " + unreadNotifications.coerceAtMost(99) else "Notificaciones") }, onClick = { menuExpanded = false; onOpenNotifications() })
-                        if (canReviewSpecialties) DropdownMenuItem(text = { Text("Revisar solicitudes") }, onClick = { menuExpanded = false; onOpenReview() })
                         if (canOpenAdmin) DropdownMenuItem(text = { Text("Panel administrativo") }, onClick = { menuExpanded = false; onOpenAdmin() })
-                        DropdownMenuItem(text = { Text("Enviar error o sugerencia") }, onClick = { menuExpanded = false; onOpenFeedback() })
+                        DropdownMenuItem(text = { Text("Configuración") }, onClick = { menuExpanded = false; onOpenSettings() })
                     }
                 }
                 NavigationBarItem(false, onOpenChat, icon = { Text("▤", style = MaterialTheme.typography.titleLarge) }, label = { Text(if (unreadChat > 0) "Chat · " + unreadChat.coerceAtMost(99) else "Chat") }, alwaysShowLabel = false)
