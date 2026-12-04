@@ -61,7 +61,7 @@ import com.superate.app.ui.theme.SuperateColorTheme
 import kotlinx.coroutines.launch
 
 private enum class AuthScreen {
-    WELCOME, LOGIN, REGISTER, RECOVERY, CATALOG, AUTHENTICATED, PASSWORD_RESET, EMAIL_CONFIRMATION
+    WELCOME, LOGIN, REGISTER, RECOVERY, CATALOG, AUTHENTICATED, PASSWORD_RESET, EMAIL_CONFIRMATION, PUBLIC_PROFILE
 }
 
 class MainActivity : ComponentActivity() {
@@ -119,6 +119,7 @@ private fun AuthenticationFlow(
 ) {
     val incomingUri = remember(recoveryLink) { recoveryLink?.let(Uri::parse) }
     val incomingFlow = incomingUri?.takeIf { it.scheme == "superate" && it.host == "auth" }?.getQueryParameter("flow")
+    val incomingProfileUsername = incomingUri?.takeIf { it.scheme == "superate" && it.host == "profile" }?.pathSegments?.firstOrNull()?.takeIf { it.matches(Regex("[a-zA-Z0-9_]{3,20}")) }
     val incomingFragment = incomingUri?.fragment
     val fragmentUri = remember(incomingFragment) {
         if (incomingFragment.isNullOrBlank()) null else Uri.parse("https://auth-callback.invalid/?$incomingFragment")
@@ -132,18 +133,18 @@ private fun AuthenticationFlow(
             when (incomingFlow) {
                 "recovery" -> AuthScreen.PASSWORD_RESET
                 "confirmation" -> AuthScreen.EMAIL_CONFIRMATION
-                else -> AuthScreen.WELCOME
+                else -> if (incomingProfileUsername != null) AuthScreen.PUBLIC_PROFILE else AuthScreen.WELCOME
             }
         )
     }
     val authService = remember { SupabaseAuthService(SecureAuthStore(application)) }
     var welcomeNotice by remember { mutableStateOf<String?>(null) }
-    var restoringSession by remember(recoveryLink) { mutableStateOf(incomingFlow == null) }
+    var restoringSession by remember(recoveryLink) { mutableStateOf(incomingFlow == null && incomingProfileUsername == null) }
 
     LaunchedEffect(authService, recoveryLink) {
         if (incomingFlow == null) {
             val restored = runCatching { authService.restoreSession() }.getOrDefault(false)
-            if (restored) screen = AuthScreen.AUTHENTICATED
+            if (restored && incomingProfileUsername == null) screen = AuthScreen.AUTHENTICATED
             restoringSession = false
         } else {
             restoringSession = false
@@ -156,6 +157,7 @@ private fun AuthenticationFlow(
             AuthScreen.LOGIN, AuthScreen.REGISTER, AuthScreen.CATALOG, AuthScreen.AUTHENTICATED ->
                 AuthScreen.WELCOME
             AuthScreen.RECOVERY, AuthScreen.PASSWORD_RESET, AuthScreen.EMAIL_CONFIRMATION -> AuthScreen.LOGIN
+            AuthScreen.PUBLIC_PROFILE -> AuthScreen.WELCOME
             AuthScreen.WELCOME -> AuthScreen.WELCOME
         }
     }
@@ -170,6 +172,11 @@ private fun AuthenticationFlow(
             Text("Un momento…", style = MaterialTheme.typography.bodyMedium)
         }
     } else when (screen) {
+        AuthScreen.PUBLIC_PROFILE -> PublicProfileScreen(
+            username = incomingProfileUsername.orEmpty(),
+            authService = authService,
+            onBack = { screen = AuthScreen.WELCOME }
+        )
         AuthScreen.WELCOME -> WelcomeScreen(
             notice = welcomeNotice,
             onLogin = { welcomeNotice = null; screen = AuthScreen.LOGIN },
