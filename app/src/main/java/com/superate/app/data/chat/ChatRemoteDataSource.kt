@@ -196,6 +196,86 @@ class ChatRemoteDataSource(
         true
     }
 
+    suspend fun loadCommunityMembers(): List<CommunityMember> = withContext(Dispatchers.IO) {
+        val credentials = authService.chatSessionCredentials()
+        val rows = JSONArray(rpc("community_get_members", JSONObject(), credentials.accessToken))
+        List(rows.length()) { index ->
+            val row = rows.getJSONObject(index)
+            CommunityMember(
+                userId = row.getString("user_id"),
+                username = row.optString("username"),
+                mutedUntil = nullableString(row, "muted_until"),
+                blockedAt = nullableString(row, "blocked_at")
+            )
+        }
+    }
+
+    suspend fun loadCommunityBadges(): List<CommunityBadge> = withContext(Dispatchers.IO) {
+        val credentials = authService.chatSessionCredentials()
+        val rows = JSONArray(restGet(
+            "/rest/v1/community_badges?select=id,name,color&order=name.asc",
+            credentials.accessToken
+        ))
+        List(rows.length()) { index ->
+            val row = rows.getJSONObject(index)
+            CommunityBadge(row.getLong("id"), row.getString("name"), row.getString("color"))
+        }
+    }
+
+    suspend fun loadCommunityBadgeAssignments(): List<CommunityBadgeAssignment> = withContext(Dispatchers.IO) {
+        val credentials = authService.chatSessionCredentials()
+        val rows = JSONArray(restGet(
+            "/rest/v1/community_user_badges?select=user_id,badge_id",
+            credentials.accessToken
+        ))
+        List(rows.length()) { index ->
+            val row = rows.getJSONObject(index)
+            CommunityBadgeAssignment(row.getString("user_id"), row.getLong("badge_id"))
+        }
+    }
+
+    suspend fun createCommunityBadge(name: String, color: String) = withContext(Dispatchers.IO) {
+        require(name.trim().length in 2..30 && color.matches(Regex("^#[0-9A-Fa-f]{6}$")))
+        val credentials = authService.chatSessionCredentials()
+        rpc("community_create_badge", JSONObject().put("p_name", name.trim()).put("p_color", color), credentials.accessToken)
+    }
+
+    suspend fun updateCommunityBadge(id: Long, name: String, color: String) = withContext(Dispatchers.IO) {
+        require(id > 0 && name.trim().length in 2..30 && color.matches(Regex("^#[0-9A-Fa-f]{6}$")))
+        val credentials = authService.chatSessionCredentials()
+        rpc(
+            "community_update_badge",
+            JSONObject().put("p_badge_id", id).put("p_name", name.trim()).put("p_color", color),
+            credentials.accessToken
+        )
+    }
+
+    suspend fun deleteCommunityBadge(id: Long) = withContext(Dispatchers.IO) {
+        require(id > 0)
+        val credentials = authService.chatSessionCredentials()
+        rpc("community_delete_badge", JSONObject().put("p_badge_id", id), credentials.accessToken)
+    }
+
+    suspend fun assignCommunityBadge(userId: String, badgeId: Long) = withContext(Dispatchers.IO) {
+        require(badgeId > 0)
+        val credentials = authService.chatSessionCredentials()
+        rpc(
+            "community_assign_badge",
+            JSONObject().put("p_user_id", userId).put("p_badge_id", badgeId),
+            credentials.accessToken
+        )
+    }
+
+    suspend fun unassignCommunityBadge(userId: String, badgeId: Long) = withContext(Dispatchers.IO) {
+        require(badgeId > 0)
+        val credentials = authService.chatSessionCredentials()
+        rpc(
+            "community_unassign_badge",
+            JSONObject().put("p_user_id", userId).put("p_badge_id", badgeId),
+            credentials.accessToken
+        )
+    }
+
     private fun restGet(path: String, accessToken: String): String {
         val connection = (URL("$baseUrl$path").openConnection() as HttpURLConnection).apply {
             requestMethod = "GET"
