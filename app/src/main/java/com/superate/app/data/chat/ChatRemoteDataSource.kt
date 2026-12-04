@@ -154,10 +154,8 @@ class ChatRemoteDataSource(
             .trim().trim('"').toLongOrNull() ?: 0L
     }
 
+    @Suppress("UNUSED_PARAMETER")
     suspend fun setMessageFlags(messageId: Long, pinned: Boolean, announcement: Boolean): Boolean {
-        require(!announcement) {
-            "Supérate Web solo permite publicar comunicados al enviar el mensaje; no se puede cambiar después."
-        }
         val credentials = authService.chatSessionCredentials()
         rpc(
             "community_pin_message",
