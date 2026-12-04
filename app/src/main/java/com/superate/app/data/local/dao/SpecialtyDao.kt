@@ -11,7 +11,6 @@ interface SpecialtyDao {
     @Query("""
         SELECT * FROM specialties
         WHERE (:category IS NULL OR category = :category)
-          AND (:level IS NULL OR level = :level)
           AND (:query = '' OR LOWER(name) LIKE '%' || LOWER(:query) || '%'
                OR LOWER(code) LIKE '%' || LOWER(:query) || '%')
         ORDER BY category COLLATE NOCASE, name COLLATE NOCASE
