@@ -55,12 +55,21 @@ internal fun readProfilePhotoBytes(contentResolver: ContentResolver, uri: androi
             ).also { if (it !== decoded) scaled = it }
         } else decoded
 
-        return ByteArrayOutputStream().use { output ->
-            if (!outputBitmap.compress(Bitmap.CompressFormat.JPEG, 86, output)) {
-                throw IllegalStateException("No se pudo convertir la imagen a JPEG.")
+        fun encodeJpeg(quality: Int): ByteArray =
+            ByteArrayOutputStream().use { output ->
+                if (!outputBitmap.compress(Bitmap.CompressFormat.JPEG, quality, output)) {
+                    throw IllegalStateException("No se pudo convertir la imagen a JPEG.")
+                }
+                output.toByteArray()
             }
-            output.toByteArray()
+
+        val normalized = encodeJpeg(86).let { first ->
+            if (first.size <= 5 * 1024 * 1024) first else encodeJpeg(70)
         }
+        if (normalized.size > 5 * 1024 * 1024) {
+            throw IllegalStateException("La imagen no pudo reducirse a menos de 5 MB. Elige otra fotografía.")
+        }
+        normalized
     } finally {
         scaled?.recycle()
         decoded.recycle()
