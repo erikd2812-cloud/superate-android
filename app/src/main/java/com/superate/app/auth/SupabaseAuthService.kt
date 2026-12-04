@@ -5,6 +5,7 @@ import com.superate.app.domain.security.OfflineLease
 import com.superate.app.domain.security.OfflineLeasePolicy
 import com.superate.app.domain.security.RsaOfflineLeaseSignatureVerifier
 import com.superate.app.BuildConfig
+import com.superate.app.data.remote.SupabaseWebContract
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -1080,9 +1081,7 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
             // Once the database trigger points to the new object, the old object
             // is superseded and its Storage DELETE policy permits cleanup.
             if (!previousKey.isNullOrBlank() && previousKey != newKey) {
-                val delete = (URL(
-                    "$baseUrl/storage/v1/object/profile-photos/${encodedStoragePath(previousKey)}"
-                ).openConnection() as HttpURLConnection).apply {
+                val delete = (URL("$baseUrl/storage/v1/object/profile-photos").openConnection() as HttpURLConnection).apply {
                     requestMethod = "DELETE"
                     connectTimeout = 15_000
                     readTimeout = 20_000
@@ -1093,10 +1092,10 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
                 }
                 try {
                     delete.outputStream.use {
-                        it.write(org.json.JSONArray().put(JSONObject().put("name", previousKey)).toString().toByteArray())
+                        it.write(JSONObject().put("prefixes", org.json.JSONArray().put(previousKey))
+                            .toString().toByteArray(Charsets.UTF_8))
                     }
-                    // Cleanup is best-effort: the DB trigger has already made the new
-                    // object authoritative, so a stale old object cannot replace it.
+                    // Best-effort cleanup after the database trigger points to the new object.
                     delete.responseCode
                 } finally {
                     delete.disconnect()
