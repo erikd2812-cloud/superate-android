@@ -46,6 +46,8 @@ internal fun AdminRegistrationReviewScreen(
     var error by remember { mutableStateOf<String?>(null) }
     var notice by remember { mutableStateOf<String?>(null) }
     var selected by remember { mutableStateOf<Pair<AdminRegistrationRecord, String>?>(null) }
+    var reviewNote by remember { mutableStateOf("") }
+    var privateNote by remember { mutableStateOf("") }
     var batchStatus by remember { mutableStateOf<String?>(null) }
     var historyMode by remember { mutableStateOf(false) }
     var registrationHistory by remember { mutableStateOf<org.json.JSONArray?>(null) }
@@ -70,13 +72,15 @@ internal fun AdminRegistrationReviewScreen(
 
     LaunchedEffect(Unit) { refresh() }
 
-    fun submitSingle(item: AdminRegistrationRecord, status: String) {
+    fun submitSingle(item: AdminRegistrationRecord, status: String, note: String) {
         busy = true
         scope.launch {
             try {
-                authService.reviewRegistration(item.userId, status)
+                authService.reviewRegistration(item.userId, status, note.takeIf { status == "rejected" }, privateNote)
                 selected = null
-                notice = if (status == "approved") "Registro aprobado." else "Registro rechazado."
+                reviewNote = ""
+                privateNote = ""
+                notice = if (status == "approved") "Registro aprobado." else "Registro rechazado y motivo guardado."
                 refresh()
             } catch (failure: Exception) {
                 error = failure.message ?: "No se pudo procesar el registro."
@@ -86,18 +90,20 @@ internal fun AdminRegistrationReviewScreen(
         }
     }
 
-    fun submitBatch(status: String) {
+    fun submitBatch(status: String, note: String) {
         val ids = selectedIds.toList()
         busy = true
         scope.launch {
             try {
-                authService.reviewRegistrationsBatch(ids, status)
+                authService.reviewRegistrationsBatch(ids, status, note.takeIf { status == "rejected" }, privateNote)
                 selectedIds = emptySet()
                 batchStatus = null
-                notice = "Se procesaron ${ids.size} registros secuencialmente. Comprueba el resultado antes de repetir el lote."
+                reviewNote = ""
+                privateNote = ""
+                notice = "Se procesaron ${ids.size} registros en una sola operación."
                 refresh()
             } catch (failure: Exception) {
-                error = failure.message ?: "No se pudo procesar el lote. Revisa los registros pendientes antes de reintentar."
+                error = failure.message ?: "No se pudo procesar el lote."
             } finally {
                 busy = false
             }
@@ -149,6 +155,8 @@ internal fun AdminRegistrationReviewScreen(
                             Text("Enviado: ${item.optString("submitted_at").take(10)} · Revisado: ${item.optString("reviewed_at").take(10)}",
                                 style = MaterialTheme.typography.bodySmall)
                             Text("Revisó: ${item.optString("reviewer_name")}", style = MaterialTheme.typography.bodySmall)
+                            item.optString("review_note").takeIf { it.isNotBlank() && it != "null" }?.let { Text("Motivo: $it") }
+                            item.optString("private_note").takeIf { it.isNotBlank() && it != "null" }?.let { Text("Observación privada: $it", style = MaterialTheme.typography.bodySmall) }
                         }
                     }
                 }
@@ -166,10 +174,10 @@ internal fun AdminRegistrationReviewScreen(
                     if (selectedIds.isNotEmpty()) {
                         Text("Seleccionados: ${selectedIds.size}/100", fontWeight = FontWeight.SemiBold)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Button(onClick = { batchStatus = "approved" }, enabled = !busy) {
+                            Button(onClick = { batchStatus = "approved"; reviewNote = ""; privateNote = "" }, enabled = !busy) {
                                 Text("Aprobar seleccionados")
                             }
-                            OutlinedButton(onClick = { batchStatus = "rejected" }, enabled = !busy) {
+                            OutlinedButton(onClick = { batchStatus = "rejected"; reviewNote = ""; privateNote = "" }, enabled = !busy) {
                                 Text("Rechazar seleccionados")
                             }
                         }
@@ -203,8 +211,8 @@ internal fun AdminRegistrationReviewScreen(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant)
                             if (permission >= 2) {
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Button(onClick = { selected = item to "approved" }, enabled = !busy) { Text("Aprobar") }
-                                    OutlinedButton(onClick = { selected = item to "rejected" }, enabled = !busy) { Text("Rechazar") }
+                                    Button(onClick = { reviewNote = ""; privateNote = ""; selected = item to "approved" }, enabled = !busy) { Text("Aprobar") }
+                                    OutlinedButton(onClick = { reviewNote = ""; privateNote = ""; selected = item to "rejected" }, enabled = !busy) { Text("Rechazar") }
                                 }
                             } else {
                                 Text("Permiso de solo lectura", style = MaterialTheme.typography.labelMedium)
@@ -222,13 +230,25 @@ internal fun AdminRegistrationReviewScreen(
             onDismissRequest = { if (!busy) selected = null },
             title = { Text(if (approve) "Aprobar registro" else "Rechazar registro") },
             text = {
-                Text(if (approve) "¿Confirmas que esta cuenta puede acceder a Supérate?"
-                else "¿Confirmas que esta cuenta debe quedar rechazada? Supérate Web no guarda motivos en esta operación.")
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(if (approve) "¿Confirmas que esta cuenta puede acceder a Supérate?"
+                    else "El motivo quedará registrado y se enviará al usuario.")
+                    if (!approve) OutlinedTextField(
+                        value = reviewNote, onValueChange = { if (it.length <= 500) reviewNote = it },
+                        label = { Text("Motivo de rechazo (obligatorio)") },
+                        supportingText = { Text("${reviewNote.length}/500") }, minLines = 3
+                    )
+                    OutlinedTextField(
+                        value = privateNote, onValueChange = { if (it.length <= 1000) privateNote = it },
+                        label = { Text("Observación privada (solo administradores)") },
+                        supportingText = { Text("${privateNote.length}/1000") }, minLines = 2
+                    )
+                }
             },
             confirmButton = {
-                TextButton(enabled = !busy, onClick = { submitSingle(item, status) }) {
-                    Text(if (busy) "Procesando…" else "Confirmar")
-                }
+                TextButton(enabled = !busy && (approve || reviewNote.trim().length >= 3), onClick = {
+                    submitSingle(item, status, reviewNote)
+                }) { Text(if (busy) "Procesando…" else "Confirmar") }
             },
             dismissButton = { TextButton(enabled = !busy, onClick = { selected = null }) { Text("Cancelar") } }
         )
@@ -240,10 +260,23 @@ internal fun AdminRegistrationReviewScreen(
             onDismissRequest = { if (!busy) batchStatus = null },
             title = { Text(if (approve) "Aprobar registros seleccionados" else "Rechazar registros seleccionados") },
             text = {
-                Text("Se procesarán ${selectedIds.size} cuentas secuencialmente. Supérate Web no admite motivos ni una transacción de lote; si hay un error, revisa los pendientes antes de reintentar.")
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Se procesarán ${selectedIds.size} cuentas en una sola transacción. Si una falla, no se aplicará ninguna.")
+                    if (!approve) OutlinedTextField(
+                        value = reviewNote, onValueChange = { if (it.length <= 500) reviewNote = it },
+                        label = { Text("Motivo común (obligatorio)") },
+                        supportingText = { Text("${reviewNote.length}/500") }, minLines = 3
+                    )
+                    OutlinedTextField(
+                        value = privateNote, onValueChange = { if (it.length <= 1000) privateNote = it },
+                        label = { Text("Observación privada del lote (solo administradores)") },
+                        supportingText = { Text("${privateNote.length}/1000") }, minLines = 2
+                    )
+                }
             },
             confirmButton = {
-                TextButton(enabled = !busy && selectedIds.isNotEmpty(), onClick = { submitBatch(status) }) {
+                TextButton(enabled = !busy && selectedIds.isNotEmpty() && (approve || reviewNote.trim().length >= 3),
+                    onClick = { submitBatch(status, reviewNote) }) {
                     Text(if (busy) "Procesando…" else "Confirmar lote")
                 }
             },
