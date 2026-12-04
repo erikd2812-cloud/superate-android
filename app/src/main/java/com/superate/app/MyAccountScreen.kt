@@ -89,30 +89,8 @@ internal fun MyAccountScreen(
         Button(onClick = { picker.launch(arrayOf("image/*")) }, enabled = !busy && profile != null) {
             Text(if (busy) "Procesando…" else if (hasPhoto) "Cambiar foto" else "Añadir foto")
         }
-        if (hasPhoto) {
-            OutlinedButton(
-                onClick = {
-                    scope.launch {
-                        busy = true
-                        error = null
-                        notice = null
-                        try {
-                            authService.removeProfilePhoto(profile!!.userId)
-                            photo = null
-                            hasPhoto = false
-                            notice = "Foto eliminada."
-                        } catch (failure: Exception) {
-                            error = failure.message ?: "No se pudo eliminar la foto."
-                        } finally {
-                            busy = false
-                        }
-                    }
-                },
-                enabled = !busy
-            ) { Text("Eliminar foto") }
-        }
         Text(
-            "Puedes cambiar o eliminar tu foto una vez cada 30 días. Seleccionar exactamente la misma imagen no consume el cambio. La foto anterior se elimina al sustituirla.",
+            "Puedes cambiar tu foto una vez cada 30 días. Seleccionar exactamente la misma imagen no consume el cambio. La fotografía anterior se sustituye al guardar una nueva.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
