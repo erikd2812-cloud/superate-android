@@ -43,13 +43,21 @@ class CatalogSnapshotValidatorTest {
         assertTrue(report.errors.joinToString(), report.isValid)
     }
 
-    @Test fun ignoresDeferredLevelValuesDuringCatalogValidation() {
+    @Test fun rejectsUnrecognizedAssignedLevel() {
         val original = validSnapshot()
         val items = original.specialties.mapIndexed { index, specialty ->
-            if (index == 0) specialty.copy(level = "Nivel pendiente de futura versión") else specialty.copy(level = null)
+            if (index == 0) specialty.copy(level = "Nivel no oficial") else specialty
         }
         val report = CatalogSnapshotValidator.validate(original.copy(specialties = items))
-        assertTrue(report.errors.joinToString(), report.isValid)
+        assertFalse(report.isValid)
+        assertTrue(report.errors.any { it.contains("Nivel no reconocido") })
+    }
+
+    @Test fun rejectsIncompleteGlobalLevelList() {
+        val original = validSnapshot()
+        val report = CatalogSnapshotValidator.validate(original.copy(availableLevels = setOf("I", "II")))
+        assertFalse(report.isValid)
+        assertTrue(report.errors.any { it.contains("cinco niveles oficiales") })
     }
 
     @Test fun rejectsIncompleteCatalog() {
