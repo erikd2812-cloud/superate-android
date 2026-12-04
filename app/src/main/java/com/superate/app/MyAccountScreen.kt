@@ -53,7 +53,7 @@ internal fun MyAccountScreen(
 
     LaunchedEffect(Unit) { refresh() }
 
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             scope.launch {
                 busy = true
@@ -104,7 +104,7 @@ internal fun MyAccountScreen(
             Text("@${it.username}", style = MaterialTheme.typography.bodyMedium)
             Text("Estado: ${it.status}", style = MaterialTheme.typography.bodySmall)
         } ?: Text("Cargando los datos de tu cuenta…")
-        Button(onClick = { picker.launch("image/*") }, enabled = !busy && profile != null) {
+        Button(onClick = { picker.launch(arrayOf("image/*")) }, enabled = !busy && profile != null) {
             Text(if (busy) "Procesando…" else if (hasPhoto) "Cambiar foto" else "Añadir foto")
         }
         if (hasPhoto) {
