@@ -38,9 +38,9 @@ object CatalogSnapshotValidator {
     private val codePattern = Regex("[A-Z]{2}[0-9]{3}")
 
     /**
-     * Web snapshots are validated structurally and against the exact set of packaged,
-     * integrity-checked badge assets. Remote badge updates remain disabled until Web
-     * publishes a signed manifest; the bundled seed retains its audited shape.
+     * Remote snapshots are validated against the global I–V level list, the exact catalog
+     * and the complete set of badges covered by the signed manifest. The seed may also
+     * enforce its audited initial shape.
      */
     fun validate(
         snapshot: CatalogSnapshot,
