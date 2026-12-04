@@ -382,8 +382,12 @@ private fun LoginScreen(
 @Composable
 private fun RegisterScreen(authService: SupabaseAuthService, onBack: () -> Unit) {
     var fullName by rememberSaveable { mutableStateOf("") }
+    var publicName by rememberSaveable { mutableStateOf("") }
     var username by rememberSaveable { mutableStateOf("") }
     var email by rememberSaveable { mutableStateOf("") }
+    var birthDate by rememberSaveable { mutableStateOf("") }
+    var countryCode by rememberSaveable { mutableStateOf("+1") }
+    var phoneNumber by rememberSaveable { mutableStateOf("") }
     var password by rememberSaveable { mutableStateOf("") }
     var confirmation by rememberSaveable { mutableStateOf("") }
     var message by remember { mutableStateOf<String?>(null) }
@@ -399,7 +403,16 @@ private fun RegisterScreen(authService: SupabaseAuthService, onBack: () -> Unit)
         OutlinedTextField(
             value = fullName,
             onValueChange = { fullName = it; message = null },
-            label = { Text("Nombre completo") },
+            label = { Text("Nombre completo (privado)") },
+            singleLine = true,
+            enabled = !busy,
+            modifier = Modifier.fillMaxWidth()
+        )
+        Spacer(modifier = Modifier.height(10.dp))
+        OutlinedTextField(
+            value = publicName,
+            onValueChange = { publicName = it; message = null },
+            label = { Text("Nombre público") },
             singleLine = true,
             enabled = !busy,
             modifier = Modifier.fillMaxWidth()
@@ -418,6 +431,33 @@ private fun RegisterScreen(authService: SupabaseAuthService, onBack: () -> Unit)
             value = email,
             onValueChange = { email = it; message = null },
             label = { Text("Correo electrónico") },
+            singleLine = true,
+            enabled = !busy,
+            modifier = Modifier.fillMaxWidth()
+        )
+        Spacer(modifier = Modifier.height(10.dp))
+        OutlinedTextField(
+            value = birthDate,
+            onValueChange = { birthDate = it; message = null },
+            label = { Text("Fecha de nacimiento (AAAA-MM-DD)") },
+            singleLine = true,
+            enabled = !busy,
+            modifier = Modifier.fillMaxWidth()
+        )
+        Spacer(modifier = Modifier.height(10.dp))
+        OutlinedTextField(
+            value = countryCode,
+            onValueChange = { countryCode = it; message = null },
+            label = { Text("Código de país (ej. +1)") },
+            singleLine = true,
+            enabled = !busy,
+            modifier = Modifier.fillMaxWidth()
+        )
+        Spacer(modifier = Modifier.height(10.dp))
+        OutlinedTextField(
+            value = phoneNumber,
+            onValueChange = { phoneNumber = it; message = null },
+            label = { Text("Número móvil sin código de país") },
             singleLine = true,
             enabled = !busy,
             modifier = Modifier.fillMaxWidth()
@@ -445,8 +485,8 @@ private fun RegisterScreen(authService: SupabaseAuthService, onBack: () -> Unit)
         Spacer(modifier = Modifier.height(18.dp))
         Button(
             onClick = {
-                val validationError = AuthValidation.validateRegistration(
-                    fullName, username, email, password, confirmation
+                val validationError = AuthValidation.validateWebRegistration(
+                    fullName, publicName, username, email, birthDate, countryCode, phoneNumber, password, confirmation
                 )
                 if (validationError != null) {
                     messageIsError = true
@@ -456,7 +496,7 @@ private fun RegisterScreen(authService: SupabaseAuthService, onBack: () -> Unit)
                     message = null
                     scope.launch {
                         try {
-                            message = authService.register(fullName, username, email, password)
+                            message = authService.register(fullName, publicName, username, email, birthDate, countryCode, phoneNumber, password)
                             messageIsError = false
                         } catch (error: Exception) {
                             messageIsError = true
