@@ -391,8 +391,8 @@ private fun ChatMessageCard(
                 }
                 if (canModerate && !message.isDeleted) {
                     TextButton(onClick = onPin, enabled = !busy) { Text(if (message.isPinned) "Desfijar" else "Fijar") }
-                    TextButton(onClick = onAnnouncement, enabled = !busy) {
-                        Text(if (message.isAnnouncement) "Quitar comunicado" else "Comunicado")
+                    TextButton(onClick = onAnnouncement, enabled = false) {
+                        Text("Comunicado solo al enviar")
                     }
                     if (!ownMessage && !message.authorIsAdmin) {
                         TextButton(onClick = onMute, enabled = !busy) { Text("Silenciar 24 h") }
