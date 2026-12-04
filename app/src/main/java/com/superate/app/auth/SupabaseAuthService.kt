@@ -880,6 +880,7 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
             "COMMUNICATIONS", "NOTIFICATIONS", "SESSIONS", "REPORTS", "RESOURCES", "AUDIT", "FEEDBACK")
         require(area in allowedAreas) { "Área administrativa no válida." }
         val session = store.read() ?: throw IllegalStateException("La sesión ya no está disponible.")
+        requireActiveDeviceSession(session)
         check(!store.isOfflineMode()) { "El panel administrativo requiere conexión." }
         val access = request(
             "/rest/v1/user_access?select=admin_role,status&user_id=eq.${session.userId}",
