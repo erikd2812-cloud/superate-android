@@ -207,7 +207,7 @@ internal fun SpecialtyRequestsScreen(
                 val isAccredited = specialty.code in accreditedCodes
                 val isQueued = specialty.code in queuedCodes
                 val isServerPending = request?.status == "pending"
-                val isServerApproved = request?.status == "approved"
+                val isServerApproved = request?.status == "approved" && request.revokedAt == null
                 val unavailable = isAccredited || isQueued || isServerPending || isServerApproved
                 val checked = specialty.code in selectedCodes
                 val badgeBitmap = remember(specialty.code, specialty.catalogVersion) {
@@ -247,6 +247,10 @@ internal fun SpecialtyRequestsScreen(
                                 isQueued -> Text("En cola en este dispositivo", color = MaterialTheme.colorScheme.tertiary, style = MaterialTheme.typography.labelSmall)
                                 isServerPending -> Text("Solicitud pendiente", color = MaterialTheme.colorScheme.tertiary, style = MaterialTheme.typography.labelSmall)
                                 isServerApproved -> Text("Solicitud aprobada", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelSmall)
+                                request?.revokedAt != null -> Text(
+                                    "Acreditación retirada: ${request.revocationReason ?: "consulta con la administración"}",
+                                    color = MaterialTheme.colorScheme.error
+                                )
                                 request?.status == "rejected" -> Text(
                                     "Rechazada: ${request.reviewNote ?: "puedes volver a solicitarla"}",
                                     color = MaterialTheme.colorScheme.error,
@@ -281,7 +285,7 @@ internal fun SpecialtyRequestsScreen(
             modifier = Modifier.fillMaxWidth(),
             enabled = !busy && selection is SpecialtySelectionResult.Valid && selectedCodes.none { code ->
                 val id = allSpecialties.firstOrNull { it.code == code }?.id
-                id != null && ((requestBySpecialtyId[id]?.status == "pending") || (requestBySpecialtyId[id]?.status == "approved") || code in queuedCodes)
+                id != null && ((requestBySpecialtyId[id]?.status == "pending") || (requestBySpecialtyId[id]?.status == "approved" && requestBySpecialtyId[id]?.revokedAt == null) || code in queuedCodes)
             },
             onClick = {
                 busy = true
@@ -417,8 +421,8 @@ internal fun SpecialtyRequestsScreen(
             requests.take(5).forEach { request ->
                 val name = allSpecialties.firstOrNull { it.id == request.specialtyId }?.name ?: "Especialidad"
                 Text(
-                    "$name · ${request.status.toSpanishRequestStatus()}" +
-                        (request.reviewNote?.let { " · $it" } ?: ""),
+                    "$name · ${if (request.revokedAt != null) "Acreditación retirada" else request.status.toSpanishRequestStatus()}" +
+                        (request.revocationReason?.let { " · $it" } ?: request.reviewNote?.let { " · $it" } ?: ""),
                     style = MaterialTheme.typography.bodySmall
                 )
             }
