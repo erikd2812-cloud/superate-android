@@ -71,6 +71,8 @@ No se ha cambiado el repositorio Web, el proyecto Supabase oficial, sus datos, m
 ### Adaptaciones verificadas
 - Los módulos administrativos visibles se limitaron a revisión de solicitudes de especialidades, historial de registros y chat. Se retiraron del menú las rutas de auditoría, roles, grupos/overrides de permisos, sesiones/dispositivos, suspensión/bloqueo, informes, feedback y comunicados porque no forman parte del contrato Web.
 - Las acciones de perfil administrativo que dependían de roles, suspensión/bloqueo, revocación de acreditaciones o auditoría DEV se retiraron de la interfaz. El historial detallado se informa como no disponible.
+- Se eliminaron los diálogos administrativos heredados que aún podían invocar roles, suspensión/bloqueo y revocación desde la ficha. Los métodos de servicio que correspondían a RPC DEV (grupos/roles/overrides, estados, informes, revocaciones, feedback y comunicados heredados) ahora fallan de forma cerrada sin realizar solicitudes de red.
+- El panel administrativo ya describe únicamente las operaciones que siguen disponibles en Web; no anuncia módulos DEV ocultos como si estuvieran integrados.
 - La consulta y revisión de registros usa `user_access` y `review_user_access`; el lote se procesa secuencialmente y la interfaz advierte que no es una transacción atómica.
 - La revisión de solicitudes y la gestión del chat usan las tablas/RPC comunitarias de Web.
 - Recuperación de contraseña usa Supabase Auth por correo; confirmación y recuperación tienen un intent-filter Android registrado para `superate://auth`.
