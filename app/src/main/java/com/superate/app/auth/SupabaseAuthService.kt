@@ -974,27 +974,49 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
     }
 
 
-    suspend fun downloadProfilePhoto(targetUserId: String): ByteArray? = withContext(Dispatchers.IO) {
-        val session = store.read() ?: throw IllegalStateException("La sesión ya no está disponible.")
+    private fun encodedStoragePath(path: String): String =
+        path.split("/").joinToString("/") { URLEncoder.encode(it, "UTF-8").replace("+", "%20") }
+
+    private fun currentProfilePhotoObjectKey(targetUserId: String, accessToken: String): String? {
         val encodedId = URLEncoder.encode(targetUserId, "UTF-8")
-        val connection = (URL("$baseUrl/functions/v1/profile-photo?user_id=$encodedId").openConnection() as HttpURLConnection).apply {
+        val result = request(
+            "/rest/v1/profile_photo_assets?select=object_key&user_id=eq.$encodedId",
+            "GET",
+            JSONObject(),
+            accessToken
+        )
+        if (result.code !in 200..299) {
+            throw IllegalStateException("No se pudo consultar la fotografía de perfil.")
+        }
+        return org.json.JSONArray(result.raw).optJSONObject(0)
+            ?.optString("object_key")?.takeIf { it.isNotBlank() && it != "null" }
+    }
+
+    suspend fun downloadProfilePhoto(targetUserId: String): ByteArray? = withContext(Dispatchers.IO) {
+        UUID.fromString(targetUserId)
+        val session = store.read() ?: throw IllegalStateException("La sesión ya no está disponible.")
+        val objectKey = currentProfilePhotoObjectKey(targetUserId, session.accessToken)
+            ?: return@withContext null
+        val connection = (URL(
+            "$baseUrl/storage/v1/object/authenticated/profile-photos/${encodedStoragePath(objectKey)}"
+        ).openConnection() as HttpURLConnection).apply {
             requestMethod = "GET"
-            connectTimeout = 15000
-            readTimeout = 25000
+            connectTimeout = 15_000
+            readTimeout = 25_000
             setRequestProperty("apikey", anonKey)
             setRequestProperty("Authorization", "Bearer ${session.accessToken}")
         }
         try {
             when (connection.responseCode) {
-                200 -> connection.inputStream.use { it.readBytes() }
-                404 -> null
-                else -> {
-                    val detail = connection.errorStream?.bufferedReader()?.use { it.readText() }.orEmpty()
-                    throw IllegalStateException(
-                        runCatching { JSONObject(detail).optString("error") }.getOrNull()
-                            .orEmpty().ifBlank { "No se pudo cargar la foto de perfil." }
-                    )
+                200 -> connection.inputStream.use { input ->
+                    val bytes = input.readBytes()
+                    require(bytes.size in 1..SupabaseWebContract.Storage.PROFILE_PHOTO_MAX_BYTES) {
+                        "La fotografía almacenada supera el límite permitido."
+                    }
+                    bytes
                 }
+                404 -> null
+                else -> throw IllegalStateException("No se pudo descargar la foto de perfil (HTTP ${connection.responseCode}).")
             }
         } finally {
             connection.disconnect()
@@ -1003,19 +1025,34 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
 
     suspend fun uploadProfilePhoto(targetUserId: String, bytes: ByteArray, mimeType: String): String =
         withContext(Dispatchers.IO) {
-            require(bytes.isNotEmpty() && bytes.size <= 5 * 1024 * 1024) { "La foto debe pesar como máximo 5 MB." }
-            require(mimeType in setOf("image/jpeg", "image/png", "image/webp")) { "Formato de imagen no compatible." }
+            require(bytes.isNotEmpty() && bytes.size <= SupabaseWebContract.Storage.PROFILE_PHOTO_MAX_BYTES) {
+                "La foto debe pesar como máximo 3 MiB."
+            }
+            require(mimeType in setOf("image/jpeg", "image/png", "image/webp")) {
+                "Formato de imagen no compatible."
+            }
+            val userUuid = UUID.fromString(targetUserId)
             val session = store.read() ?: throw IllegalStateException("La sesión ya no está disponible.")
             check(!store.isOfflineMode()) { "Necesitas conexión para actualizar tu foto." }
-            val encodedId = URLEncoder.encode(targetUserId, "UTF-8")
-            val connection = (URL("$baseUrl/functions/v1/profile-photo?user_id=$encodedId").openConnection() as HttpURLConnection).apply {
+            val previousKey = currentProfilePhotoObjectKey(targetUserId, session.accessToken)
+            val extension = when (mimeType) {
+                "image/jpeg" -> "jpg"
+                "image/png" -> "png"
+                else -> "webp"
+            }
+            val newKey = "$userUuid/${UUID.randomUUID()}.$extension"
+            val connection = (URL(
+                "$baseUrl/storage/v1/object/profile-photos/${encodedStoragePath(newKey)}"
+            ).openConnection() as HttpURLConnection).apply {
                 requestMethod = "POST"
-                connectTimeout = 15000
-                readTimeout = 30000
+                connectTimeout = 15_000
+                readTimeout = 30_000
                 doOutput = true
                 setRequestProperty("apikey", anonKey)
                 setRequestProperty("Authorization", "Bearer ${session.accessToken}")
                 setRequestProperty("Content-Type", mimeType)
+                setRequestProperty("x-upsert", "false")
+                setRequestProperty("cache-control", "3600")
             }
             try {
                 connection.outputStream.use { it.write(bytes) }
@@ -1023,24 +1060,49 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
                 val response = (if (code in 200..299) connection.inputStream else connection.errorStream)
                     ?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
                 if (code !in 200..299) {
+                    val detail = runCatching { JSONObject(response).optString("message") }.getOrNull().orEmpty()
                     val serverCode = runCatching { JSONObject(response).optString("error") }.getOrNull().orEmpty()
-                    val message = when (serverCode) {
-                        "PHOTO_CHANGE_COOLDOWN" -> "Solo puedes cambiar tu foto una vez cada 30 días."
-                        "IMAGE_TOO_LARGE" -> "La foto supera el límite de 5 MB."
-                        "UNSUPPORTED_IMAGE_TYPE" -> "El servidor no reconoce el formato de la imagen. La aplicación ahora convierte las fotos seleccionadas a JPG."
-                        "EMPTY_IMAGE" -> "El archivo seleccionado llegó vacío. Prueba con otra imagen."
-                        "PHOTO_UPLOAD_FAILED" -> "El almacenamiento rechazó la imagen. Intenta con un archivo JPG o PNG más pequeño."
-                        "PHOTO_NOT_AUTHORIZED" -> "El servidor no autorizó cambiar esta fotografía. Comprueba la sesión y los permisos."
-                        "PHOTO_SERVICE_UNAVAILABLE" -> "El servicio de fotografías no está disponible en este momento."
-                        "PHOTO_UPDATED_BUT_OLD_FILE_CLEANUP_FAILED" -> "La foto se actualizó, pero el servidor no pudo limpiar el archivo anterior. Vuelve a cargar tu perfil."
+                    val message = when {
+                        response.contains("PROFILE_PHOTO_COOLDOWN") || detail.contains("PROFILE_PHOTO_COOLDOWN") ->
+                            "Solo puedes cambiar tu foto una vez cada 30 días."
+                        code == 413 || response.contains("size") ->
+                            "La foto supera el límite de 3 MiB."
+                        code == 401 || code == 403 ->
+                            "El servidor no autorizó cambiar esta fotografía. Comprueba la sesión y los permisos."
                         else -> "No se pudo actualizar la foto de perfil (HTTP $code; $serverCode)."
                     }
                     throw IllegalStateException(message)
                 }
-                if (JSONObject(response).optBoolean("unchanged")) "UNCHANGED" else "UPDATED"
             } finally {
                 connection.disconnect()
             }
+
+            // Once the database trigger points to the new object, the old object
+            // is superseded and its Storage DELETE policy permits cleanup.
+            if (!previousKey.isNullOrBlank() && previousKey != newKey) {
+                val delete = (URL(
+                    "$baseUrl/storage/v1/object/profile-photos/${encodedStoragePath(previousKey)}"
+                ).openConnection() as HttpURLConnection).apply {
+                    requestMethod = "DELETE"
+                    connectTimeout = 15_000
+                    readTimeout = 20_000
+                    doOutput = true
+                    setRequestProperty("apikey", anonKey)
+                    setRequestProperty("Authorization", "Bearer ${session.accessToken}")
+                    setRequestProperty("Content-Type", "application/json")
+                }
+                try {
+                    delete.outputStream.use {
+                        it.write(org.json.JSONArray().put(JSONObject().put("name", previousKey)).toString().toByteArray())
+                    }
+                    // Cleanup is best-effort: the DB trigger has already made the new
+                    // object authoritative, so a stale old object cannot replace it.
+                    delete.responseCode
+                } finally {
+                    delete.disconnect()
+                }
+            }
+            "UPDATED"
         }
 
     suspend fun removeProfilePhoto(targetUserId: String) = withContext(Dispatchers.IO) {
