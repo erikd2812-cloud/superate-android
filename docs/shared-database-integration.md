@@ -150,3 +150,22 @@ Las claves privadas no se almacenan en GitHub ni se incrustan en la APK. El desp
 - La Web de producción no se ha desplegado ni modificado.
 - Supabase DEV sigue activo y no se elimina hasta completar la Etapa 2 y demostrar que ninguna aplicación depende de él.
 - La compilación exitosa no sustituye las pruebas funcionales de sincronización bidireccional.
+
+
+### Evidencia de compilación más reciente
+
+- Rama Android: `integration/shared-database-full-feature-preservation`
+- Commit validado: `da1eefad08c811a7e74d8ec4a9f46ac909d8cae4`
+- CI #1129 / run `47445488091`: **success**.
+- Pasos verificados: catálogo y 519 insignias, branding oficial, pruebas unitarias, compilación development/production debug y release, verificación de firma y carga de artefactos.
+
+Artefactos de validación generados (no son todavía la distribución final):
+
+| Variante | Artefacto | SHA-256 |
+|---|---|---|
+| Development debug | `superate-debug-apk` | `891dc02978902069d1bcd5c27324489909d0c9b669a7a86ff4e538ff9c92d062` |
+| Development release | `superate-release-apk` | `92c64b3126cacb6a3e90e5c886cfac9a4c7ac5e60cd2219db8763fa6fb366d61` |
+| Production debug | `superate-production-debug-apk` | `90fb4a69dcafc0458ce99f13cfeb5ff2380658573e3d0e854ddea5f70a19de08` |
+| Production release | `superate-production-release-apk` | `41293b97608dbaa9a279d235d56c77853bdaba9274cc68457bdd297ba5c11bc3` |
+
+Los artefactos de CI caducan el 11 de diciembre de 2026. La variante production compila con la URL oficial, pero su funcionamiento real contra el backend integrado aún no está validado porque las migraciones y Edge Functions no se han desplegado en producción.
