@@ -2,14 +2,16 @@ package com.superate.app.domain.catalog
 
 import com.superate.app.domain.repository.SpecialtyRepository
 
-/** Read-only catalog transport matching the official Supérate Web schema. */
+/** Network boundary for the Supérate Web backend; production wiring is deferred to authorized backend integration. */
 interface CatalogRemoteDataSource {
-    suspend fun fetchCatalogSnapshot(): CatalogSnapshot
+    suspend fun fetchSignedBadgeManifest(): SignedBadgeManifest
+    suspend fun fetchCatalogSnapshot(catalogVersion: Long): CatalogSnapshot
+    suspend fun downloadBadge(specialtyCode: String): ByteArray
 }
 
-/** Bundled, APK-signed assets are the only trusted badge source until Web publishes a signed manifest. */
 interface BadgeCache {
-    fun installBundledBadges(catalogVersion: Long, expectedCodes: Set<String>): Int
+    fun containsValidBadge(code: String, manifest: VerifiedBadgeManifest): Boolean
+    fun installBadgesAtomically(badges: Map<String, ByteArray>, manifest: VerifiedBadgeManifest)
 }
 
 sealed interface CatalogSyncResult {
@@ -17,38 +19,40 @@ sealed interface CatalogSyncResult {
     data class Failed(val reason: String) : CatalogSyncResult
 }
 
-/**
- * Publishes Web catalog rows only when the complete catalog is valid and every required
- * badge exists in the integrity-checked assets packaged inside the APK. No unverified
- * public Storage object is ever installed as an official badge.
- */
+/** Keeps Room as the offline read source and validates all remote metadata before publishing a catalog. */
 class CatalogSyncCoordinator(
     private val remote: CatalogRemoteDataSource,
+    private val manifestVerifier: BadgeManifestVerifier,
     private val badgeCache: BadgeCache,
     private val repository: SpecialtyRepository
 ) {
     suspend fun synchronize(): CatalogSyncResult {
         return try {
-            val snapshot = remote.fetchCatalogSnapshot()
+            val verified = manifestVerifier.verify(remote.fetchSignedBadgeManifest())
+                ?: return CatalogSyncResult.Failed("La firma o estructura del manifiesto no es válida.")
+            val snapshot = remote.fetchCatalogSnapshot(verified.catalogVersion)
+            if (snapshot.version != verified.catalogVersion) {
+                return CatalogSyncResult.Failed("La versión del catálogo y del manifiesto no coincide.")
+            }
             val codes = snapshot.specialties.map { it.code }.toSet()
-            if (codes.size != snapshot.specialties.size) {
-                return CatalogSyncResult.Failed("El catálogo contiene códigos de especialidad duplicados.")
+            if (codes.size != snapshot.specialties.size || codes != verified.specialtyCodes()) {
+                return CatalogSyncResult.Failed("Los códigos del catálogo no coinciden exactamente con el manifiesto.")
             }
-            val expectedFiles = codes.map { "$it.jpg" }.toSet()
-            val normalized = snapshot.copy(
-                specialties = snapshot.specialties.map { it.copy(level = null, badgeAssetName = "${it.code}.jpg") },
-                availableBadgeFiles = expectedFiles
-            )
+            val expectedFiles = codes.map { it + ".jpg" }.toSet()
+            val normalized = snapshot.copy(availableBadgeFiles = expectedFiles)
             val validation = CatalogSnapshotValidator.validate(normalized)
-            if (!validation.isValid) {
-                return CatalogSyncResult.Failed(validation.errors.joinToString(" "))
+            if (!validation.isValid) return CatalogSyncResult.Failed(validation.errors.joinToString(" "))
+            val pendingBadges = linkedMapOf<String, ByteArray>()
+            for (code in codes.sorted()) {
+                if (!badgeCache.containsValidBadge(code, verified)) {
+                    pendingBadges[code] = remote.downloadBadge(code)
+                }
             }
-
-            // This operation validates each packaged JPEG against its bundled SHA-256,
-            // checks the exact code set, and atomically activates the private cache.
-            val installedBadges = badgeCache.installBundledBadges(snapshot.version, codes)
+            // The cache validates every hash before swapping the complete directory.
+            // Room is updated only after the verified badge set is safely installed.
+            badgeCache.installBadgesAtomically(pendingBadges, verified)
             repository.replaceCatalog(normalized)
-            CatalogSyncResult.Updated(snapshot.version, installedBadges)
+            CatalogSyncResult.Updated(snapshot.version, pendingBadges.size)
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
             throw cancelled
         } catch (error: Exception) {
