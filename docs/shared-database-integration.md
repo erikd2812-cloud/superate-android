@@ -106,3 +106,47 @@ No se considera integrado por el mero hecho de compilar. La finalización requie
 - Funciones exclusivas preservadas en su plataforma.
 - Seguridad/RLS/RPC verificadas.
 - Pruebas de sincronización bidireccional, concurrencia, reintentos y uso offline.
+
+
+## Estado de implementación — 4 de diciembre de 2026
+
+### Subetapa 1A — Integración técnica
+
+- [x] Crear variantes Android separadas para DEV y Supabase oficial.
+- [x] Preparar en la rama Web las extensiones de backend para sesiones Android, permisos, notificaciones, feedback, auditoría y catálogo firmado.
+- [x] Mantener `specialty_requests` como registro canónico de acreditaciones; no copiar `specialty_accreditations` de DEV.
+- [x] Preparar Edge Functions para sesiones offline, manifiesto de insignias, push, fotos y administración.
+- [x] Verificar que los 519 códigos de insignias del catálogo oficial coinciden exactamente con los 519 registros del manifiesto auditado de DEV, incluidos sus hashes y versión.
+- [x] Corregir la inicialización de `app_catalog_state` para tomar la versión real del manifiesto, no un valor distinto.
+- [x] Corregir el orden de creación/siembra del manifiesto en la migración de backend y retirar la siembra duplicada.
+- [x] Añadir el campo SHA-256 nullable a `profile_photo_assets` para mantener compatibilidad con las filas y el campo `etag` ya utilizados por Web.
+- [x] Corregir los errores de interfaz de `BadgeCache` detectados por CI en Android.
+- [ ] Terminar de verificar todas las firmas RPC, tablas y Edge Functions contra los clientes Android y Web.
+- [ ] Cerrar la compilación de ambas variantes y resolver cualquier fallo adicional.
+
+### Subetapa 1B — Verificación técnica y cierre
+
+- [ ] Validar estáticamente todas las migraciones, su orden y sus dependencias.
+- [ ] Verificar políticas RLS, grants, funciones y firmas RPC sin alterar producción.
+- [ ] Verificar configuración de las siete Edge Functions del backend de integración.
+- [ ] Confirmar que las claves privadas requeridas se configuran como secretos de Supabase y nunca se incluyen en repositorios ni APK.
+- [ ] Verificar compilación development y production, pruebas unitarias y firma de artefactos.
+- [ ] Confirmar que no quedan referencias de ejecución al proyecto DEV en la variante production.
+- [ ] Documentar dependencias restantes y dejar lista la integración para la Etapa 2.
+
+### Secretos requeridos para desplegar las funciones (no añadir al repositorio)
+
+Además de las variables gestionadas por Supabase (`SUPABASE_URL`, `SUPABASE_ANON_KEY` y `SUPABASE_SERVICE_ROLE_KEY`), las funciones requieren:
+
+- `APK_CATALOG_PRIVATE_KEY`: firma del manifiesto de insignias; su clave pública debe coincidir con la fijada en Android.
+- `OFFLINE_LEASE_PRIVATE_KEY`: firma de las autorizaciones offline; su clave pública debe coincidir con la fijada en Android.
+- `FCM_SERVICE_ACCOUNT_JSON`: credencial de servidor Firebase para despacho push.
+
+Las claves privadas no se almacenan en GitHub ni se incrustan en la APK. El despliegue de migraciones y Edge Functions en Supabase oficial queda reservado para la ventana de cambios productivos autorizada.
+
+### Estado de producción y límites
+
+- Supabase oficial no ha recibido estas migraciones en esta etapa.
+- La Web de producción no se ha desplegado ni modificado.
+- Supabase DEV sigue activo y no se elimina hasta completar la Etapa 2 y demostrar que ninguna aplicación depende de él.
+- La compilación exitosa no sustituye las pruebas funcionales de sincronización bidireccional.
