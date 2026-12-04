@@ -48,4 +48,5 @@ internal object SupabaseWebContract {
     }
 
     const val USERNAME_PATTERN = "^[a-z0-9_]{3,20}$"
+    const val ADMIN_EMAIL = "edavid021129@gmail.com"
 }
