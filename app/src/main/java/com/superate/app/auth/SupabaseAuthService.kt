@@ -438,7 +438,7 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
         val session = store.read() ?: throw IllegalStateException("La sesión ya no está disponible.")
         check(!store.isOfflineMode()) { "Conéctate para actualizar tus acreditaciones." }
         val result = request(
-            "/rest/v1/specialty_requests?select=specialty_id&user_id=eq.${session.userId}&status=eq.approved",
+            "/rest/v1/specialty_requests?select=specialty_id&user_id=eq.${session.userId}&status=eq.approved&revoked_at=is.null",
             "GET", JSONObject(), session.accessToken
         )
         if (result.code !in 200..299) {
@@ -1251,7 +1251,12 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
 
     suspend fun revokeAdminAccreditation(accreditationId: String, reason: String) = withContext(Dispatchers.IO) {
         require(reason.trim().length >= 3) { "Indica un motivo de al menos 3 caracteres." }
-        adminMutation("admin_revoke_accreditation", JSONObject().put("p_accreditation_id", accreditationId).put("p_reason", reason.trim()))
+        val requestId = accreditationId.toLongOrNull()
+            ?: throw IllegalArgumentException("Identificador de acreditación no válido.")
+        adminMutation(
+            "admin_revoke_specialty_accreditation",
+            JSONObject().put("p_request_id", requestId).put("p_reason", reason.trim())
+        )
     }
 
     suspend fun revokeAdminDeviceSession(sessionId: String, reason: String) = withContext(Dispatchers.IO) {
@@ -1291,7 +1296,7 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
 
 
     private suspend fun adminMutation(name: String, body: JSONObject) {
-        val allowed = setOf("admin_revoke_accreditation", "admin_revoke_device_session", "admin_update_feedback")
+        val allowed = setOf("admin_revoke_specialty_accreditation", "admin_revoke_device_session", "admin_update_feedback")
         require(name in allowed) { "Operación administrativa no válida." }
         val session = store.read() ?: throw IllegalStateException("La sesión ya no está disponible.")
         check(!store.isOfflineMode()) { "Esta operación requiere conexión." }
