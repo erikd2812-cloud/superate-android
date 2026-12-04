@@ -60,11 +60,13 @@ class SupabaseCatalogRemoteDataSource : CatalogRemoteDataSource {
             item.copy(prerequisiteCodes = prerequisiteMap[item.code].orEmpty().distinct().sorted())
         }
         val canonical = buildString {
+            append(specialties.size).append('\n')
             specialties.sortedBy { it.code }.forEach { item ->
                 append(item.id.length).append(':').append(item.id)
                 append(item.code.length).append(':').append(item.code)
                 append(item.name.length).append(':').append(item.name)
                 append(item.category.length).append(':').append(item.category)
+                append(item.prerequisiteCodes.size).append(':')
                 item.prerequisiteCodes.sorted().forEach { code ->
                     append(code.length).append(':').append(code)
                 }
@@ -72,7 +74,7 @@ class SupabaseCatalogRemoteDataSource : CatalogRemoteDataSource {
             }
         }.toByteArray(Charsets.UTF_8)
         val digest = MessageDigest.getInstance("SHA-256").digest(canonical)
-        val version = (ByteBuffer.wrap(digest, 0, Long.SIZE_BYTES).long and Long.MAX_VALUE).coerceAtLeast(1L)
+        val version = (ByteBuffer.wrap(digest, 0, Long.SIZE_BYTES).getLong() and Long.MAX_VALUE).coerceAtLeast(1L)
 
         CatalogSnapshot(
             version = version,
