@@ -558,6 +558,7 @@ private fun AuthenticatedScreen(
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
+    val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     var showSpecialtyRequests by rememberSaveable { mutableStateOf(false) }
     var showSpecialtyReview by rememberSaveable { mutableStateOf(false) }
     var showAccreditationProgress by rememberSaveable { mutableStateOf(false) }
@@ -586,6 +587,45 @@ private fun AuthenticatedScreen(
     var chatUnreadCount by remember { mutableStateOf(0L) }
     var notificationUnreadCount by remember { mutableStateOf(0) }
     var accountLabel by remember { mutableStateOf("Tu cuenta") }
+
+    suspend fun performLogout() {
+        if (busy) return
+        busy = true
+        try {
+            val logoutMessage = authService.logout()
+            onLogout(logoutMessage)
+        } catch (error: Exception) {
+            message = error.message ?: "No se pudo cerrar la sesión."
+        } finally {
+            busy = false
+        }
+    }
+
+    val hasNestedScreen = showSpecialtyRequests || showSpecialtyReview ||
+        showAccreditationProgress || showMyAccount || showAdminUsers ||
+        showAdminDashboard || showAdminRegistrations || showAdminAccountStatus ||
+        showAdminPermissions || showAdminOperations || showGroupChat ||
+        showNotifications || showAppFeedback
+
+    BackHandler(enabled = drawerState.isOpen || hasNestedScreen) {
+        if (drawerState.isOpen) {
+            scope.launch { drawerState.close() }
+        } else when {
+            showSpecialtyReview -> showSpecialtyReview = false
+            showSpecialtyRequests -> showSpecialtyRequests = false
+            showAccreditationProgress -> showAccreditationProgress = false
+            showMyAccount -> showMyAccount = false
+            showAdminUsers -> showAdminUsers = false
+            showAdminDashboard -> showAdminDashboard = false
+            showAdminRegistrations -> showAdminRegistrations = false
+            showAdminAccountStatus -> showAdminAccountStatus = false
+            showAdminPermissions -> showAdminPermissions = false
+            showAdminOperations -> showAdminOperations = false
+            showGroupChat -> showGroupChat = false
+            showNotifications -> showNotifications = false
+            showAppFeedback -> showAppFeedback = false
+        }
+    }
 
     LaunchedEffect(authService) {
         accountLabel = runCatching { authService.fetchMyProfile().username }.getOrDefault("Tu cuenta").ifBlank { "Tu cuenta" }
@@ -751,7 +791,6 @@ private fun AuthenticatedScreen(
         return
     }
 
-    val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     var showThemeDialog by remember { mutableStateOf(false) }
     ModalNavigationDrawer(
         drawerState = drawerState,
@@ -809,6 +848,11 @@ private fun AuthenticatedScreen(
                             onClick = { scope.launch { drawerState.close(); showAdminDashboard = true } }
                         )
                     }
+                    NavigationDrawerItem(
+                        label = { Text("Cerrar sesión", color = MaterialTheme.colorScheme.error) },
+                        selected = false,
+                        onClick = { scope.launch { drawerState.close(); performLogout() } }
+                    )
                 }
             }
             if (showThemeDialog) {
@@ -848,21 +892,7 @@ private fun AuthenticatedScreen(
         onOpenNotifications = { showNotifications = true },
         onOpenAdmin = { showAdminDashboard = true },
         onOpenSettings = { showThemeDialog = true },
-        onLogout = {
-            if (!busy) {
-                busy = true
-                scope.launch {
-                    try {
-                        val logoutMessage = authService.logout()
-                        onLogout(logoutMessage)
-                    } catch (error: Exception) {
-                        message = error.message ?: "No se pudo cerrar la sesión."
-                    } finally {
-                        busy = false
-                    }
-                }
-            }
-        }
+        onLogout = { scope.launch { performLogout() } }
     )
     }
 }
