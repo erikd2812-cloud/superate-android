@@ -27,6 +27,11 @@ class SupabaseWebContractTest {
         assertEquals("community_chat_restrictions", SupabaseWebContract.Tables.COMMUNITY_CHAT_RESTRICTIONS)
         assertEquals("community_badges", SupabaseWebContract.Tables.COMMUNITY_BADGES)
         assertEquals("community_user_badges", SupabaseWebContract.Tables.COMMUNITY_USER_BADGES)
+        assertEquals("community_create_badge", SupabaseWebContract.Rpc.COMMUNITY_CREATE_BADGE)
+        assertEquals("community_update_badge", SupabaseWebContract.Rpc.COMMUNITY_UPDATE_BADGE)
+        assertEquals("community_delete_badge", SupabaseWebContract.Rpc.COMMUNITY_DELETE_BADGE)
+        assertEquals("community_assign_badge", SupabaseWebContract.Rpc.COMMUNITY_ASSIGN_BADGE)
+        assertEquals("community_unassign_badge", SupabaseWebContract.Rpc.COMMUNITY_UNASSIGN_BADGE)
         assertEquals("profile_photo_assets", SupabaseWebContract.Tables.PROFILE_PHOTO_ASSETS)
         assertEquals("edavid021129@gmail.com", SupabaseWebContract.ADMIN_EMAIL)
     }
