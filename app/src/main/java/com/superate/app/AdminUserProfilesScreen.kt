@@ -206,7 +206,7 @@ internal fun AdminUserProfilesScreen(
                     if (user.email.isNotBlank()) Text(user.email)
                     Text("Estado: ${user.status}")
                     Text("Rol: ${user.adminRole}")
-                    if (detailLoading) Text("Cargando actividad, especialidades y dispositivos…")
+                    if (detailLoading) Text("Cargando datos de cuenta e historial de especialidades…")
                     detailError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                     detail?.let { data ->
                         val profile = data.optJSONObject("user")
@@ -240,14 +240,8 @@ internal fun AdminUserProfilesScreen(
                             Text("• ${item.optString("specialty_name")} · ${item.optString("status")} · ${item.optString("submitted_at").take(10)}")
                             item.optString("review_note").takeIf { it.isNotBlank() && it != "null" }?.let { Text("   Observación: $it", style = MaterialTheme.typography.bodySmall) }
                         }
-                        Text("Dispositivos y sesiones", fontWeight = FontWeight.SemiBold)
-                        val sessions = data.optJSONArray("sessions")
-                        if (sessions == null || sessions.length() == 0) Text("Sin sesiones registradas.")
-                        else for (i in 0 until sessions.length()) {
-                            val item = sessions.optJSONObject(i) ?: continue
-                            val revoked = item.optString("revoked_at").let { it.isNotBlank() && it != "null" }
-                            Text("• ${item.optString("device_label")} · ${if (revoked) "Revocada" else "Activa"} · última actividad ${item.optString("last_seen_at").replace("T", " ").take(16)}")
-                        }
+                        Text("Sesiones y dispositivos", fontWeight = FontWeight.SemiBold)
+                        Text("Supérate Web no ofrece actualmente gestión de dispositivos ni historial de sesiones.")
                         auditError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                         if (auditLoading) Text("Cargando historial administrativo…")
                         auditHistory?.let { history ->
