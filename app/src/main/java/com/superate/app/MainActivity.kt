@@ -585,6 +585,11 @@ private fun AuthenticatedScreen(
     var adminOperationPermissions by remember { mutableStateOf<Map<String, Int>>(emptyMap()) }
     var chatUnreadCount by remember { mutableStateOf(0L) }
     var notificationUnreadCount by remember { mutableStateOf(0) }
+    var accountLabel by remember { mutableStateOf("Tu cuenta") }
+
+    LaunchedEffect(authService) {
+        accountLabel = runCatching { authService.fetchMyProfile().username }.getOrDefault("Tu cuenta").ifBlank { "Tu cuenta" }
+    }
 
     val pushConfigured = remember(application) { FirebaseApp.getApps(application).isNotEmpty() }
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
@@ -830,7 +835,7 @@ private fun AuthenticatedScreen(
     ) {
     AuthenticatedHomeScreen(
         application = application,
-        accountLabel = "Tu cuenta",
+        accountLabel = accountLabel,
         unreadChat = chatUnreadCount,
         unreadNotifications = notificationUnreadCount,
         isOfflineSession = isOfflineSession,
