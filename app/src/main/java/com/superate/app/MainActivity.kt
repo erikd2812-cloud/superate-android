@@ -627,6 +627,15 @@ private fun AuthenticatedScreen(
         }
     }
 
+    message?.let { logoutError ->
+        AlertDialog(
+            onDismissRequest = { message = null },
+            title = { Text("No se pudo cerrar la sesión") },
+            text = { Text(logoutError) },
+            confirmButton = { TextButton(onClick = { message = null }) { Text("Entendido") } }
+        )
+    }
+
     LaunchedEffect(authService) {
         accountLabel = runCatching { authService.fetchMyProfile().username }.getOrDefault("Tu cuenta").ifBlank { "Tu cuenta" }
     }
