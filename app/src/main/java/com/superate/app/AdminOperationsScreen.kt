@@ -35,16 +35,9 @@ internal fun AdminOperationsScreen(
 ) {
     val modules = remember {
         listOf(
-            AdminModule("Solicitudes de especialidades", "Revisión individual y por lotes de solicitudes.", "ACCREDITATIONS", review = true),
-            AdminModule("Acreditaciones", "Consulta y revocación justificada de acreditaciones.", "ACCREDITATIONS", "admin_list_accreditations"),
-            AdminModule("Historial", "Decisiones históricas de registros de usuarios.", "REGISTRATIONS", "admin_list_registration_history"),
-            AdminModule("Chat", "Abrir el chat grupal con las herramientas de moderación autorizadas.", "CHAT", chat = true),
-            AdminModule("Comunicaciones", "Publicación de comunicados oficiales.", "COMMUNICATIONS", announcement = true),
-            AdminModule("Sesiones y dispositivos", "Consulta y revocación de sesiones activas.", "SESSIONS", "admin_list_device_sessions"),
-            AdminModule("Auditoría", "Trazabilidad de acciones administrativas.", "AUDIT", "admin_list_audit_events"),
-            AdminModule("Estadísticas e informes", "Indicadores agregados del sistema.", "REPORTS", report = true),
-            AdminModule("Insignias y recursos", "Manifiesto, versiones e integridad de insignias.", "RESOURCES", "admin_list_badge_resources"),
-            AdminModule("Errores y sugerencias", "Seguimiento y resolución de reportes.", "FEEDBACK", "admin_list_feedback")
+            AdminModule("Solicitudes de especialidades", "Revisión individual de solicitudes usando el flujo oficial de Web.", "ACCREDITATIONS", review = true),
+            AdminModule("Historial de registros", "Consulta de cuentas aprobadas y rechazadas.", "REGISTRATIONS", "admin_list_registration_history"),
+            AdminModule("Chat", "Chat grupal y moderación compatible con Supérate Web.", "CHAT", chat = true)
         )
     }
     val scope = rememberCoroutineScope()
