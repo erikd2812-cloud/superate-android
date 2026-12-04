@@ -694,10 +694,14 @@ private fun AuthenticatedScreen(
             runCatching { authService.fetchPermissionLevel("USERS") > 0 }.getOrDefault(false)
         canReviewRegistrations = if (isOfflineSession) false else
             runCatching { authService.fetchPermissionLevel("REGISTRATIONS") > 0 }.getOrDefault(false)
-        // Supérate Web currently has no account suspension/role-override backend.
-        canManageAccountStates = false
-        canManagePermissions = false
-        val areas = listOf("ACCREDITATIONS", "REGISTRATIONS", "CHAT")
+        canManageAccountStates = if (isOfflineSession) false else
+            runCatching { authService.fetchPermissionLevel("USERS") >= 2 }.getOrDefault(false)
+        canManagePermissions = if (isOfflineSession) false else
+            runCatching { authService.fetchPermissionLevel("PERMISSIONS") >= 3 }.getOrDefault(false)
+        val areas = listOf(
+            "ACCREDITATIONS", "REGISTRATIONS", "CHAT", "COMMUNICATIONS",
+            "SESSIONS", "AUDIT", "REPORTS", "RESOURCES", "FEEDBACK", "USERS", "PERMISSIONS"
+        )
         adminOperationPermissions = if (isOfflineSession) emptyMap() else areas.associateWith { area ->
             runCatching { authService.fetchPermissionLevel(area) }.getOrDefault(0)
         }
