@@ -19,6 +19,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
@@ -60,6 +62,7 @@ internal fun ProfilePhotoEditorDialog(
     var zoom by remember(uri) { mutableFloatStateOf(1f) }
     var pan by remember(uri) { mutableStateOf(Offset.Zero) }
     var selectedFilter by remember(uri) { mutableIntStateOf(0) }
+    var previewSize by remember(uri) { mutableStateOf(IntSize.Zero) }
     var saving by remember { mutableStateOf(false) }
 
     LaunchedEffect(uri) {
@@ -97,6 +100,7 @@ internal fun ProfilePhotoEditorDialog(
                     val source = bitmap!!
                     Canvas(
                         Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(12.dp))
+                            .onSizeChanged { previewSize = it }
                             .pointerInput(source) {
                                 detectTransformGestures { _, panChange, zoomChange, _ ->
                                     zoom = (zoom * zoomChange).coerceIn(1f, 4f)
@@ -144,8 +148,8 @@ internal fun ProfilePhotoEditorDialog(
                             val matrix = Matrix().apply {
                                 setScale(scale, scale)
                                 postTranslate(
-                                    (512f - source.width * scale) / 2f + pan.x * (512f / 280.dp.value),
-                                    (512f - source.height * scale) / 2f + pan.y * (512f / 280.dp.value)
+                                    (512f - source.width * scale) / 2f + pan.x * (512f / previewSize.width.coerceAtLeast(1)),
+                                    (512f - source.height * scale) / 2f + pan.y * (512f / previewSize.height.coerceAtLeast(1))
                                 )
                             }
                             val canvas = android.graphics.Canvas(output)
