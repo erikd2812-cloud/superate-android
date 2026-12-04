@@ -1,5 +1,9 @@
 package com.superate.app
 
+import android.graphics.BitmapFactory
+import androidx.compose.foundation.Image
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -205,6 +209,10 @@ internal fun SpecialtyRequestsScreen(
                 val isServerApproved = request?.status == "approved"
                 val unavailable = isAccredited || isQueued || isServerPending || isServerApproved
                 val checked = specialty.code in selectedCodes
+                val badgeBitmap = remember(specialty.code, specialty.catalogVersion) {
+                    application.badgeAssetStore.readBadge(specialty.code, specialty.catalogVersion)
+                        ?.let { bytes -> BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap() }
+                }
                 Card(modifier = Modifier.fillMaxWidth()) {
                     Row(
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
@@ -220,6 +228,16 @@ internal fun SpecialtyRequestsScreen(
                                 } else selectedCodes - specialty.code
                             }
                         )
+                        if (badgeBitmap != null) {
+                            Image(
+                                bitmap = badgeBitmap,
+                                contentDescription = "Insignia de ${specialty.name}",
+                                modifier = Modifier.size(64.dp).padding(end = 8.dp),
+                                contentScale = ContentScale.Fit
+                            )
+                        } else {
+                            Spacer(Modifier.size(64.dp))
+                        }
                         Column(modifier = Modifier.weight(1f)) {
                             Text(specialty.name, fontWeight = FontWeight.SemiBold)
                             Text("${specialty.code} · ${specialty.category}", style = MaterialTheme.typography.bodySmall)
