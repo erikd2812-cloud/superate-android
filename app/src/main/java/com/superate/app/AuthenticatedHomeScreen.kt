@@ -15,6 +15,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontFamily
@@ -39,12 +40,15 @@ internal fun AuthenticatedHomeScreen(
     var selectedCategory by rememberSaveable { mutableStateOf<String?>(null) }
     var seeded by remember { mutableStateOf(false) }
     var seedError by remember { mutableStateOf<String?>(null) }
+    var brandLogo by remember { mutableStateOf<ImageBitmap?>(null) }
     val listState = rememberLazyListState()
     val categories by application.specialtyRepository.observeCategories().collectAsState(initial = emptyList())
     val specialties by application.specialtyRepository.observeCatalog(query, selectedCategory).collectAsState(initial = emptyList())
 
     LaunchedEffect(application) {
         try {
+            application.brandingAssetStore.installBundledAssets()
+            brandLogo = application.brandingAssetStore.localAsset("superate_logo_master.png")?.let { file -> BitmapFactory.decodeFile(file.absolutePath)?.asImageBitmap() }
             CatalogSeedLoader(application, application.specialtyRepository, application.badgeAssetStore).seedIfEmpty()
             seeded = true
         } catch (cancelled: CancellationException) { throw cancelled }
@@ -88,6 +92,7 @@ internal fun AuthenticatedHomeScreen(
             }
             item {
                 Column(Modifier.fillMaxWidth().padding(top = 22.dp, bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    brandLogo?.let { Image(it, contentDescription = "Logotipo oficial de Supérate", modifier = Modifier.size(104.dp), contentScale = ContentScale.Fit) }
                     Text("●  SESIÓN ACTIVA", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, fontFamily = FontFamily.SansSerif)
                     Text("Tu espacio\nSupérate.", style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.ExtraBold, fontFamily = FontFamily.SansSerif)
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
