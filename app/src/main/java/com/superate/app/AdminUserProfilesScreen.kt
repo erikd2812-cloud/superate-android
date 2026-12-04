@@ -272,7 +272,7 @@ internal fun AdminUserProfilesScreen(
                                     Text(if (revoked) "Revocada" else "Acreditada", style = MaterialTheme.typography.bodySmall,
                                         color = if (revoked) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
                                 }
-                                if (!revoked && actorRole == "PRIMARY_ADMIN") {
+                                if (!revoked && actorRole == "PRIMARY_ADMIN" && (user.userId == actorUserId || user.adminRole == "USER")) {
                                     TextButton(onClick = {
                                         accreditationRevokeReason = ""
                                         accreditationToRevoke = JSONObject(item.toString())
