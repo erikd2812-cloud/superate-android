@@ -16,7 +16,7 @@ class CatalogSyncCoordinatorTest {
 
         val result = coordinator.synchronize()
 
-        assertEquals(CatalogSyncResult.Updated(snapshot.version, 0), result)
+        assertEquals(CatalogSyncResult.Updated(snapshot.version, 519), result)
         assertEquals(519, cache.installedCodes.size)
         assertEquals(snapshot.specialties.map { it.code }.toSet(), cache.installedCodes)
         assertTrue(repository.replaced)
@@ -67,10 +67,11 @@ class CatalogSyncCoordinatorTest {
         var installedCodes: Set<String> = emptySet()
         var failInstall = false
         var installedBeforeCatalog = false
-        override fun installBundledBadges(catalogVersion: Long, expectedCodes: Set<String>) {
+        override fun installBundledBadges(catalogVersion: Long, expectedCodes: Set<String>): Int {
             if (failInstall) error("Bundled badge set mismatch")
             installedCodes = expectedCodes
             installedBeforeCatalog = true
+            return expectedCodes.size
         }
     }
 
