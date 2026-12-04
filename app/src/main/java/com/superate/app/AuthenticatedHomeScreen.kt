@@ -23,6 +23,7 @@ import androidx.compose.ui.unit.dp
 import com.superate.app.data.local.CatalogSeedLoader
 import com.superate.app.domain.model.Specialty
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
 
 @Composable
 internal fun AuthenticatedHomeScreen(
@@ -33,6 +34,7 @@ internal fun AuthenticatedHomeScreen(
     onOpenReview: () -> Unit, onOpenAdmin: () -> Unit, onOpenFeedback: () -> Unit, onLogout: () -> Unit
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
     var query by rememberSaveable { mutableStateOf("") }
     var selectedCategory by rememberSaveable { mutableStateOf<String?>(null) }
     var seeded by remember { mutableStateOf(false) }
@@ -58,7 +60,7 @@ internal fun AuthenticatedHomeScreen(
                 Box {
                     NavigationBarItem(menuExpanded, { menuExpanded = true }, icon = { Text("▦", style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.primary) }, label = { Text("Más") }, alwaysShowLabel = false)
                     DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
-                        DropdownMenuItem(text = { Text("Especialidades") }, onClick = { menuExpanded = false; onOpenCatalog() })
+                        DropdownMenuItem(text = { Text("Especialidades") }, onClick = { menuExpanded = false; scope.launch { listState.animateScrollToItem(2) } })
                         DropdownMenuItem(text = { Text("Solicitudes") }, onClick = { menuExpanded = false; onOpenRequests() })
                         DropdownMenuItem(text = { Text(if (unreadNotifications > 0) "Notificaciones · " + unreadNotifications.coerceAtMost(99) else "Notificaciones") }, onClick = { menuExpanded = false; onOpenNotifications() })
                         if (canReviewSpecialties) DropdownMenuItem(text = { Text("Revisar solicitudes") }, onClick = { menuExpanded = false; onOpenReview() })
