@@ -6,8 +6,10 @@ package com.superate.app.data.remote
  * Este archivo solo documenta nombres y límites verificados en el repositorio
  * oficial de Supérate Web. No contiene credenciales ni secretos.
  *
- * La APK continúa apuntando exclusivamente al proyecto DEV durante las fases
- * de adaptación y pruebas. El cambio a producción queda reservado a la fase 6.
+ * La variante development apunta al proyecto DEV para pruebas aisladas.
+ * La variante production apunta al proyecto Supabase oficial compartido con Web.
+ * Los datos compartidos se consultan en los contratos Web; las extensiones Android
+ * viven en ese mismo proyecto oficial sin duplicar los datos canónicos.
  */
 internal object SupabaseWebContract {
     const val OFFICIAL_PROJECT_REF = "stzziwphennkzqhsenlo"
@@ -23,7 +25,6 @@ internal object SupabaseWebContract {
         const val COMMUNITY_CHAT_RESTRICTIONS = "community_chat_restrictions"
         const val COMMUNITY_BADGES = "community_badges"
         const val COMMUNITY_USER_BADGES = "community_user_badges"
-        const val PROFILE_PHOTO_METADATA = "profile_photo_metadata"
         const val PROFILE_PHOTO_ASSETS = "profile_photo_assets"
     }
 
