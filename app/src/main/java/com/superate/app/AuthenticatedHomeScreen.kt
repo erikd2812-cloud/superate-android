@@ -4,6 +4,8 @@ import android.graphics.BitmapFactory
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -29,9 +31,9 @@ import kotlinx.coroutines.launch
 @Composable
 internal fun AuthenticatedHomeScreen(
     application: SuperateApplication, accountLabel: String, unreadChat: Long, unreadNotifications: Int,
-    isOfflineSession: Boolean, canReviewSpecialties: Boolean, canOpenAdmin: Boolean,
+    isOfflineSession: Boolean, canOpenAdmin: Boolean,
     onOpenDrawer: () -> Unit, onOpenCompleted: () -> Unit, onOpenChat: () -> Unit, onOpenAccount: () -> Unit,
-    onOpenCatalog: () -> Unit, onOpenRequests: () -> Unit, onOpenNotifications: () -> Unit,
+    onOpenRequests: () -> Unit, onOpenNotifications: () -> Unit,
     onOpenAdmin: () -> Unit, onOpenSettings: () -> Unit, onLogout: () -> Unit
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
@@ -121,7 +123,7 @@ internal fun AuthenticatedHomeScreen(
                     Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), label = { Text("Buscar especialidad") }, placeholder = { Text("Escribe un nombre o código…") }, singleLine = true)
                         Text("Categoría", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             FilterChip(selectedCategory == null, { selectedCategory = null }, label = { Text("Todas") })
                             categories.forEach { category ->
                                 FilterChip(selectedCategory == category, { selectedCategory = if (selectedCategory == category) null else category }, label = { Text(category) })
