@@ -8,41 +8,69 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
-import java.nio.ByteBuffer
-import java.security.MessageDigest
+import java.util.Base64
 
 /**
- * Read-only transport for the official Supérate Web catalog.
- * It never downloads badge images: Web does not currently publish a signed badge manifest.
+ * Read-only Supabase DEV transport. It intentionally has no write methods and never
+ * contains a service-role credential.
  */
 class SupabaseCatalogRemoteDataSource : CatalogRemoteDataSource {
     private val baseUrl = BuildConfig.SUPABASE_URL.trimEnd('/')
     private val anonKey = BuildConfig.SUPABASE_ANON_KEY
 
-    override suspend fun fetchCatalogSnapshot(): CatalogSnapshot = withContext(Dispatchers.IO) {
-        val specialtyRows = getPagedArray(
-            "$baseUrl/rest/v1/specialties?select=id,code,name,category:specialty_categories(name)&order=id.asc"
+    override suspend fun fetchSignedBadgeManifest(): SignedBadgeManifest = withContext(Dispatchers.IO) {
+        val json = JSONObject(get("$baseUrl/functions/v1/catalog-badge-manifest"))
+        val entriesJson = json.getJSONArray("entries")
+        val entries = List(entriesJson.length()) { index ->
+            val item = entriesJson.getJSONObject(index)
+            BadgeManifestEntry(
+                specialtyCode = item.getString("specialtyCode"),
+                sha256 = item.getString("sha256")
+            )
+        }
+        SignedBadgeManifest(
+            catalogVersion = json.getLong("catalogVersion"),
+            entries = entries,
+            signature = Base64.getDecoder().decode(json.getString("signature"))
         )
-        val prerequisiteRows = getPagedArray(
+    }
+
+    override suspend fun fetchCatalogSnapshot(catalogVersion: Long): CatalogSnapshot = withContext(Dispatchers.IO) {
+        val specialtyRows = JSONArray(get(
+            "$baseUrl/rest/v1/specialties?select=id,code,name,badge_path,updated_at,category:specialty_categories(name),level:specialty_levels(code)&order=id.asc"
+        ))
+        val prerequisiteRows = JSONArray(get(
             "$baseUrl/rest/v1/specialty_prerequisites?select=specialty_id,prerequisite_specialty_id"
-        )
+        ))
+        val levelRows = JSONArray(get(
+            "$baseUrl/rest/v1/specialty_levels?select=code&order=code.asc"
+        ))
+        val availableLevels = (0 until levelRows.length())
+            .map { levelRows.getJSONObject(it).getString("code") }
+            .toSet()
+        require(availableLevels == setOf("I", "II", "III", "IV", "V")) {
+            "Supabase no devolvió los cinco niveles oficiales."
+        }
 
         val codesById = mutableMapOf<String, String>()
         val parsed = ArrayList<Specialty>(specialtyRows.length())
+
         for (index in 0 until specialtyRows.length()) {
             val row = specialtyRows.getJSONObject(index)
             val id = row.getLong("id").toString()
             val code = row.getString("code")
             codesById[id] = code
             val category = relationObject(row, "category").optString("name")
+            val level = relationObject(row, "level").optString("code").takeIf { it.isNotBlank() && it != "null" }
             parsed += Specialty(
                 id = id,
                 code = code,
                 name = row.getString("name"),
                 category = category,
-                level = null,
+                level = level,
                 prerequisiteCodes = emptyList(),
-                badgeAssetName = "$code.jpg"
+                badgeAssetName = row.optString("badge_path").takeIf { it.isNotBlank() && it != "null" }
+                    ?: "$code.jpg"
             )
         }
 
@@ -56,56 +84,46 @@ class SupabaseCatalogRemoteDataSource : CatalogRemoteDataSource {
             prerequisiteMap.getOrPut(specialtyCode) { mutableListOf() }.add(prerequisiteCode)
         }
 
-        val specialties = parsed.map { item ->
-            item.copy(prerequisiteCodes = prerequisiteMap[item.code].orEmpty().distinct().sorted())
-        }
-        val canonical = buildString {
-            append(specialties.size).append('\n')
-            specialties.sortedBy { it.code }.forEach { item ->
-                append(item.id.length).append(':').append(item.id)
-                append(item.code.length).append(':').append(item.code)
-                append(item.name.length).append(':').append(item.name)
-                append(item.category.length).append(':').append(item.category)
-                append(item.prerequisiteCodes.size).append(':')
-                item.prerequisiteCodes.sorted().forEach { code ->
-                    append(code.length).append(':').append(code)
-                }
-                append('\n')
-            }
-        }.toByteArray(Charsets.UTF_8)
-        val digest = MessageDigest.getInstance("SHA-256").digest(canonical)
-        val version = (ByteBuffer.wrap(digest, 0, Long.SIZE_BYTES).getLong() and Long.MAX_VALUE).coerceAtLeast(1L)
-
+        require(catalogVersion > 0L) { "El manifiesto firmado no contiene una versión válida del catálogo." }
         CatalogSnapshot(
-            version = version,
-            specialties = specialties,
-            availableBadgeFiles = specialties.map { "${it.code}.jpg" }.toSet()
+            version = catalogVersion,
+            specialties = parsed.map { item ->
+                item.copy(prerequisiteCodes = prerequisiteMap[item.code].orEmpty().sorted())
+            },
+            availableBadgeFiles = parsed.map { it.badgeAssetName!! }.toSet(),
+            availableLevels = availableLevels
         )
     }
 
-    private fun getPagedArray(url: String): JSONArray {
-        val combined = JSONArray()
-        var start = 0
-        while (true) {
-            require(start < MAX_PAGED_ROWS) { "El catálogo supera el límite de filas admitido." }
-            val page = JSONArray(get(url, start))
-            for (index in 0 until page.length()) combined.put(page.get(index))
-            if (page.length() < PAGE_SIZE) return combined
-            start += PAGE_SIZE
+    override suspend fun downloadBadge(specialtyCode: String): ByteArray = withContext(Dispatchers.IO) {
+        require(specialtyCode.matches(Regex("[A-Z]{2}[0-9]{3}"))) { "Código de insignia inválido." }
+        val connection = URL(
+            "$baseUrl/storage/v1/object/public/specialty-badges/$specialtyCode.jpg"
+        ).openConnection() as HttpURLConnection
+        try {
+            connection.requestMethod = "GET"
+            connection.connectTimeout = CONNECT_TIMEOUT_MS
+            connection.readTimeout = READ_TIMEOUT_MS
+            check(connection.responseCode == HttpURLConnection.HTTP_OK) {
+                "No se pudo descargar la insignia $specialtyCode."
+            }
+            connection.inputStream.use { input ->
+                val bytes = input.readBytes()
+                require(bytes.size in 4..MAX_BADGE_BYTES) { "Tamaño de insignia no permitido." }
+                bytes
+            }
+        } finally {
+            connection.disconnect()
         }
     }
 
-    private fun get(url: String, rangeStart: Int? = null): String {
+    private fun get(url: String): String {
         val connection = URL(url).openConnection() as HttpURLConnection
         try {
             connection.requestMethod = "GET"
             connection.setRequestProperty("apikey", anonKey)
             connection.setRequestProperty("Authorization", "Bearer $anonKey")
             connection.setRequestProperty("Accept", "application/json")
-            if (rangeStart != null) {
-                connection.setRequestProperty("Range-Unit", "items")
-                connection.setRequestProperty("Range", "$rangeStart-${rangeStart + PAGE_SIZE - 1}")
-            }
             connection.connectTimeout = CONNECT_TIMEOUT_MS
             connection.readTimeout = READ_TIMEOUT_MS
             val status = connection.responseCode
@@ -130,7 +148,6 @@ class SupabaseCatalogRemoteDataSource : CatalogRemoteDataSource {
     private companion object {
         const val CONNECT_TIMEOUT_MS = 15_000
         const val READ_TIMEOUT_MS = 45_000
-        const val PAGE_SIZE = 500
-        const val MAX_PAGED_ROWS = 50_000
+        const val MAX_BADGE_BYTES = 2 * 1024 * 1024
     }
 }
