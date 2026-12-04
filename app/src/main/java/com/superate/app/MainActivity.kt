@@ -684,6 +684,25 @@ private fun AuthenticatedScreen(
         accountLabel = runCatching { authService.fetchMyProfile().username }.getOrDefault("Tu cuenta").ifBlank { "Tu cuenta" }
     }
 
+    LaunchedEffect(authService) {
+        if (FirebaseApp.getApps(application).isNotEmpty()) {
+            FirebaseMessaging.getInstance().token.addOnCompleteListener { task ->
+                if (task.isSuccessful) {
+                    val token = task.result
+                    scope.launch {
+                        runCatching { NotificationRemoteDataSource(authService).registerPushToken(token) }
+                    }
+                }
+            }
+        }
+    }
+
+    LaunchedEffect(isOfflineSession, showNotifications) {
+        notificationUnreadCount = if (isOfflineSession) 0 else runCatching {
+            NotificationRemoteDataSource(authService).unreadCount()
+        }.getOrDefault(0)
+    }
+
     LaunchedEffect(showGroupChat, isOfflineSession) {
         if (!showGroupChat && !isOfflineSession) {
             chatUnreadCount = runCatching {
