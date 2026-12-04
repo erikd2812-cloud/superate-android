@@ -13,9 +13,10 @@ val hasReleaseSigning = listOf(releaseKeystorePath, releaseStorePassword, releas
 val devSupabaseUrl = "https://fhmnovnowavuzcieulkq.supabase.co"
 val devSupabaseAnonKey = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZobW5vdm5vd2F2dXpjaWV1bGtxIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU5OTc2MjgsImV4cCI6MjExMTU3MzYyOH0.49dS3lOdD_GoVR7KiKDhKdORSMVMfoQ12goOZk0AxAI"
 val officialSupabaseUrl = "https://stzziwphennkzqhsenlo.supabase.co"
+// Public legacy anon key; it is designed to be shipped in client applications.
 val officialSupabaseAnonKey = providers.gradleProperty("SUPABASE_OFFICIAL_ANON_KEY")
     .orElse(providers.environmentVariable("SUPABASE_OFFICIAL_ANON_KEY"))
-    .getOrElse("")
+    .getOrElse("eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InN0enppd3BoZW5ua3pxaHNlbmxvIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU0NzY5NzYsImV4cCI6MjExMTA1Mjk3Nn0.TgOy7pJ2nk7YHouQWB2xSLsPUXx6Odq9U4OGy1yWbDA")
 val firebaseApiKey = providers.gradleProperty("FIREBASE_API_KEY").orElse(providers.environmentVariable("FIREBASE_API_KEY")).getOrElse("")
 val firebaseAppId = providers.gradleProperty("FIREBASE_APP_ID").orElse(providers.environmentVariable("FIREBASE_APP_ID")).getOrElse("")
 val firebaseDebugAppId = providers.gradleProperty("FIREBASE_DEBUG_APP_ID").orElse(providers.environmentVariable("FIREBASE_DEBUG_APP_ID")).getOrElse("")
