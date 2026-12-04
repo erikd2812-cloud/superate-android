@@ -136,7 +136,7 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
         }
 
         val access = request(
-            "/rest/v1/user_access?select=status,authorization_version&user_id=eq.$userId",
+            "/rest/v1/user_access?select=status&user_id=eq.$userId",
             "GET",
             JSONObject(),
             session.accessToken
@@ -146,42 +146,15 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
             if (access.code >= 500) throw IOException("Authorization service temporarily unavailable.")
             return false
         }
-        val accessRows = runCatching { org.json.JSONArray(access.raw) }.getOrNull()
-        val accessRow = accessRows?.optJSONObject(0) ?: return false
+        val accessRow = runCatching { org.json.JSONArray(access.raw).optJSONObject(0) }.getOrNull()
+            ?: return false
         if (accessRow.optString("status") != "approved") {
             store.clear()
             return false
         }
-        val authorizationVersion = accessRow.optLong("authorization_version", -1L)
 
-        val devices = request(
-            "/rest/v1/rpc/list_device_sessions",
-            "POST",
-            JSONObject(),
-            session.accessToken
-        )
-        if (devices.code !in 200..299) {
-            if (devices.code == 401 || devices.code == 403) store.clear()
-            if (devices.code >= 500) throw IOException("Device authorization service temporarily unavailable.")
-            return false
-        }
-        val deviceRows = runCatching { org.json.JSONArray(devices.raw) }.getOrNull()
-            ?: return false
-        val currentDeviceId = store.deviceId()
-        val stillAuthorized = (0 until deviceRows.length()).any { index ->
-            val row = deviceRows.optJSONObject(index) ?: return@any false
-            row.optString("session_id") == session.sessionId &&
-                row.optString("device_id") == currentDeviceId &&
-                row.isNull("revoked_at") &&
-                row.optLong("authorization_version", -1L) == authorizationVersion
-        }
-        if (!stillAuthorized) {
-            store.clear()
-            return false
-        }
-
+        // Web does not register Android device sessions or issue DEV offline leases.
         store.setOfflineMode(false)
-        refreshOfflineLease(session)
         return true
     }
 
@@ -236,6 +209,18 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
         return store.saveOfflineLease(lease, issuedAt)
     }
 
+    private fun jwtExpiryEpochSeconds(token: String): Long {
+        val payload = token.split(".").getOrNull(1)
+            ?: throw IllegalStateException("El servidor devolvió un token no válido.")
+        val decoded = android.util.Base64.decode(
+            payload,
+            android.util.Base64.URL_SAFE or android.util.Base64.NO_WRAP or android.util.Base64.NO_PADDING
+        )
+        val expiry = JSONObject(String(decoded, Charsets.UTF_8)).optLong("exp", 0L)
+        if (expiry <= 0L) throw IllegalStateException("El token no contiene una expiración válida.")
+        return expiry
+    }
+
     suspend fun login(username: String, password: String): String = withContext(Dispatchers.IO) {
         val body = JSONObject()
             .put("username", username.trim().lowercase())
@@ -253,55 +238,39 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
 
         val accessToken = login.body.getString("access_token")
         val refreshToken = login.body.getString("refresh_token")
-        val expiresIn = login.body.optLong("expires_in", 3600L)
-        val sessionId = UUID.randomUUID().toString()
-        val deviceId = store.deviceId()
-        val deviceLabel = "Android ${Build.MANUFACTURER} ${Build.MODEL}".take(80)
-
-        val expiryRefresh = request("/rest/v1/rpc/refresh_expired_own_suspension", "POST", JSONObject(), accessToken)
-        if (expiryRefresh.code !in 200..299) {
-            request("/auth/v1/logout", "POST", JSONObject(), accessToken)
-            throw IllegalStateException(deviceSessionError(expiryRefresh.body))
-        }
-        val registerBody = JSONObject()
-            .put("p_session_id", sessionId)
-            .put("p_device_id", deviceId)
-            .put("p_device_label", deviceLabel)
-        val registration = request("/rest/v1/rpc/register_device_session", "POST", registerBody, accessToken)
-        if (registration.code !in 200..299) {
-            request("/auth/v1/logout", "POST", JSONObject(), accessToken)
-            throw IllegalStateException(deviceSessionError(registration.body))
-        }
-
-        val registeredRows = runCatching { org.json.JSONArray(registration.raw) }.getOrNull()
-        val registeredSessionId = registeredRows?.optJSONObject(0)?.optString("session_id").orEmpty()
-        if (registeredSessionId.isBlank()) {
-            request("/auth/v1/logout", "POST", JSONObject(), accessToken)
-            throw IllegalStateException("El servidor no devolvió la sesión de dispositivo autorizada.")
-        }
-
         val identity = request("/auth/v1/user", "GET", JSONObject(), accessToken)
         val userId = identity.body.optString("id")
         if (identity.code !in 200..299 || userId.isBlank()) {
-            request(
-                "/rest/v1/rpc/revoke_device_session",
-                "POST",
-                JSONObject().put("p_session_id", registeredSessionId),
-                accessToken
-            )
             request("/auth/v1/logout", "POST", JSONObject(), accessToken)
             throw IllegalStateException("No se pudo confirmar la identidad de la sesión.")
         }
+
+        val access = request(
+            "/rest/v1/user_access?select=status&user_id=eq.$userId",
+            "GET",
+            JSONObject(),
+            accessToken
+        )
+        if (access.code !in 200..299) {
+            request("/auth/v1/logout", "POST", JSONObject(), accessToken)
+            throw IllegalStateException("No se pudo verificar el estado de autorización de la cuenta.")
+        }
+        val status = runCatching { org.json.JSONArray(access.raw).optJSONObject(0)?.optString("status") }
+            .getOrNull()
+        if (status != "approved") {
+            request("/auth/v1/logout", "POST", JSONObject(), accessToken)
+            throw IllegalStateException("Tu cuenta todavía no está aprobada para acceder a Supérate.")
+        }
+
         val storedSession = StoredAuthSession(
             accessToken = accessToken,
             refreshToken = refreshToken,
-            expiresAtEpochSeconds = System.currentTimeMillis() / 1000L + expiresIn,
-            sessionId = registeredSessionId,
+            expiresAtEpochSeconds = jwtExpiryEpochSeconds(accessToken),
+            sessionId = UUID.randomUUID().toString(),
             userId = userId
         )
         store.save(storedSession)
         store.setOfflineMode(false)
-        runCatching { refreshOfflineLease(storedSession) }
         "Sesión iniciada correctamente."
     }
 
@@ -309,20 +278,7 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
 
     suspend fun logout(): String = withContext(Dispatchers.IO) {
         val session = store.read()
-        if (session != null && store.isOfflineMode()) {
-            store.clear()
-            return@withContext "Sesión cerrada en este dispositivo. La revocación del servidor se completará cuando vuelvas a conectarte e inicies sesión."
-        }
-        if (session != null) {
-            val revoked = request(
-                "/rest/v1/rpc/revoke_device_session",
-                "POST",
-                JSONObject().put("p_session_id", session.sessionId),
-                session.accessToken
-            )
-            if (revoked.code !in 200..299) {
-                throw IllegalStateException("No se pudo revocar la sesión en el servidor. Se conserva la sesión local para evitar dejar un dispositivo autorizado sin control.")
-            }
+        if (session != null && !store.isOfflineMode()) {
             request("/auth/v1/logout", "POST", JSONObject(), session.accessToken)
         }
         store.clear()
