@@ -68,25 +68,36 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
     private val baseUrl = BuildConfig.SUPABASE_URL.trimEnd('/')
     private val anonKey = BuildConfig.SUPABASE_ANON_KEY
 
-    suspend fun register(fullName: String, username: String, email: String, password: String): String =
-        withContext(Dispatchers.IO) {
-            val body = JSONObject()
-                .put("email", email.trim().lowercase())
-                .put("password", password)
-                .put(
-                    "data",
-                    JSONObject()
-                        .put("name", fullName.trim())
-                        .put("public_name", fullName.trim())
-                        .put("username", username.trim().lowercase())
-                )
-            val redirect = URLEncoder.encode(EMAIL_CONFIRMATION_REDIRECT, "UTF-8")
-            val result = request("/auth/v1/signup?redirect_to=$redirect", "POST", body, null)
-            if (result.code !in 200..299) {
-                throw IllegalStateException(registrationError(result.body))
-            }
-            "Registro recibido. Tu cuenta queda pendiente de aprobación administrativa. Si se requiere verificar el correo, revisa tu bandeja de entrada."
+    suspend fun register(
+        fullName: String,
+        publicName: String,
+        username: String,
+        email: String,
+        birthDate: String,
+        countryCode: String,
+        phoneNumber: String,
+        password: String
+    ): String = withContext(Dispatchers.IO) {
+        val body = JSONObject()
+            .put("email", email.trim().lowercase())
+            .put("password", password)
+            .put(
+                "data",
+                JSONObject()
+                    .put("name", fullName.trim())
+                    .put("public_name", publicName.trim())
+                    .put("username", username.trim().lowercase())
+                    .put("birth_date", birthDate.trim())
+                    .put("country_code", countryCode.trim())
+                    .put("phone_number", phoneNumber.filter(Char::isDigit))
+            )
+        val redirect = URLEncoder.encode(EMAIL_CONFIRMATION_REDIRECT, "UTF-8")
+        val result = request("/auth/v1/signup?redirect_to=$redirect", "POST", body, null)
+        if (result.code !in 200..299) {
+            throw IllegalStateException(registrationError(result.body))
         }
+        "Registro recibido. Confirma tu correo y espera la aprobación administrativa."
+    }
 
     suspend fun restoreSession(): Boolean = withContext(Dispatchers.IO) {
         val cached = store.read() ?: return@withContext false
