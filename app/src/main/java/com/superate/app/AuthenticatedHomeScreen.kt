@@ -60,10 +60,14 @@ internal fun AuthenticatedHomeScreen(
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         bottomBar = {
-            NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
-                NavigationBarItem(true, { scope.launch { listState.animateScrollToItem(0) } }, icon = { Text("⌂", style = MaterialTheme.typography.titleLarge) }, label = { Text("Inicio") }, alwaysShowLabel = false)
-                NavigationBarItem(false, onOpenCompleted, icon = { Text("✦", style = MaterialTheme.typography.titleLarge) }, label = { Text("Completadas") }, alwaysShowLabel = false)
-                NavigationBarItem(menuExpanded, { menuExpanded = true }, icon = { Text("▦", style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.primary) }, label = { Text("Más") }, alwaysShowLabel = false)
+            Box(Modifier.fillMaxWidth()) {
+                NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
+                    NavigationBarItem(true, { scope.launch { listState.animateScrollToItem(0) } }, icon = { Text("⌂", style = MaterialTheme.typography.titleLarge) }, label = { Text("Inicio") }, alwaysShowLabel = false)
+                    NavigationBarItem(false, onOpenCompleted, icon = { Text("✦", style = MaterialTheme.typography.titleLarge) }, label = { Text("Completadas") }, alwaysShowLabel = false)
+                    NavigationBarItem(menuExpanded, { menuExpanded = true }, icon = { Text("▦", style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.primary) }, label = { Text("Más") }, alwaysShowLabel = false)
+                    NavigationBarItem(false, onOpenChat, icon = { Text("▤", style = MaterialTheme.typography.titleLarge) }, label = { Text(if (unreadChat > 0) "Chat · " + unreadChat.coerceAtMost(99) else "Chat") }, alwaysShowLabel = false)
+                    NavigationBarItem(false, onOpenAccount, icon = { Text("◉", style = MaterialTheme.typography.titleLarge) }, label = { Text("Mi cuenta") }, alwaysShowLabel = false)
+                }
                 DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
                     DropdownMenuItem(text = { Text("Especialidades") }, onClick = { menuExpanded = false; scope.launch { listState.animateScrollToItem(2) } })
                     DropdownMenuItem(text = { Text("Solicitudes") }, onClick = { menuExpanded = false; onOpenRequests() })
@@ -71,8 +75,6 @@ internal fun AuthenticatedHomeScreen(
                     if (canOpenAdmin) DropdownMenuItem(text = { Text("Panel administrativo") }, onClick = { menuExpanded = false; onOpenAdmin() })
                     DropdownMenuItem(text = { Text("Configuración") }, onClick = { menuExpanded = false; onOpenSettings() })
                 }
-                NavigationBarItem(false, onOpenChat, icon = { Text("▤", style = MaterialTheme.typography.titleLarge) }, label = { Text(if (unreadChat > 0) "Chat · " + unreadChat.coerceAtMost(99) else "Chat") }, alwaysShowLabel = false)
-                NavigationBarItem(false, onOpenAccount, icon = { Text("◉", style = MaterialTheme.typography.titleLarge) }, label = { Text("Mi cuenta") }, alwaysShowLabel = false)
             }
         }
     ) { padding ->
