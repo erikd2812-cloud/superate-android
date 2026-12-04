@@ -51,6 +51,11 @@ class AuthValidationTest {
         )
     }
 
+    @Test fun webRecoveryRequiresAnEmailAddress() {
+        assertEquals("Introduce un correo electrónico válido.", AuthValidation.validateWebRecovery("erik"))
+        assertNull(AuthValidation.validateWebRecovery("erik@example.com"))
+    }
+
     @Test fun recoveryRequiresAnAccountIdentifier() {
         assertEquals("Introduce tu nombre de usuario o correo electrónico.", AuthValidation.validateRecovery(" "))
         assertNull(AuthValidation.validateRecovery("erik"))
