@@ -1018,8 +1018,13 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
                     val message = when (serverCode) {
                         "PHOTO_CHANGE_COOLDOWN" -> "Solo puedes cambiar tu foto una vez cada 30 días."
                         "IMAGE_TOO_LARGE" -> "La foto supera el límite de 5 MB."
-                        "UNSUPPORTED_IMAGE_TYPE" -> "El formato de imagen no es compatible."
-                        else -> "No se pudo actualizar la foto de perfil ($serverCode)."
+                        "UNSUPPORTED_IMAGE_TYPE" -> "El servidor no reconoce el formato de la imagen. La aplicación ahora convierte las fotos seleccionadas a JPG."
+                        "EMPTY_IMAGE" -> "El archivo seleccionado llegó vacío. Prueba con otra imagen."
+                        "PHOTO_UPLOAD_FAILED" -> "El almacenamiento rechazó la imagen. Intenta con un archivo JPG o PNG más pequeño."
+                        "PHOTO_NOT_AUTHORIZED" -> "El servidor no autorizó cambiar esta fotografía. Comprueba la sesión y los permisos."
+                        "PHOTO_SERVICE_UNAVAILABLE" -> "El servicio de fotografías no está disponible en este momento."
+                        "PHOTO_UPDATED_BUT_OLD_FILE_CLEANUP_FAILED" -> "La foto se actualizó, pero el servidor no pudo limpiar el archivo anterior. Vuelve a cargar tu perfil."
+                        else -> "No se pudo actualizar la foto de perfil (HTTP $code; $serverCode)."
                     }
                     throw IllegalStateException(message)
                 }

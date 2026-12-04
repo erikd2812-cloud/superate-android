@@ -15,6 +15,7 @@ on:
       - feat/phase-4-3-admin-panel
       - feat/phase-4-4-admin-operations
       - feat/phase-4-5-visual-identity
+      - fix/phase-4-5-authenticated-home-navigation
   pull_request:
     branches:
       - main
@@ -29,6 +30,8 @@ on:
       - feat/phase-4-3-admin-panel
       - feat/phase-4-4-admin-operations
       - feat/phase-4-5-visual-identity
+      - fix/phase-4-5-authenticated-home-navigation
+      - fix/unlimited-sessions-launcher-icon
   workflow_dispatch:
 
 permissions:

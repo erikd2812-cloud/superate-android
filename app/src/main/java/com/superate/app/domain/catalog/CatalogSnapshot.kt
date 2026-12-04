@@ -19,24 +19,20 @@ data class CatalogValidationReport(
 data class CatalogShapeExpectation(
     val specialties: Int,
     val categories: Int,
-    val levels: Int,
     val prerequisites: Int
 )
 
 object CatalogSnapshotValidator {
     const val EXPECTED_SPECIALTIES = 519
     const val EXPECTED_CATEGORIES = 11
-    const val EXPECTED_LEVELS = 5
     const val EXPECTED_PREREQUISITES = 106
 
     val OFFICIAL_SEED_EXPECTATION = CatalogShapeExpectation(
         specialties = EXPECTED_SPECIALTIES,
         categories = EXPECTED_CATEGORIES,
-        levels = EXPECTED_LEVELS,
         prerequisites = EXPECTED_PREREQUISITES
     )
 
-    private val officialLevels = setOf("I", "II", "III", "IV", "V")
     private val codePattern = Regex("[A-Z]{2}[0-9]{3}")
 
     /**
@@ -51,7 +47,6 @@ object CatalogSnapshotValidator {
         val errors = mutableListOf<String>()
         val items = snapshot.specialties
         val categories = items.map { it.category }.toSet()
-        val presentLevels = items.mapNotNull { it.level }.toSet()
         val prerequisiteCount = items.sumOf { it.prerequisiteCodes.size }
 
         if (snapshot.version <= 0) errors += "La versión del catálogo debe ser positiva."
@@ -62,9 +57,6 @@ object CatalogSnapshotValidator {
             }
             if (categories.size != expected.categories) {
                 errors += "El catálogo inicial debe contener exactamente ${expected.categories} categorías."
-            }
-            if (presentLevels.size != expected.levels) {
-                errors += "El catálogo inicial debe contener exactamente ${expected.levels} niveles."
             }
             if (prerequisiteCount != expected.prerequisites) {
                 errors += "El catálogo inicial debe contener exactamente ${expected.prerequisites} relaciones de prerrequisitos."
@@ -77,9 +69,6 @@ object CatalogSnapshotValidator {
             if (!codePattern.matches(item.code)) errors += "Código inválido: ${item.code}"
             if (item.name.isBlank()) errors += "Hay una especialidad sin nombre."
             if (item.category.isBlank()) errors += "Hay una especialidad sin categoría."
-            if (item.level != null && item.level !in officialLevels) {
-                errors += "Nivel inválido en ${item.code}."
-            }
             if (item.prerequisiteCodes.distinct().size != item.prerequisiteCodes.size) {
                 errors += "Prerrequisito repetido en ${item.code}."
             }
@@ -87,10 +76,6 @@ object CatalogSnapshotValidator {
             if (item.badgeAssetName != "${item.code}.jpg") {
                 errors += "La insignia de ${item.code} no coincide con su código."
             }
-        }
-
-        if (presentLevels.any { it !in officialLevels }) {
-            errors += "Hay niveles fuera del conjunto oficial I–V."
         }
 
         val knownCodes = items.map { it.code }.toSet()
