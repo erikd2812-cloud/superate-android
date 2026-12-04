@@ -44,7 +44,7 @@ internal fun readProfilePhotoBytes(contentResolver: ContentResolver, uri: androi
         ?: throw IllegalStateException("No se pudo procesar la imagen seleccionada. Prueba con JPG o PNG.")
 
     var scaled: Bitmap? = null
-    try {
+    return try {
         val ratio = minOf(1f, 1200f / maxOf(decoded.width, decoded.height))
         val outputBitmap = if (ratio < 1f) {
             Bitmap.createScaledBitmap(
