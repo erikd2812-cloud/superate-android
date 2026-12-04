@@ -444,10 +444,19 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
         val session = store.read() ?: throw IllegalStateException("La sesión ya no está disponible.")
         check(!store.isOfflineMode()) { "Las solicitudes se enviarán cuando recuperes la conexión." }
 
-        // Supérate Web expone una RPC por especialidad, no una RPC de lote.
-        // Cada operación conserva la validación de prerrequisitos y duplicados del servidor.
+        // Reconcile with Web before retrying: a previous call may have committed
+        // some requests before a network failure interrupted the remaining batch.
+        val activeSpecialtyIds = fetchMySpecialtyRequests()
+            .filter { it.status == "pending" || it.status == "approved" }
+            .map { it.specialtyId }
+            .toSet()
+        val pendingIds = specialtyIds.filterNot { it.toString() in activeSpecialtyIds }
+        if (pendingIds.isEmpty()) return@withContext emptyList()
+
+        // Supérate Web exposes one RPC per specialty, not a batch RPC.
+        // Server-side prerequisite and duplicate checks remain authoritative.
         val submittedIds = mutableListOf<Long>()
-        for (specialtyId in specialtyIds) {
+        for (specialtyId in pendingIds) {
             val result = request(
                 "/rest/v1/rpc/submit_specialty_request",
                 "POST",
