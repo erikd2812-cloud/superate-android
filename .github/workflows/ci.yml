@@ -145,7 +145,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          APK="$(find app/build/outputs/apk/release -maxdepth 1 -name '*.apk' -print -quit)"
+          APK="$(find app/build/outputs/apk/development/release -maxdepth 1 -name '*.apk' -print -quit)"
           if [[ -z "$APK" ]]; then
             echo "Release APK was not generated."
             exit 1
@@ -161,7 +161,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: superate-debug-apk
-          path: app/build/outputs/apk/debug/*.apk
+          path: app/build/outputs/apk/development/debug/*.apk
           if-no-files-found: error
           retention-days: 7
 
@@ -169,6 +169,6 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: superate-release-apk
-          path: app/build/outputs/apk/release/*.apk
+          path: app/build/outputs/apk/development/release/*.apk
           if-no-files-found: error
           retention-days: 7
