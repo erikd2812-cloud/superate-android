@@ -20,7 +20,11 @@ internal object SupabaseWebContract {
         const val SPECIALTY_REQUESTS = "specialty_requests"
         const val COMMUNITY_MESSAGES = "community_messages"
         const val COMMUNITY_MESSAGE_REACTIONS = "community_message_reactions"
+        const val COMMUNITY_CHAT_RESTRICTIONS = "community_chat_restrictions"
+        const val COMMUNITY_BADGES = "community_badges"
+        const val COMMUNITY_USER_BADGES = "community_user_badges"
         const val PROFILE_PHOTO_METADATA = "profile_photo_metadata"
+        const val PROFILE_PHOTO_ASSETS = "profile_photo_assets"
     }
 
     object Functions {
