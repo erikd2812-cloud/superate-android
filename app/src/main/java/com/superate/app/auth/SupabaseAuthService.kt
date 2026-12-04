@@ -497,7 +497,7 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
         throw IllegalStateException("Esta operación administrativa no existe en el contrato oficial de Supérate Web.")
     }
 
-    suspend fun assignManagedPermissionGroup(userId: String, groupId: String) = withContext(Dispatchers.IO) {
+    suspend fun assignManagedPermissionGroup(userId: String, groupId: String): Unit = withContext(Dispatchers.IO) {
         throw IllegalStateException("Esta operación administrativa no existe en el contrato oficial de Supérate Web.")
     }
 
@@ -734,22 +734,22 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
             }
         }
 
-    suspend fun assignManagedUserRole(userId: String, role: String) = withContext(Dispatchers.IO) {
+    suspend fun assignManagedUserRole(userId: String, role: String): Unit = withContext(Dispatchers.IO) {
         throw IllegalStateException("Esta operación administrativa no existe en el contrato oficial de Supérate Web.")
     }
 
-    suspend fun setManagedPermissionOverride(userId: String, area: String, mode: String, maximumLevel: String) =
+    suspend fun setManagedPermissionOverride(userId: String, area: String, mode: String, maximumLevel: String): Unit =
         withContext(Dispatchers.IO) {
             throw IllegalStateException("Esta operación administrativa no existe en el contrato oficial de Supérate Web.")
         }
 
-    suspend fun clearManagedPermissionOverride(userId: String, area: String) = withContext(Dispatchers.IO) {
+    suspend fun clearManagedPermissionOverride(userId: String, area: String): Unit = withContext(Dispatchers.IO) {
         throw IllegalStateException("Esta operación administrativa no existe en el contrato oficial de Supérate Web.")
     }
 
     suspend fun setManagedUserStatus(
         userId: String, status: String, reason: String, suspendedUntil: String? = null
-    ) = withContext(Dispatchers.IO) {
+    ): Unit = withContext(Dispatchers.IO) {
         throw IllegalStateException("Supérate Web no ofrece suspensión, bloqueo ni reactivación administrativa desde la APK.")
     }
 
@@ -918,15 +918,15 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
         throw IllegalStateException("Esta operación administrativa no existe en el contrato oficial de Supérate Web.")
     }
 
-    suspend fun revokeAdminAccreditation(accreditationId: String, reason: String) = withContext(Dispatchers.IO) {
+    suspend fun revokeAdminAccreditation(accreditationId: String, reason: String): Unit = withContext(Dispatchers.IO) {
         throw IllegalStateException("Supérate Web no ofrece revocación de acreditaciones desde esta operación.")
     }
 
-    suspend fun revokeAdminDeviceSession(sessionId: String, reason: String) = withContext(Dispatchers.IO) {
+    suspend fun revokeAdminDeviceSession(sessionId: String, reason: String): Unit = withContext(Dispatchers.IO) {
         throw IllegalStateException("Supérate Web no ofrece gestión ni revocación de sesiones de dispositivos.")
     }
 
-    suspend fun updateAdminFeedback(feedbackId: String, status: String, note: String?) = withContext(Dispatchers.IO) {
+    suspend fun updateAdminFeedback(feedbackId: String, status: String, note: String?): Unit = withContext(Dispatchers.IO) {
         throw IllegalStateException("Esta operación administrativa no existe en el contrato oficial de Supérate Web.")
     }
 
