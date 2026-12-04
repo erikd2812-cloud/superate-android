@@ -115,7 +115,8 @@ class ChatRemoteDataSource(
                 JSONObject()
                     .put("p_body", body)
                     .put("p_reply_to_id", replyToId ?: JSONObject.NULL)
-                    .put("p_is_announcement", isAnnouncement),
+                    .put("p_is_announcement", isAnnouncement)
+                    .put("p_client_request_id", clientRequestId),
                 credentials.accessToken
             )
             val message = runCatching { JSONObject(raw) }.getOrNull()
@@ -161,8 +162,11 @@ class ChatRemoteDataSource(
     suspend fun setMessageFlags(messageId: Long, pinned: Boolean, announcement: Boolean): Boolean {
         val credentials = authService.chatSessionCredentials()
         rpc(
-            "community_pin_message",
-            JSONObject().put("p_message_id", messageId).put("p_pinned", pinned),
+            "community_set_message_flags",
+            JSONObject()
+                .put("p_message_id", messageId)
+                .put("p_pinned", pinned)
+                .put("p_announcement", announcement),
             credentials.accessToken
         )
         return true
