@@ -71,6 +71,7 @@ internal fun AuthenticatedHomeScreen(
                 DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
                     DropdownMenuItem(text = { Text("Especialidades") }, onClick = { menuExpanded = false; scope.launch { listState.animateScrollToItem(2) } })
                     DropdownMenuItem(text = { Text("Solicitudes") }, onClick = { menuExpanded = false; onOpenRequests() })
+                    DropdownMenuItem(text = { Text(if (unreadNotifications > 0) "Notificaciones · " + unreadNotifications.coerceAtMost(99) else "Notificaciones") }, onClick = { menuExpanded = false; onOpenNotifications() })
                     if (canOpenAdmin) DropdownMenuItem(text = { Text("Panel administrativo") }, onClick = { menuExpanded = false; onOpenAdmin() })
                     DropdownMenuItem(text = { Text("Configuración") }, onClick = { menuExpanded = false; onOpenSettings() })
                 }
