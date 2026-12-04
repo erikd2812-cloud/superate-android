@@ -13,7 +13,9 @@ import com.superate.app.data.local.CatalogSeedLoader
 import com.superate.app.data.local.RoomOutboxRepository
 import com.superate.app.data.local.RoomSpecialtyRepository
 import com.superate.app.data.local.SuperateDatabase
+import com.superate.app.domain.catalog.BadgeManifestVerifier
 import com.superate.app.domain.catalog.CatalogSyncCoordinator
+import com.superate.app.domain.catalog.RsaBadgeManifestSignatureVerifier
 import com.superate.app.domain.catalog.SupabaseCatalogRemoteDataSource
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -48,6 +50,7 @@ class SuperateApplication : Application() {
     private val catalogSyncCoordinator: CatalogSyncCoordinator by lazy {
         CatalogSyncCoordinator(
             remote = SupabaseCatalogRemoteDataSource(),
+            manifestVerifier = BadgeManifestVerifier(RsaBadgeManifestSignatureVerifier()),
             badgeCache = badgeAssetStore,
             repository = specialtyRepository
         )
