@@ -701,9 +701,9 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
     suspend fun fetchManagedUsers(): List<UserProfileRecord> = withContext(Dispatchers.IO) {
         val session = store.read() ?: throw IllegalStateException("La sesión ya no está disponible.")
         check(!store.isOfflineMode()) { "La gestión de usuarios requiere conexión." }
-        if (!isOfficialWebAdmin(session.accessToken)) throw IllegalStateException("No autorizado.")
+        if (fetchPermissionLevel("USERS") < 2) throw IllegalStateException("No autorizado.")
         val result = request(
-            "/rest/v1/user_access?select=user_id,username,public_name,display_name,email,status&order=username.asc&limit=1000",
+            "/rest/v1/user_access?select=user_id,username,public_name,display_name,email,status,admin_role&order=username.asc&limit=1000",
             "GET", JSONObject(), session.accessToken
         )
         if (result.code !in 200..299) throw IllegalStateException("No se pudo cargar la lista de usuarios.")
@@ -716,7 +716,7 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
                 username = row.optString("username"),
                 displayName = row.optString("public_name").ifBlank { row.optString("display_name") }.ifBlank { row.optString("username") },
                 status = row.optString("status"),
-                adminRole = if (email.equals(SupabaseWebContract.ADMIN_EMAIL, true)) "PRIMARY_ADMIN" else "USER",
+                adminRole = row.optString("admin_role", "USER"),
                 email = email
             )
         }
@@ -803,7 +803,7 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
     suspend fun fetchPendingSpecialtyRequests(): List<AdminSpecialtyRequestRecord> = withContext(Dispatchers.IO) {
         val session = store.read() ?: throw IllegalStateException("La sesión ya no está disponible.")
         check(!store.isOfflineMode()) { "La revisión de solicitudes requiere conexión." }
-        if (!isOfficialWebAdmin(session.accessToken)) return@withContext emptyList()
+        if (fetchPermissionLevel("ACCREDITATIONS") < 1) return@withContext emptyList()
 
         val result = request(
             "/rest/v1/specialty_requests?select=id,user_id,specialty_id,status,submitted_at&status=eq.pending&order=submitted_at.desc&limit=500",
@@ -1075,7 +1075,7 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
     suspend fun fetchMyProfile(): UserProfileRecord = withContext(Dispatchers.IO) {
         val session = store.read() ?: throw IllegalStateException("La sesión ya no está disponible.")
         val result = request(
-            "/rest/v1/user_access?select=user_id,username,public_name,display_name,status&user_id=eq.${session.userId}",
+            "/rest/v1/user_access?select=user_id,username,public_name,display_name,status,admin_role&user_id=eq.${session.userId}",
             "GET", JSONObject(), session.accessToken
         )
         if (result.code !in 200..299) throw IllegalStateException("No se pudo cargar tu cuenta.")
@@ -1086,7 +1086,7 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
             username = row.optString("username"),
             displayName = row.optString("public_name").ifBlank { row.optString("display_name") }.ifBlank { row.optString("username") },
             status = row.optString("status"),
-            adminRole = if (isOfficialWebAdmin(session.accessToken)) "PRIMARY_ADMIN" else "USER"
+            adminRole = row.optString("admin_role", "USER")
         )
     }
 
