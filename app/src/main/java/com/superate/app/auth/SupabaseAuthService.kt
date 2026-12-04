@@ -750,8 +750,25 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
             "GET", JSONObject(), session.accessToken
         )
         if (result.code !in 200..299) throw IllegalStateException("No se pudo cargar el historial de registros.")
-        org.json.JSONArray(result.raw)
+        val rows = org.json.JSONArray(result.raw)
+        org.json.JSONArray().apply {
+            for (index in 0 until rows.length()) {
+                val row = rows.getJSONObject(index)
+                val status = row.optString("status")
+                put(JSONObject()
+                    .put("user_id", row.optString("user_id"))
+                    .put("username", row.optString("username"))
+                    .put("display_name", row.optString("public_name").ifBlank { row.optString("display_name") })
+                    .put("email", row.optString("email"))
+                    .put("review_decision", "REGISTRATION_${status.uppercase()}")
+                    .put("current_status", status)
+                    .put("submitted_at", row.optString("created_at"))
+                    .put("reviewed_at", row.optString("reviewed_at"))
+                    .put("reviewer_name", row.optString("reviewed_by")))
+            }
+        }
     }
+
 
     suspend fun reviewRegistration(userId: String, status: String, reviewNote: String? = null, privateNote: String? = null) =
         withContext(Dispatchers.IO) {
