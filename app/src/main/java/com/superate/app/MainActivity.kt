@@ -828,92 +828,26 @@ private fun AuthenticatedScreen(
             }
         }
     ) {
-    AuthPage(
-        title = "Sesión iniciada",
-        subtitle = if (isOfflineSession) "Autorización offline verificada en este dispositivo." else "Tu cuenta y este dispositivo han sido autorizados por Supabase.",
-        onBack = onBack,
-        showBack = false
-    ) {
-        TextButton(onClick = { scope.launch { drawerState.open() } }, enabled = !busy) { Text("☰ Menú") }
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            HomeProfilePhoto(authService)
-            Column {
-                Text("Tu cuenta", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                Text("Perfil y fotografía", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        }
-        OutlinedButton(
-            onClick = { showMyAccount = true },
-            enabled = !busy,
-            modifier = Modifier.fillMaxWidth()
-        ) { Text("Mi cuenta") }
-        Spacer(modifier = Modifier.height(12.dp))
-        OutlinedButton(
-            onClick = { showNotifications = true },
-            enabled = !busy && !isOfflineSession,
-            modifier = Modifier.fillMaxWidth()
-        ) { Text(if (notificationUnreadCount > 0) "Notificaciones · ${notificationUnreadCount.coerceAtMost(99)}" else "Notificaciones") }
-
-        if (pushConfigured && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-            ContextCompat.checkSelfPermission(application, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-        ) {
-            Spacer(modifier = Modifier.height(8.dp))
-            OutlinedButton(
-                onClick = { notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS) },
-                enabled = !busy,
-                modifier = Modifier.fillMaxWidth()
-            ) { Text("Activar avisos del dispositivo") }
-        }
-        Spacer(modifier = Modifier.height(12.dp))
-        OutlinedButton(
-            onClick = { showGroupChat = true },
-            enabled = !busy,
-            modifier = Modifier.fillMaxWidth()
-        ) { Text(if (chatUnreadCount > 0) "Chat grupal · ${chatUnreadCount.coerceAtMost(99)}" else "Chat grupal") }
-        Spacer(modifier = Modifier.height(12.dp))
-        Text(
-            if (isOfflineSession) {
-                "Estás trabajando sin conexión con un permiso firmado y limitado a siete días. Las acciones que requieren al servidor permanecerán bloqueadas hasta recuperar la conexión."
-            } else {
-                "Tu sesión está activa. Ya puedes consultar tus especialidades y gestionar tus solicitudes."
-            },
-            style = MaterialTheme.typography.bodyMedium
-        )
-        Spacer(modifier = Modifier.height(20.dp))
-        OutlinedButton(
-            onClick = { showSpecialtyRequests = true },
-            enabled = !busy,
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Text("Mis especialidades y solicitudes")
-        }
-        Spacer(modifier = Modifier.height(12.dp))
-        OutlinedButton(
-            onClick = { showAccreditationProgress = true },
-            enabled = !busy,
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Text("Mis acreditaciones y progreso")
-        }
-        Spacer(modifier = Modifier.height(12.dp))
-        if (canOpenSpecialtyReview) {
-            OutlinedButton(onClick = { showSpecialtyReview = true }, enabled = !busy && !isOfflineSession, modifier = Modifier.fillMaxWidth()) {
-                Text("Revisar solicitudes (administración)")
-            }
-            Spacer(modifier = Modifier.height(12.dp))
-        }
-        if (canManageUsers || canReviewRegistrations) {
-            OutlinedButton(onClick = { showAdminDashboard = true }, enabled = !busy && !isOfflineSession, modifier = Modifier.fillMaxWidth()) {
-                Text("Panel administrativo")
-            }
-            Spacer(modifier = Modifier.height(12.dp))
-        }
-        Button(
-            onClick = {
+    AuthenticatedHomeScreen(
+        application = application,
+        accountLabel = "Tu cuenta",
+        unreadChat = chatUnreadCount,
+        unreadNotifications = notificationUnreadCount,
+        isOfflineSession = isOfflineSession,
+        canReviewSpecialties = canOpenSpecialtyReview && !isOfflineSession,
+        canOpenAdmin = (canManageUsers || canReviewRegistrations) && !isOfflineSession,
+        onOpenDrawer = { scope.launch { drawerState.open() } },
+        onOpenCompleted = { showAccreditationProgress = true },
+        onOpenChat = { showGroupChat = true },
+        onOpenAccount = { showMyAccount = true },
+        onOpenCatalog = { showSpecialtyRequests = true },
+        onOpenRequests = { showSpecialtyRequests = true },
+        onOpenNotifications = { showNotifications = true },
+        onOpenReview = { showSpecialtyReview = true },
+        onOpenAdmin = { showAdminDashboard = true },
+        onOpenFeedback = { showAppFeedback = true },
+        onLogout = {
+            if (!busy) {
                 busy = true
                 scope.launch {
                     try {
@@ -925,16 +859,9 @@ private fun AuthenticatedScreen(
                         busy = false
                     }
                 }
-            },
-            enabled = !busy,
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Text(if (busy) "Cerrando…" else "Cerrar sesión")
+            }
         }
-        message?.let {
-            Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 12.dp))
-        }
-    }
+    )
     }
 }
  
