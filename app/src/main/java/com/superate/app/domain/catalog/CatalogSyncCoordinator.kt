@@ -1,23 +1,15 @@
 package com.superate.app.domain.catalog
 
 import com.superate.app.domain.repository.SpecialtyRepository
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.sync.Semaphore
-import kotlinx.coroutines.sync.withPermit
 
-/** Read-only network boundary for the Supérate APK DEV catalog backend. */
+/** Read-only catalog transport matching the official Supérate Web schema. */
 interface CatalogRemoteDataSource {
-    suspend fun fetchSignedBadgeManifest(): SignedBadgeManifest
-    suspend fun fetchCatalogSnapshot(catalogVersion: Long): CatalogSnapshot
-    suspend fun downloadBadge(specialtyCode: String, catalogVersion: Long): ByteArray
+    suspend fun fetchCatalogSnapshot(): CatalogSnapshot
 }
 
+/** Bundled, APK-signed assets are the only trusted badge source until Web publishes a signed manifest. */
 interface BadgeCache {
-    fun containsValidBadge(code: String, manifest: VerifiedBadgeManifest): Boolean
-    fun installBadgesAtomically(badges: Map<String, ByteArray>, manifest: VerifiedBadgeManifest)
+    fun installBundledBadges(catalogVersion: Long, expectedCodes: Set<String>)
 }
 
 sealed interface CatalogSyncResult {
@@ -25,52 +17,38 @@ sealed interface CatalogSyncResult {
     data class Failed(val reason: String) : CatalogSyncResult
 }
 
-/** Keeps Room as the offline read source and validates all remote metadata before publishing a catalog. */
+/**
+ * Publishes Web catalog rows only when the complete catalog is valid and every required
+ * badge exists in the integrity-checked assets packaged inside the APK. No unverified
+ * public Storage object is ever installed as an official badge.
+ */
 class CatalogSyncCoordinator(
     private val remote: CatalogRemoteDataSource,
-    private val manifestVerifier: BadgeManifestVerifier,
     private val badgeCache: BadgeCache,
     private val repository: SpecialtyRepository
 ) {
     suspend fun synchronize(): CatalogSyncResult {
         return try {
-            val verified = manifestVerifier.verify(remote.fetchSignedBadgeManifest())
-                ?: return CatalogSyncResult.Failed("La firma o estructura del manifiesto no es válida.")
-            val snapshot = remote.fetchCatalogSnapshot(verified.catalogVersion)
-            if (snapshot.version != verified.catalogVersion) {
-                return CatalogSyncResult.Failed("La versión del catálogo y del manifiesto no coincide.")
-            }
+            val snapshot = remote.fetchCatalogSnapshot()
             val codes = snapshot.specialties.map { it.code }.toSet()
-            if (codes.size != snapshot.specialties.size || codes != verified.specialtyCodes()) {
-                return CatalogSyncResult.Failed("Los códigos del catálogo no coinciden exactamente con el manifiesto.")
+            if (codes.size != snapshot.specialties.size) {
+                return CatalogSyncResult.Failed("El catálogo contiene códigos de especialidad duplicados.")
             }
-            val expectedFiles = codes.map { it + ".jpg" }.toSet()
-            val normalized = snapshot.copy(availableBadgeFiles = expectedFiles)
+            val expectedFiles = codes.map { "$it.jpg" }.toSet()
+            val normalized = snapshot.copy(
+                specialties = snapshot.specialties.map { it.copy(level = null, badgeAssetName = "${it.code}.jpg") },
+                availableBadgeFiles = expectedFiles
+            )
             val validation = CatalogSnapshotValidator.validate(normalized)
-            if (!validation.isValid) return CatalogSyncResult.Failed(validation.errors.joinToString(" "))
-            val missingCodes = codes.sorted().filterNot { code ->
-                badgeCache.containsValidBadge(code, verified)
+            if (!validation.isValid) {
+                return CatalogSyncResult.Failed(validation.errors.joinToString(" "))
             }
-            val pendingBadges = coroutineScope {
-                val downloadLimit = Semaphore(6)
-                missingCodes.map { code ->
-                    async(Dispatchers.IO) {
-                        downloadLimit.withPermit {
-                            code to remote.downloadBadge(code, verified.catalogVersion)
-                        }
-                    }
-                }.awaitAll().toMap(linkedMapOf())
-            }
-            // The cache validates every hash before swapping the complete directory.
-            // Room is updated only after the verified badge set is safely installed.
-            badgeCache.installBadgesAtomically(pendingBadges, verified)
-            val latestManifest = manifestVerifier.verify(remote.fetchSignedBadgeManifest())
-                ?: return CatalogSyncResult.Failed("No se pudo revalidar el manifiesto antes de publicar el catálogo.")
-            if (!verified.matches(latestManifest)) {
-                return CatalogSyncResult.Failed("El catálogo cambió durante la sincronización; se conservaron los datos locales anteriores.")
-            }
+
+            // This operation validates each packaged JPEG against its bundled SHA-256,
+            // checks the exact code set, and atomically activates the private cache.
+            badgeCache.installBundledBadges(snapshot.version, codes)
             repository.replaceCatalog(normalized)
-            CatalogSyncResult.Updated(snapshot.version, pendingBadges.size)
+            CatalogSyncResult.Updated(snapshot.version, 0)
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
             throw cancelled
         } catch (error: Exception) {
