@@ -86,6 +86,9 @@ internal fun AuthenticatedHomeScreen(
             item {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                     FilledTonalIconButton(onClick = onOpenDrawer) { Text("☰", style = MaterialTheme.typography.titleLarge) }
+                    IconButton(onClick = onLogout) {
+                        Text("⇥", style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.error)
+                    }
                     FilledTonalIconButton(onClick = onOpenChat) { Text("▤", style = MaterialTheme.typography.titleLarge) }
                     Spacer(Modifier.weight(1f))
                     if (isOfflineSession) AssistChip(onClick = {}, label = { Text("Sin conexión") })
@@ -136,7 +139,6 @@ internal fun AuthenticatedHomeScreen(
                 if (seedError == null) LinearProgressIndicator(Modifier.fillMaxWidth())
                 else Text(seedError!!, color = MaterialTheme.colorScheme.error)
             } else items(specialties, key = { it.code }) { specialty -> SpecialtyHomeCard(application, specialty) }
-            item { OutlinedButton(onClick = onLogout, Modifier.fillMaxWidth()) { Text("Cerrar sesión") } }
         }
     }
 }
