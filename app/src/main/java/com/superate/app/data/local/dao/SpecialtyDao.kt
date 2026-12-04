@@ -15,7 +15,7 @@ interface SpecialtyDao {
                OR LOWER(code) LIKE '%' || LOWER(:query) || '%')
         ORDER BY category COLLATE NOCASE, name COLLATE NOCASE
     """)
-    fun observeFiltered(query: String, category: String?, level: String?): Flow<List<SpecialtyEntity>>
+    fun observeFiltered(query: String, category: String?): Flow<List<SpecialtyEntity>>
 
     @Query("SELECT DISTINCT category FROM specialties ORDER BY category COLLATE NOCASE")
     fun observeCategories(): Flow<List<String>>
