@@ -484,21 +484,23 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
     suspend fun fetchManagedUsers(): List<UserProfileRecord> = withContext(Dispatchers.IO) {
         val session = store.read() ?: throw IllegalStateException("La sesión ya no está disponible.")
         check(!store.isOfflineMode()) { "La gestión de usuarios requiere conexión." }
+        if (!isOfficialWebAdmin(session.accessToken)) throw IllegalStateException("No autorizado.")
         val result = request(
-            "/rest/v1/user_access?select=user_id,username,public_name,display_name,email,status,admin_role&order=username.asc",
+            "/rest/v1/user_access?select=user_id,username,public_name,display_name,email,status&order=username.asc&limit=1000",
             "GET", JSONObject(), session.accessToken
         )
         if (result.code !in 200..299) throw IllegalStateException("No se pudo cargar la lista de usuarios.")
         val rows = org.json.JSONArray(result.raw)
         List(rows.length()) { index ->
             val row = rows.getJSONObject(index)
+            val email = row.optString("email")
             UserProfileRecord(
                 userId = row.getString("user_id"),
                 username = row.optString("username"),
                 displayName = row.optString("public_name").ifBlank { row.optString("display_name") }.ifBlank { row.optString("username") },
                 status = row.optString("status"),
-                adminRole = row.optString("admin_role"),
-                email = row.optString("email")
+                adminRole = if (email.equals(SupabaseWebContract.ADMIN_EMAIL, true)) "PRIMARY_ADMIN" else "USER",
+                email = email
             )
         }
     }
@@ -508,14 +510,29 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
     ) = withContext(Dispatchers.IO) {
         val session = store.read() ?: throw IllegalStateException("La sesión ya no está disponible.")
         check(!store.isOfflineMode()) { "La edición administrativa requiere conexión." }
-        val body = JSONObject().put("p_user_id", userId).put("p_display_name", displayName.trim())
-            .put("p_birth_date", birthDate?.takeIf { it.isNotBlank() } ?: JSONObject.NULL)
-            .put("p_country_code", countryCode?.takeIf { it.isNotBlank() } ?: JSONObject.NULL)
-            .put("p_phone_number", phoneNumber?.takeIf { it.isNotBlank() } ?: JSONObject.NULL)
-        val result = request("/rest/v1/rpc/admin_update_user_profile", "POST", body, session.accessToken)
-        if (result.code !in 200..299) throw IllegalStateException(result.body.optString("message").ifBlank {
-            result.body.optString("details").ifBlank { "No se pudo actualizar el perfil." }
-        })
+        if (!isOfficialWebAdmin(session.accessToken)) throw IllegalStateException("No autorizado.")
+        val encodedId = URLEncoder.encode(userId, "UTF-8")
+        val current = request(
+            "/rest/v1/user_access?select=username,display_name,public_name,birth_date,country_code,phone_number&user_id=eq.$encodedId",
+            "GET", JSONObject(), session.accessToken
+        )
+        if (current.code !in 200..299) throw IllegalStateException("No se pudo consultar el perfil que se va a editar.")
+        val row = org.json.JSONArray(current.raw).optJSONObject(0)
+            ?: throw IllegalStateException("No se encontró el usuario.")
+        val body = JSONObject()
+            .put("user_id", userId)
+            .put("display_name", displayName.trim())
+            .put("public_name", row.optString("public_name"))
+            .put("username", row.optString("username"))
+            .put("birth_date", birthDate?.takeIf { it.isNotBlank() } ?: row.optString("birth_date"))
+            .put("country_code", countryCode?.takeIf { it.isNotBlank() } ?: row.optString("country_code"))
+            .put("phone_number", phoneNumber?.takeIf { it.isNotBlank() } ?: row.optString("phone_number"))
+        val result = request("/functions/v1/admin-update-user", "POST", body, session.accessToken)
+        if (result.code !in 200..299) {
+            throw IllegalStateException(result.body.optString("error").ifBlank {
+                result.body.optString("message").ifBlank { "No se pudo actualizar el perfil." }
+            })
+        }
     }
 
     suspend fun fetchAdminUserAuditHistory(userId: String): org.json.JSONArray = withContext(Dispatchers.IO) {
