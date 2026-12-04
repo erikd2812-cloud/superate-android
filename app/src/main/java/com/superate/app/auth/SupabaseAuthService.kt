@@ -427,6 +427,16 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
             }
             session = store.read() ?: throw IllegalStateException("La sesión ya no está disponible.")
         }
+        val touched = request(
+            "/rest/v1/rpc/touch_device_session",
+            "POST",
+            JSONObject().put("p_session_id", session.sessionId),
+            session.accessToken
+        )
+        if (touched.code !in 200..299) {
+            if (touched.code == 401 || touched.code == 403) store.clear()
+            throw IllegalStateException("La sesión de este dispositivo fue revocada o dejó de estar autorizada.")
+        }
         ChatSessionCredentials(session.accessToken, session.userId)
     }
 
