@@ -978,18 +978,11 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
         )
     }
 
-    suspend fun fetchAdminOperationList(rpcName: String, limit: Int = 200): org.json.JSONArray = withContext(Dispatchers.IO) {
-        val allowed = setOf("admin_list_specialty_requests", "admin_list_registration_history", "admin_list_accreditations", "admin_list_device_sessions",
-            "admin_list_audit_events", "admin_list_feedback", "admin_list_badge_resources", "admin_list_chat_messages")
-        require(rpcName in allowed) { "Operación administrativa no válida." }
-        val session = store.read() ?: throw IllegalStateException("La sesión ya no está disponible.")
-        check(!store.isOfflineMode()) { "Este módulo requiere conexión." }
-        val body = JSONObject().put("p_limit", limit.coerceIn(1, 1000))
-        val result = request("/rest/v1/rpc/$rpcName", "POST", body, session.accessToken)
-        if (result.code !in 200..299) throw IllegalStateException(result.body.optString("message").ifBlank {
-            result.body.optString("details").ifBlank { "No se pudieron cargar los datos administrativos." }
-        })
-        org.json.JSONArray(result.raw)
+    suspend fun fetchAdminOperationList(rpcName: String, limit: Int = 200): org.json.JSONArray {
+        require(rpcName == "admin_list_registration_history") {
+            "Esta operación no forma parte del contrato administrativo de Supérate Web."
+        }
+        return fetchAdminRegistrationHistory()
     }
 
     suspend fun fetchAdminReportSummary(): JSONObject = withContext(Dispatchers.IO) {
