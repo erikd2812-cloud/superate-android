@@ -96,20 +96,14 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
         }
         "Registro recibido. Confirma tu correo y espera la aprobación administrativa."
     }
-
     suspend fun restoreSession(): Boolean = withContext(Dispatchers.IO) {
         val cached = store.read() ?: return@withContext false
         try {
             restoreSessionOnline(cached)
         } catch (_: IOException) {
-            // Supérate Web no emite leases offline para Android. Hasta que la
-            // Fase 4 defina y valide un contrato offline compatible, no se
-            // permite restaurar una sesión usando leases heredados de DEV.
-            store.setOfflineMode(false)
-            false
+            restoreSessionOffline(cached)
         }
     }
-
     private fun restoreSessionOnline(initial: StoredAuthSession): Boolean {
         var session = initial
         val now = System.currentTimeMillis() / 1000L
@@ -149,10 +143,8 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
         }
 
         val access = request(
-            "/rest/v1/user_access?select=status&user_id=eq.$userId",
-            "GET",
-            JSONObject(),
-            session.accessToken
+            "/rest/v1/user_access?select=status,authorization_version&user_id=eq.$userId",
+            "GET", JSONObject(), session.accessToken
         )
         if (access.code !in 200..299) {
             if (access.code == 401 || access.code == 403) store.clear()
@@ -165,10 +157,95 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
             store.clear()
             return false
         }
+        val authorizationVersion = accessRow.optLong("authorization_version", -1L)
 
-        // Web does not register Android device sessions or issue DEV offline leases.
+        val devices = request("/rest/v1/rpc/list_device_sessions", "POST", JSONObject(), session.accessToken)
+        if (devices.code !in 200..299) {
+            if (devices.code == 401 || devices.code == 403) store.clear()
+            if (devices.code >= 500) throw IOException("Device authorization service temporarily unavailable.")
+            return false
+        }
+        val deviceRows = runCatching { org.json.JSONArray(devices.raw) }.getOrNull() ?: return false
+        val authorized = (0 until deviceRows.length()).any { index ->
+            val row = deviceRows.optJSONObject(index) ?: return@any false
+            row.optString("session_id") == session.sessionId &&
+                row.optString("device_id") == store.deviceId() &&
+                row.isNull("revoked_at") &&
+                row.optLong("authorization_version", -1L) == authorizationVersion
+        }
+        if (!authorized) {
+            store.clear()
+            return false
+        }
+
         store.setOfflineMode(false)
+        refreshOfflineLease(session)
         return true
+    }
+
+    private fun restoreSessionOffline(session: StoredAuthSession): Boolean {
+        val lease = store.readOfflineLease() ?: return false
+        if (lease.appSessionId != session.sessionId) return false
+        val trustedNow = store.trustedNowEpochMillis() ?: return false
+        val valid = com.superate.app.domain.security.OfflineLeasePolicy.isValid(
+            lease = lease,
+            nowEpochMillis = trustedNow,
+            expectedUserId = session.userId,
+            expectedDeviceId = store.deviceId(),
+            expectedAuthorizationVersion = lease.authorizationVersion,
+            signatureVerifier = com.superate.app.domain.security.RsaOfflineLeaseSignatureVerifier()
+        )
+        if (!valid) return false
+        store.setOfflineMode(true)
+        return true
+    }
+
+    private fun refreshOfflineLease(session: StoredAuthSession): Boolean {
+        val result = request(
+            "/functions/v1/issue-offline-lease",
+            "POST",
+            JSONObject().put("app_session_id", session.sessionId).put("device_id", store.deviceId()),
+            session.accessToken
+        )
+        if (result.code !in 200..299) return false
+        val lease = runCatching {
+            com.superate.app.domain.security.OfflineLease(
+                issuedAtEpochMillis = result.body.getLong("issued_at_epoch_millis"),
+                expiresAtEpochMillis = result.body.getLong("expires_at_epoch_millis"),
+                userId = result.body.getString("user_id"),
+                deviceId = result.body.getString("device_id"),
+                appSessionId = result.body.getString("app_session_id"),
+                authorizationVersion = result.body.getLong("authorization_version"),
+                signedPayload = result.body.getString("signed_payload"),
+                signature = result.body.getString("signature")
+            )
+        }.getOrNull() ?: return false
+        val issuedAt = lease.issuedAtEpochMillis
+        if (lease.userId != session.userId || lease.deviceId != store.deviceId() ||
+            lease.appSessionId != session.sessionId) return false
+        if (!com.superate.app.domain.security.OfflineLeasePolicy.isValid(
+                lease, issuedAt, session.userId, store.deviceId(),
+                lease.authorizationVersion,
+                com.superate.app.domain.security.RsaOfflineLeaseSignatureVerifier()
+            )
+        ) return false
+        return store.saveOfflineLease(lease, issuedAt)
+    }
+
+    private fun listDeviceSessions(accessToken: String): List<DeviceSessionInfo> {
+        val result = request("/rest/v1/rpc/list_device_sessions", "POST", JSONObject(), accessToken)
+        if (result.code !in 200..299) {
+            throw IllegalStateException("No se pudieron consultar los dispositivos autorizados.")
+        }
+        val rows = org.json.JSONArray(result.raw)
+        return List(rows.length()) { index ->
+            val row = rows.getJSONObject(index)
+            DeviceSessionInfo(
+                sessionId = row.getString("session_id"),
+                deviceLabel = row.optString("device_label", "Dispositivo Android"),
+                lastSeenAt = row.optString("last_seen_at")
+            )
+        }
     }
 
     private fun jwtExpiryEpochSeconds(token: String): Long {
@@ -182,7 +259,6 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
         if (expiry <= 0L) throw IllegalStateException("El token no contiene una expiración válida.")
         return expiry
     }
-
     suspend fun login(username: String, password: String): String = withContext(Dispatchers.IO) {
         val identifier = username.trim()
         val login = if (identifier.contains("@")) {
@@ -193,10 +269,12 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
                 null
             )
         } else {
-            val body = JSONObject()
-                .put("username", identifier.lowercase())
-                .put("password", password)
-            request("/functions/v1/username-login", "POST", body, null)
+            request(
+                "/functions/v1/username-login",
+                "POST",
+                JSONObject().put("username", identifier.lowercase()).put("password", password),
+                null
+            )
         }
         if (login.code !in 200..299) {
             throw IllegalStateException(
@@ -217,40 +295,77 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
             throw IllegalStateException("No se pudo confirmar la identidad de la sesión.")
         }
 
+        val suspensionRefresh = request("/rest/v1/rpc/refresh_expired_own_suspension", "POST", JSONObject(), accessToken)
+        if (suspensionRefresh.code !in 200..299) {
+            request("/auth/v1/logout", "POST", JSONObject(), accessToken)
+            throw IllegalStateException(deviceSessionError(suspensionRefresh.body))
+        }
         val access = request(
-            "/rest/v1/user_access?select=status&user_id=eq.$userId",
-            "GET",
-            JSONObject(),
-            accessToken
+            "/rest/v1/user_access?select=status,authorization_version&user_id=eq.$userId",
+            "GET", JSONObject(), accessToken
         )
         if (access.code !in 200..299) {
             request("/auth/v1/logout", "POST", JSONObject(), accessToken)
             throw IllegalStateException("No se pudo verificar el estado de autorización de la cuenta.")
         }
-        val status = runCatching { org.json.JSONArray(access.raw).optJSONObject(0)?.optString("status") }
-            .getOrNull()
-        if (status != "approved") {
+        val accessRow = org.json.JSONArray(access.raw).optJSONObject(0)
+        if (accessRow?.optString("status") != "approved") {
             request("/auth/v1/logout", "POST", JSONObject(), accessToken)
             throw IllegalStateException("Tu cuenta todavía no está aprobada para acceder a Supérate.")
+        }
+
+        val proposedSessionId = UUID.randomUUID().toString()
+        val deviceLabel = "Android ${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}".take(80)
+        val registration = request(
+            "/rest/v1/rpc/register_device_session",
+            "POST",
+            JSONObject()
+                .put("p_session_id", proposedSessionId)
+                .put("p_device_id", store.deviceId())
+                .put("p_device_label", deviceLabel),
+            accessToken
+        )
+        if (registration.code !in 200..299) {
+            request("/auth/v1/logout", "POST", JSONObject(), accessToken)
+            throw IllegalStateException(deviceSessionError(registration.body))
+        }
+        val registeredSessionId = runCatching {
+            org.json.JSONArray(registration.raw).optJSONObject(0)?.optString("session_id")
+        }.getOrNull().orEmpty()
+        if (registeredSessionId.isBlank()) {
+            request("/auth/v1/logout", "POST", JSONObject(), accessToken)
+            throw IllegalStateException("El servidor no devolvió la sesión de dispositivo autorizada.")
         }
 
         val storedSession = StoredAuthSession(
             accessToken = accessToken,
             refreshToken = refreshToken,
             expiresAtEpochSeconds = jwtExpiryEpochSeconds(accessToken),
-            sessionId = UUID.randomUUID().toString(),
+            sessionId = registeredSessionId,
             userId = userId
         )
         store.save(storedSession)
         store.setOfflineMode(false)
+        runCatching { refreshOfflineLease(storedSession) }
         "Sesión iniciada correctamente."
     }
 
     fun isOfflineSession(): Boolean = store.isOfflineMode()
-
     suspend fun logout(): String = withContext(Dispatchers.IO) {
         val session = store.read()
-        if (session != null && !store.isOfflineMode()) {
+        if (session != null && store.isOfflineMode()) {
+            throw IllegalStateException("Necesitas conexión a Internet para cerrar la sesión de forma segura.")
+        }
+        if (session != null) {
+            val revoked = request(
+                "/rest/v1/rpc/revoke_device_session",
+                "POST",
+                JSONObject().put("p_session_id", session.sessionId),
+                session.accessToken
+            )
+            if (revoked.code !in 200..299) {
+                throw IllegalStateException("No se pudo revocar la sesión en el servidor. Se conserva la sesión local.")
+            }
             request("/auth/v1/logout", "POST", JSONObject(), session.accessToken)
         }
         store.clear()
