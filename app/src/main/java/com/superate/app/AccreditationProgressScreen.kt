@@ -1,5 +1,7 @@
 package com.superate.app
 
+import android.graphics.BitmapFactory
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -7,6 +9,8 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.superate.app.auth.SupabaseAuthService
@@ -114,11 +118,32 @@ internal fun AccreditationProgressScreen(
                 }
             } else {
                 items(accredited, key = { it.code }) { specialty ->
+                    val badge = remember(specialty.code, specialty.catalogVersion) {
+                        application.badgeAssetStore.readBadge(specialty.code, specialty.catalogVersion)?.let { bytes ->
+                            BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
+                        }
+                    }
                     Card(Modifier.fillMaxWidth()) {
-                        Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                            Text(specialty.name, fontWeight = FontWeight.SemiBold)
-                            Text("${specialty.code} · ${specialty.category}", style = MaterialTheme.typography.bodySmall)
-                            specialty.level?.let { Text("Nivel $it", style = MaterialTheme.typography.bodySmall) }
+                        Row(
+                            Modifier.fillMaxWidth().padding(12.dp),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+                        ) {
+                            if (badge != null) {
+                                Image(
+                                    bitmap = badge,
+                                    contentDescription = "Insignia de ${specialty.name}",
+                                    modifier = Modifier.size(76.dp),
+                                    contentScale = ContentScale.Fit
+                                )
+                            } else {
+                                Text("Insignia no disponible", modifier = Modifier.size(76.dp),
+                                    style = MaterialTheme.typography.labelSmall)
+                            }
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                Text(specialty.name, fontWeight = FontWeight.SemiBold)
+                                Text("${specialty.code} · ${specialty.category}", style = MaterialTheme.typography.bodySmall)
+                            }
                         }
                     }
                 }
