@@ -569,21 +569,53 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
     suspend fun fetchPendingSpecialtyRequests(): List<AdminSpecialtyRequestRecord> = withContext(Dispatchers.IO) {
         val session = store.read() ?: throw IllegalStateException("La sesión ya no está disponible.")
         check(!store.isOfflineMode()) { "La revisión de solicitudes requiere conexión." }
-        val result = request("/rest/v1/rpc/list_pending_specialty_requests", "POST", JSONObject(), session.accessToken)
-        if (result.code !in 200..299) {
-            throw IllegalStateException(result.body.optString("message").ifBlank { "No se pudieron cargar las solicitudes pendientes." })
-        }
+        if (!isOfficialWebAdmin(session.accessToken)) return@withContext emptyList()
+
+        val result = request(
+            "/rest/v1/specialty_requests?select=id,user_id,specialty_id,status,submitted_at&status=eq.pending&order=submitted_at.desc&limit=500",
+            "GET", JSONObject(), session.accessToken
+        )
+        if (result.code !in 200..299) throw IllegalStateException("No se pudieron cargar las solicitudes pendientes.")
         val rows = org.json.JSONArray(result.raw)
+        if (rows.length() == 0) return@withContext emptyList()
+
+        val userIds = (0 until rows.length()).map { rows.getJSONObject(it).getString("user_id") }.distinct()
+        val specialtyIds = (0 until rows.length()).map { rows.getJSONObject(it).getLong("specialty_id") }.distinct()
+        val usersResult = request(
+            "/rest/v1/user_access?select=user_id,username,public_name,display_name&user_id=in.(${userIds.joinToString(",")})",
+            "GET", JSONObject(), session.accessToken
+        )
+        val specialtiesResult = request(
+            "/rest/v1/specialties?select=id,name,category:specialty_categories(name)&id=in.(${specialtyIds.joinToString(",")})",
+            "GET", JSONObject(), session.accessToken
+        )
+        if (usersResult.code !in 200..299 || specialtiesResult.code !in 200..299) {
+            throw IllegalStateException("No se pudieron cargar los datos de solicitantes y especialidades.")
+        }
+        val users = org.json.JSONArray(usersResult.raw)
+        val usersById = (0 until users.length()).associate { index ->
+            val row = users.getJSONObject(index)
+            row.getString("user_id") to row.optString("username")
+        }
+        val specialties = org.json.JSONArray(specialtiesResult.raw)
+        val specialtiesById = (0 until specialties.length()).associate { index ->
+            val row = specialties.getJSONObject(index)
+            val category = row.optJSONObject("category")?.optString("name").orEmpty()
+            row.getLong("id") to (row.optString("name") to category)
+        }
         List(rows.length()) { index ->
             val row = rows.getJSONObject(index)
+            val userId = row.getString("user_id")
+            val specialtyId = row.getLong("specialty_id")
+            val specialty = specialtiesById[specialtyId]
             AdminSpecialtyRequestRecord(
-                requestId = row.getLong("request_id"),
-                userId = row.getString("user_id"),
-                username = row.optString("username"),
-                displayName = row.optString("display_name"),
-                specialtyId = row.getLong("specialty_id"),
-                specialtyName = row.optString("specialty_name"),
-                categoryName = row.optString("category_name"),
+                requestId = row.getLong("id"),
+                userId = userId,
+                username = usersById[userId].orEmpty(),
+                displayName = usersById[userId].orEmpty(),
+                specialtyId = specialtyId,
+                specialtyName = specialty?.first.orEmpty(),
+                categoryName = specialty?.second.orEmpty(),
                 submittedAt = row.optString("submitted_at")
             )
         }
@@ -646,43 +678,46 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
         org.json.JSONArray(result.raw)
     }
 
-    suspend fun reviewRegistration(userId: String, status: String, reviewNote: String? = null, privateNote: String? = null) = withContext(Dispatchers.IO) {
-        require(status == "approved" || status == "rejected") { "Estado de registro no válido." }
-        if (status == "rejected") require(reviewNote.orEmpty().trim().length >= 3) { "El motivo de rechazo es obligatorio." }
-        val session = store.read() ?: throw IllegalStateException("La sesión ya no está disponible.")
-        check(!store.isOfflineMode()) { "La revisión de registros requiere conexión." }
-        val body = JSONObject().put("p_user_id", userId).put("p_status", status)
-            .put("p_review_note", reviewNote?.trim() ?: JSONObject.NULL)
-            .put("p_private_note", privateNote?.trim() ?: JSONObject.NULL)
-        val result = request("/rest/v1/rpc/review_user_access_v2", "POST", body, session.accessToken)
-        if (result.code !in 200..299) {
-            throw IllegalStateException(result.body.optString("message").ifBlank {
-                result.body.optString("details").ifBlank { "No se pudo procesar el registro." }
-            })
+    suspend fun reviewRegistration(userId: String, status: String, reviewNote: String? = null, privateNote: String? = null) =
+        withContext(Dispatchers.IO) {
+            require(status == "approved" || status == "rejected") { "Estado de registro no válido." }
+            val session = store.read() ?: throw IllegalStateException("La sesión ya no está disponible.")
+            check(!store.isOfflineMode()) { "La revisión de registros requiere conexión." }
+            if (!isOfficialWebAdmin(session.accessToken)) throw IllegalStateException("No autorizado.")
+            val result = request(
+                "/rest/v1/rpc/review_user_access",
+                "POST",
+                JSONObject().put("p_user_id", userId).put("p_status", status),
+                session.accessToken
+            )
+            if (result.code !in 200..299) {
+                throw IllegalStateException(result.body.optString("message").ifBlank {
+                    result.body.optString("details").ifBlank { "No se pudo procesar el registro." }
+                })
+            }
         }
-    }
 
     suspend fun reviewRegistrationsBatch(userIds: List<String>, status: String, reviewNote: String? = null, privateNote: String? = null) =
         withContext(Dispatchers.IO) {
             require(userIds.isNotEmpty() && userIds.size <= 100) { "Selecciona entre 1 y 100 registros." }
             require(status == "approved" || status == "rejected") { "Decisión no válida." }
-            if (status == "rejected") require(reviewNote.orEmpty().trim().length >= 3) { "El motivo de rechazo es obligatorio." }
             val session = store.read() ?: throw IllegalStateException("La sesión ya no está disponible.")
             check(!store.isOfflineMode()) { "La revisión de registros requiere conexión." }
-            val reviews = org.json.JSONArray()
-            userIds.distinct().forEach { id ->
-                reviews.put(JSONObject().put("user_id", id).put("status", status)
-                    .put("review_note", reviewNote?.trim() ?: JSONObject.NULL)
-                    .put("private_note", privateNote?.trim() ?: JSONObject.NULL))
+            if (!isOfficialWebAdmin(session.accessToken)) throw IllegalStateException("No autorizado.")
+            for (userId in userIds.distinct()) {
+                val result = request(
+                    "/rest/v1/rpc/review_user_access",
+                    "POST",
+                    JSONObject().put("p_user_id", userId).put("p_status", status),
+                    session.accessToken
+                )
+                if (result.code !in 200..299) {
+                    throw IllegalStateException(result.body.optString("message").ifBlank {
+                        result.body.optString("details").ifBlank { "No se pudo revisar el registro $userId." }
+                    })
+                }
             }
-            val result = request("/rest/v1/rpc/review_user_access_batch", "POST",
-                JSONObject().put("p_reviews", reviews), session.accessToken)
-            if (result.code !in 200..299) throw IllegalStateException(result.body.optString("message").ifBlank {
-                result.body.optString("details").ifBlank { "No se pudo procesar el lote." }
-            })
         }
-
-
 
     suspend fun assignManagedUserRole(userId: String, role: String) = withContext(Dispatchers.IO) {
         require(role in setOf("USER", "VIEWER", "MODERATOR", "COMMUNICATIONS", "SPECIALTY_MANAGER", "OPERATIONS_ADMIN")) {
