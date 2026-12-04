@@ -211,7 +211,7 @@ internal fun AdminOperationsScreen(
                         OutlinedTextField(value = feedbackNote, onValueChange = { feedbackNote = it },
                             label = { Text("Nota administrativa privada") }, minLines = 2, enabled = !busy)
                     } else {
-                        Text("Esta acción tendrá efecto sobre los datos de desarrollo. Indica el motivo.")
+                        Text("Esta acción afectará los datos de la cuenta seleccionada. Indica el motivo.")
                         OutlinedTextField(value = actionReason, onValueChange = { actionReason = it },
                             label = { Text("Motivo obligatorio") }, minLines = 2, enabled = !busy)
                     }
