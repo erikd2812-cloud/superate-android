@@ -613,10 +613,7 @@ private fun AuthenticatedScreen(
     var showNotifications by rememberSaveable { mutableStateOf(false) }
     var showAppFeedback by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(openNotifications) {
-        if (openNotifications) {
-            showNotifications = true
-            onConsumeNotificationIntent()
-        }
+        if (openNotifications) onConsumeNotificationIntent()
     }
     var canManageUsers by remember { mutableStateOf(false) }
     var canReviewRegistrations by remember { mutableStateOf(false) }
@@ -680,25 +677,6 @@ private fun AuthenticatedScreen(
         accountLabel = runCatching { authService.fetchMyProfile().username }.getOrDefault("Tu cuenta").ifBlank { "Tu cuenta" }
     }
 
-    val pushConfigured = remember(application) { FirebaseApp.getApps(application).isNotEmpty() }
-    val notificationPermissionLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestPermission()
-    ) { /* Permission is optional; the in-app inbox remains available. */ }
-
-    LaunchedEffect(isOfflineSession, pushConfigured) {
-        if (!isOfflineSession && pushConfigured) {
-            runCatching {
-                FirebaseMessaging.getInstance().token.addOnSuccessListener { token ->
-                    scope.launch {
-                        runCatching {
-                            NotificationRemoteDataSource(authService).registerPushToken(token)
-                        }
-                    }
-                }
-            }
-        }
-    }
-
     LaunchedEffect(showGroupChat, isOfflineSession) {
         if (!showGroupChat && !isOfflineSession) {
             chatUnreadCount = runCatching {
@@ -706,16 +684,6 @@ private fun AuthenticatedScreen(
             }.getOrDefault(0L)
         } else if (isOfflineSession) {
             chatUnreadCount = 0L
-        }
-    }
-
-    LaunchedEffect(showNotifications, isOfflineSession) {
-        if (!showNotifications && !isOfflineSession) {
-            notificationUnreadCount = runCatching {
-                NotificationRemoteDataSource(authService).unreadCount()
-            }.getOrDefault(0)
-        } else if (isOfflineSession) {
-            notificationUnreadCount = 0
         }
     }
 
@@ -862,19 +830,9 @@ private fun AuthenticatedScreen(
                         onClick = { scope.launch { drawerState.close(); showMyAccount = true } }
                     )
                     NavigationDrawerItem(
-                        label = { Text(if (notificationUnreadCount > 0) "Notificaciones · ${notificationUnreadCount.coerceAtMost(99)}" else "Notificaciones") },
-                        selected = false,
-                        onClick = { scope.launch { drawerState.close(); showNotifications = true } }
-                    )
-                    NavigationDrawerItem(
                         label = { Text(if (chatUnreadCount > 0) "Chat grupal · ${chatUnreadCount.coerceAtMost(99)}" else "Chat grupal") },
                         selected = false,
                         onClick = { scope.launch { drawerState.close(); showGroupChat = true } }
-                    )
-                    NavigationDrawerItem(
-                        label = { Text("Enviar error o sugerencia") },
-                        selected = false,
-                        onClick = { scope.launch { drawerState.close(); showAppFeedback = true } }
                     )
                     NavigationDrawerItem(
                         label = { Text("Mis especialidades y solicitudes") },
