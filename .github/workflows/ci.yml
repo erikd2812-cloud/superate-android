@@ -138,24 +138,26 @@ jobs:
             exit 1
           fi
       - name: Run unit tests and build debug APK
-        run: gradle --no-daemon testDevelopmentDebugUnitTest assembleDevelopmentDebug assembleDevelopmentRelease
+        run: gradle --no-daemon testDevelopmentDebugUnitTest assembleDevelopmentDebug assembleDevelopmentRelease testProductionDebugUnitTest assembleProductionDebug assembleProductionRelease
 
-      - name: Verify signed release APK
+      - name: Verify signed release APKs
         if: steps.signing.outputs.configured == 'true'
         shell: bash
         run: |
           set -euo pipefail
-          APK="$(find app/build/outputs/apk/development/release -maxdepth 1 -name '*.apk' -print -quit)"
-          if [[ -z "$APK" ]]; then
-            echo "Release APK was not generated."
-            exit 1
-          fi
           APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
           if [[ -z "$APKSIGNER" ]]; then
             echo "Android apksigner was not found."
             exit 1
           fi
-          "$APKSIGNER" verify --verbose --print-certs "$APK"
+          for FLAVOR in development production; do
+            APK="$(find "app/build/outputs/apk/$FLAVOR/release" -maxdepth 1 -name '*.apk' -print -quit)"
+            if [[ -z "$APK" ]]; then
+              echo "Release APK for $FLAVOR was not generated."
+              exit 1
+            fi
+            "$APKSIGNER" verify --verbose --print-certs "$APK"
+          done
 
       - name: Upload debug APK artifact
         uses: actions/upload-artifact@v4
@@ -170,5 +172,21 @@ jobs:
         with:
           name: superate-release-apk
           path: app/build/outputs/apk/development/release/*.apk
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Upload production debug APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: superate-production-debug-apk
+          path: app/build/outputs/apk/production/debug/*.apk
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Upload production release APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: superate-production-release-apk
+          path: app/build/outputs/apk/production/release/*.apk
           if-no-files-found: error
           retention-days: 7
