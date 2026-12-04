@@ -43,6 +43,11 @@ internal object SupabaseWebContract {
         const val COMMUNITY_GET_MEMBERS = "community_get_members"
         const val COMMUNITY_MARK_CHAT_READ = "community_mark_chat_read"
         const val COMMUNITY_GET_UNREAD_COUNT = "community_get_unread_count"
+        const val COMMUNITY_CREATE_BADGE = "community_create_badge"
+        const val COMMUNITY_UPDATE_BADGE = "community_update_badge"
+        const val COMMUNITY_DELETE_BADGE = "community_delete_badge"
+        const val COMMUNITY_ASSIGN_BADGE = "community_assign_badge"
+        const val COMMUNITY_UNASSIGN_BADGE = "community_unassign_badge"
     }
 
     object Storage {
