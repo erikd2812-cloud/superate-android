@@ -418,15 +418,7 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
     }
 
 
-    suspend fun chatSessionCredentials(): ChatSessionCredentials = withContext(Dispatchers.IO) {
-        check(!store.isOfflineMode()) { "El chat requiere conexión con el servidor." }
-        var session = store.read() ?: throw IllegalStateException("La sesión ya no está disponible.")
-        if (session.expiresAtEpochSeconds <= System.currentTimeMillis() / 1000L + 60L) {
-            if (!restoreSessionOnline(session)) {
-                throw IllegalStateException("La sesión del chat caducó. Vuelve a iniciar sesión.")
-            }
-            session = store.read() ?: throw IllegalStateException("La sesión ya no está disponible.")
-        }
+    private fun requireActiveDeviceSession(session: StoredAuthSession) {
         val touched = request(
             "/rest/v1/rpc/touch_device_session",
             "POST",
@@ -437,6 +429,18 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
             if (touched.code == 401 || touched.code == 403) store.clear()
             throw IllegalStateException("La sesión de este dispositivo fue revocada o dejó de estar autorizada.")
         }
+    }
+
+    suspend fun chatSessionCredentials(): ChatSessionCredentials = withContext(Dispatchers.IO) {
+        check(!store.isOfflineMode()) { "El chat requiere conexión con el servidor." }
+        var session = store.read() ?: throw IllegalStateException("La sesión ya no está disponible.")
+        if (session.expiresAtEpochSeconds <= System.currentTimeMillis() / 1000L + 60L) {
+            if (!restoreSessionOnline(session)) {
+                throw IllegalStateException("La sesión del chat caducó. Vuelve a iniciar sesión.")
+            }
+            session = store.read() ?: throw IllegalStateException("La sesión ya no está disponible.")
+        }
+        requireActiveDeviceSession(session)
         ChatSessionCredentials(session.accessToken, session.userId)
     }
 
@@ -445,7 +449,8 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
     fun currentDeviceId(): String = store.deviceId()
 
     suspend fun fetchAccreditedSpecialtyIds(): Set<String> = withContext(Dispatchers.IO) {
-        val session = store.read() ?: throw IllegalStateException("La sesión ya no está disponible.")
+        val session = store.read() ?: throw IllegalStateException("La sesión ya no está disponible.") 
+        requireActiveDeviceSession(session)
         check(!store.isOfflineMode()) { "Conéctate para actualizar tus acreditaciones." }
         val result = request(
             "/rest/v1/specialty_requests?select=specialty_id&user_id=eq.${session.userId}&status=eq.approved&revoked_at=is.null",
@@ -463,7 +468,8 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
     }
 
     suspend fun fetchMySpecialtyRequests(): List<SpecialtyRequestRecord> = withContext(Dispatchers.IO) {
-        val session = store.read() ?: throw IllegalStateException("La sesión ya no está disponible.")
+        val session = store.read() ?: throw IllegalStateException("La sesión ya no está disponible.") 
+        requireActiveDeviceSession(session)
         check(!store.isOfflineMode()) { "Conéctate para consultar el historial del servidor." }
         val result = request(
             "/rest/v1/specialty_requests?select=id,specialty_id,status,submitted_at,reviewed_at,review_note&order=submitted_at.desc",
