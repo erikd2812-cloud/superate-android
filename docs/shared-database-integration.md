@@ -169,3 +169,11 @@ Artefactos de validación generados (no son todavía la distribución final):
 | Production release | `superate-production-release-apk` | `41293b97608dbaa9a279d235d56c77853bdaba9274cc68457bdd297ba5c11bc3` |
 
 Los artefactos de CI caducan el 11 de diciembre de 2026. La variante production compila con la URL oficial, pero su funcionamiento real contra el backend integrado aún no está validado porque las migraciones y Edge Functions no se han desplegado en producción.
+
+
+### Preservación de módulos Android
+
+- La comparación del árbol Kotlin de esta rama con su rama base de integración no encontró archivos de pantalla eliminados.
+- Se mantienen las pantallas de operaciones administrativas, permisos, estados de cuenta, perfiles de usuarios, registro, notificaciones y feedback, además de los módulos de operaciones internas.
+- Se eliminó un texto residual que describía las acciones administrativas como cambios sobre «datos de desarrollo»; el mensaje ahora es neutral y correcto en ambas variantes.
+- La cobertura estática de contratos verificó las 43 llamadas RPC del cliente Android contra funciones existentes o preparadas en el backend compartido.
