@@ -80,7 +80,7 @@ internal fun AdminDashboardScreen(
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Operaciones administrativas", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                    Text("Solicitudes, acreditaciones, chat, comunicaciones, sesiones, auditoría, informes, recursos y sugerencias.", style = MaterialTheme.typography.bodySmall)
+                    Text("Solicitudes de especialidades, historial de registros y chat comunitario.", style = MaterialTheme.typography.bodySmall)
                     Button(onClick = onOperations, modifier = Modifier.fillMaxWidth()) { Text("Abrir operaciones") }
                 }
             }
