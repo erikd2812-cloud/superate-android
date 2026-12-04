@@ -1198,10 +1198,31 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
             "UPDATED"
         }
 
-    suspend fun removeProfilePhoto(targetUserId: String): Unit {
-        throw IllegalStateException(
-            "Supérate Web no ofrece actualmente una operación autorizada para eliminar la foto activa. Puedes sustituirla por otra fotografía."
-        )
+    suspend fun removeProfilePhoto(targetUserId: String) = withContext(Dispatchers.IO) {
+        val session = store.read() ?: throw IllegalStateException("La sesión ya no está disponible.")
+        check(!store.isOfflineMode()) { "Necesitas conexión para eliminar la foto." }
+        val encodedId = URLEncoder.encode(targetUserId, "UTF-8")
+        val connection = (URL("$baseUrl/functions/v1/profile-photo?user_id=$encodedId").openConnection() as HttpURLConnection).apply {
+            requestMethod = "DELETE"
+            connectTimeout = 15000
+            readTimeout = 25000
+            setRequestProperty("apikey", anonKey)
+            setRequestProperty("Authorization", "Bearer ${session.accessToken}")
+        }
+        try {
+            val code = connection.responseCode
+            if (code !in 200..299) {
+                val detail = connection.errorStream?.bufferedReader()?.use { it.readText() }.orEmpty()
+                val serverCode = runCatching { JSONObject(detail).optString("error") }.getOrNull().orEmpty()
+                val message = when (serverCode) {
+                    "PHOTO_CHANGE_COOLDOWN" -> "Solo puedes cambiar o eliminar tu foto una vez cada 30 días."
+                    else -> "No se pudo eliminar la foto de perfil ($serverCode)."
+                }
+                throw IllegalStateException(message)
+            }
+        } finally {
+            connection.disconnect()
+        }
     }
 
     suspend fun fetchAdminOperationList(rpcName: String, limit: Int = 200): org.json.JSONArray = withContext(Dispatchers.IO) {
