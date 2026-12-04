@@ -16,6 +16,7 @@ import java.net.URLEncoder
 import java.util.UUID
 
 private const val EMAIL_CONFIRMATION_REDIRECT = "superate://auth?flow=confirmation"
+private const val PASSWORD_RECOVERY_REDIRECT = "superate://auth?flow=recovery"
 
 data class SpecialtyRequestRecord(
     val id: Long,
@@ -233,10 +234,20 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
     }
 
     suspend fun login(username: String, password: String): String = withContext(Dispatchers.IO) {
-        val body = JSONObject()
-            .put("username", username.trim().lowercase())
-            .put("password", password)
-        val login = request("/functions/v1/username-login", "POST", body, null)
+        val identifier = username.trim()
+        val login = if (identifier.contains("@")) {
+            request(
+                "/auth/v1/token?grant_type=password",
+                "POST",
+                JSONObject().put("email", identifier.lowercase()).put("password", password),
+                null
+            )
+        } else {
+            val body = JSONObject()
+                .put("username", identifier.lowercase())
+                .put("password", password)
+            request("/functions/v1/username-login", "POST", body, null)
+        }
         if (login.code !in 200..299) {
             throw IllegalStateException(
                 when (login.code) {
@@ -321,22 +332,24 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
     }
 
     suspend fun recover(identifier: String): String = withContext(Dispatchers.IO) {
+        val email = identifier.trim().lowercase()
+        require(email.contains("@") && email.contains(".")) {
+            "La recuperación oficial de Supérate Web requiere el correo electrónico de la cuenta."
+        }
+        val redirect = URLEncoder.encode(PASSWORD_RECOVERY_REDIRECT, "UTF-8")
         val result = request(
-            "/functions/v1/username-recovery",
+            "/auth/v1/recover?redirect_to=$redirect",
             "POST",
-            JSONObject().put("identifier", identifier.trim()),
+            JSONObject().put("email", email),
             null
         )
         if (result.code !in 200..299) {
             throw IllegalStateException(
                 if (result.code == 429) "Has realizado demasiados intentos. Espera un momento."
-                else "No fue posible procesar la solicitud ahora. Inténtalo más tarde."
+                else "No fue posible enviar el correo de recuperación. Comprueba la dirección e inténtalo más tarde."
             )
         }
-        result.body.optString(
-            "message",
-            "Si la cuenta existe y está habilitada, recibirás instrucciones para recuperar el acceso."
-        )
+        "Si el correo corresponde a una cuenta, recibirás instrucciones para recuperar el acceso."
     }
 
 
