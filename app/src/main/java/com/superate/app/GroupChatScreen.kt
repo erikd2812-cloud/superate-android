@@ -13,7 +13,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -66,7 +65,6 @@ fun GroupChatScreen(
     val scope = rememberCoroutineScope()
     val listState = rememberLazyListState()
     var draft by rememberSaveable { mutableStateOf("") }
-    var announcementDraft by rememberSaveable { mutableStateOf(false) }
     var pendingSendRequestId by rememberSaveable { mutableStateOf<String?>(null) }
     var pendingSendFingerprint by rememberSaveable { mutableStateOf<String?>(null) }
     var replyingTo by remember { mutableStateOf<ChatMessage?>(null) }
@@ -219,7 +217,6 @@ fun GroupChatScreen(
                         editingMessage = message
                         replyingTo = null
                         draft = message.body.orEmpty()
-                        announcementDraft = false
                     },
                     onDelete = { runAction { repository.delete(message.id) } },
                     onReact = { emoji -> runAction { repository.react(message.id, emoji) } },
@@ -280,16 +277,6 @@ fun GroupChatScreen(
             label = { Text(if (editingMessage == null) "Escribe un mensaje" else "Editar mensaje") },
             maxLines = 4
         )
-        if (canModerate && editingMessage == null) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Checkbox(
-                    checked = announcementDraft,
-                    onCheckedChange = { announcementDraft = it },
-                    enabled = !busy && !isOfflineSession
-                )
-                Text("Publicar como comunicado")
-            }
-        }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             Button(
                 onClick = {
@@ -300,7 +287,7 @@ fun GroupChatScreen(
                         val normalizedBody = normalized.getOrThrow()
                         val editTarget = editingMessage
                         val replyId = replyingTo?.id
-                        val fingerprint = "${replyId ?: ""}|$announcementDraft|$normalizedBody"
+                        val fingerprint = "${replyId ?: ""}|$normalizedBody"
                         val requestId = if (editTarget == null) {
                             if (pendingSendFingerprint == fingerprint) pendingSendRequestId
                                 ?: UUID.randomUUID().toString().also {
@@ -316,12 +303,11 @@ fun GroupChatScreen(
                             if (editTarget != null) {
                                 repository.edit(editTarget.id, normalizedBody)
                             } else {
-                                repository.send(normalizedBody, replyId, requestId!!, announcementDraft)
+                                repository.send(normalizedBody, replyId, requestId!!)
                                 pendingSendRequestId = null
                                 pendingSendFingerprint = null
                             }
                             draft = ""
-                            announcementDraft = false
                             editingMessage = null
                             replyingTo = null
                             scrollToBottomAfterUpdate = true
@@ -405,8 +391,8 @@ private fun ChatMessageCard(
                 }
                 if (canModerate && !message.isDeleted) {
                     TextButton(onClick = onPin, enabled = !busy) { Text(if (message.isPinned) "Desfijar" else "Fijar") }
-                    TextButton(onClick = onAnnouncement, enabled = false) {
-                        Text("Comunicado solo al enviar")
+                    TextButton(onClick = onAnnouncement, enabled = !busy) {
+                        Text(if (message.isAnnouncement) "Quitar comunicado" else "Comunicado")
                     }
                     if (!ownMessage && !message.authorIsAdmin) {
                         TextButton(onClick = onMute, enabled = !busy) { Text("Silenciar 24 h") }
