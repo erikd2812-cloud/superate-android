@@ -17,6 +17,7 @@ on:
       - feat/phase-4-5-visual-identity
       - fix/phase-4-5-authenticated-home-navigation
       - integration/block-11-phase-2-web-contract
+      - integration/shared-database-full-feature-preservation
   pull_request:
     branches:
       - main
@@ -137,7 +138,7 @@ jobs:
             exit 1
           fi
       - name: Run unit tests and build debug APK
-        run: gradle --no-daemon testDebugUnitTest assembleDebug assembleRelease
+        run: gradle --no-daemon testDevelopmentDebugUnitTest assembleDevelopmentDebug assembleDevelopmentRelease
 
       - name: Verify signed release APK
         if: steps.signing.outputs.configured == 'true'
