@@ -42,6 +42,16 @@ internal fun AdminUserProfilesScreen(
     var detailLoading by remember { mutableStateOf(false) }
     var detailError by remember { mutableStateOf<String?>(null) }
     var showEdit by remember { mutableStateOf(false) }
+    var actorRole by remember { mutableStateOf("USER") }
+    var actorUserId by remember { mutableStateOf("") }
+    var profileStatusTarget by remember { mutableStateOf<String?>(null) }
+    var accreditationToRevoke by remember { mutableStateOf<JSONObject?>(null) }
+    var accreditationRevokeReason by remember { mutableStateOf("") }
+    var profileStatusReason by remember { mutableStateOf("") }
+    var profileSuspendedUntil by remember { mutableStateOf("") }
+    var showRoleEdit by remember { mutableStateOf(false) }
+    var roleSelection by remember { mutableStateOf("USER") }
+    var roleMenuExpanded by remember { mutableStateOf(false) }
     var editName by remember { mutableStateOf("") }
     var editBirthDate by remember { mutableStateOf("") }
     var editCountryCode by remember { mutableStateOf("") }
@@ -74,6 +84,9 @@ internal fun AdminUserProfilesScreen(
         try {
             permission = authService.fetchUserManagementPermissionLevel()
             if (permission == 0) throw IllegalStateException("No tienes permiso para gestionar usuarios.")
+            val actorProfile = authService.fetchMyProfile()
+            actorRole = actorProfile.adminRole
+            actorUserId = actorProfile.userId
             users = authService.fetchManagedUsers()
         } catch (cancelled: CancellationException) {
             throw cancelled
@@ -177,6 +190,20 @@ internal fun AdminUserProfilesScreen(
                     }
                     Text(user.displayName, fontWeight = FontWeight.SemiBold)
                     Text("@${user.username}")
+                    if (permission >= 2 && user.adminRole != "PRIMARY_ADMIN" && user.userId != actorUserId &&
+                        (user.adminRole != "OPERATIONS_ADMIN" || actorRole == "PRIMARY_ADMIN")) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            if (user.status == "approved") {
+                                TextButton(onClick = { profileStatusReason = ""; profileSuspendedUntil = ""; profileStatusTarget = "suspended" }) { Text("Suspender") }
+                                TextButton(onClick = { profileStatusReason = ""; profileStatusTarget = "blocked" }) { Text("Bloquear") }
+                            } else if (user.status in setOf("suspended", "blocked")) {
+                                TextButton(onClick = { profileStatusReason = ""; profileStatusTarget = "approved" }) { Text("Reactivar") }
+                            }
+                            if (permission >= 3 && user.status == "approved" && (user.adminRole != "OPERATIONS_ADMIN" || actorRole == "PRIMARY_ADMIN")) {
+                                TextButton(onClick = { roleSelection = user.adminRole; showRoleEdit = true }) { Text("Cambiar rol") }
+                            }
+                        }
+                    }
                     if (permission >= 2) {
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             TextButton(onClick = {
@@ -187,13 +214,21 @@ internal fun AdminUserProfilesScreen(
                                 editPhone = profile?.optString("phone_number").orEmpty().takeUnless { it == "null" }.orEmpty()
                                 showEdit = true
                             }) { Text("Editar datos") }
-                            Text("El historial administrativo detallado no está disponible en Supérate Web.", style = MaterialTheme.typography.bodySmall)
+                            TextButton(onClick = {
+                                auditLoading = true
+                                auditError = null
+                                scope.launch {
+                                    try { auditHistory = authService.fetchAdminUserAuditHistory(user.userId) }
+                                    catch (failure: Exception) { auditError = failure.message ?: "No se pudo cargar el historial." }
+                                    finally { auditLoading = false }
+                                }
+                            }) { Text("Historial administrativo") }
                         }
                     }
                     if (user.email.isNotBlank()) Text(user.email)
                     Text("Estado: ${user.status}")
-                    Text("Rol: ${if (user.adminRole == "PRIMARY_ADMIN") "Administrador" else "Usuario"}")
-                    if (detailLoading) Text("Cargando datos de cuenta e historial de especialidades…")
+                    Text("Rol: ${user.adminRole}")
+                    if (detailLoading) Text("Cargando actividad, especialidades y dispositivos…")
                     detailError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                     detail?.let { data ->
                         val profile = data.optJSONObject("user")
@@ -217,6 +252,12 @@ internal fun AdminUserProfilesScreen(
                                     Text(if (revoked) "Revocada" else "Acreditada", style = MaterialTheme.typography.bodySmall,
                                         color = if (revoked) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
                                 }
+                                if (!revoked && actorRole == "PRIMARY_ADMIN" && (user.userId == actorUserId || user.adminRole == "USER")) {
+                                    TextButton(onClick = {
+                                        accreditationRevokeReason = ""
+                                        accreditationToRevoke = JSONObject(item.toString())
+                                    }) { Text("Eliminar", color = MaterialTheme.colorScheme.error) }
+                                }
                             }
                         }
                         Text("Historial de solicitudes", fontWeight = FontWeight.SemiBold)
@@ -227,8 +268,14 @@ internal fun AdminUserProfilesScreen(
                             Text("• ${item.optString("specialty_name")} · ${item.optString("status")} · ${item.optString("submitted_at").take(10)}")
                             item.optString("review_note").takeIf { it.isNotBlank() && it != "null" }?.let { Text("   Observación: $it", style = MaterialTheme.typography.bodySmall) }
                         }
-                        Text("Sesiones y dispositivos", fontWeight = FontWeight.SemiBold)
-                        Text("Supérate Web no ofrece actualmente gestión de dispositivos ni historial de sesiones.")
+                        Text("Dispositivos y sesiones", fontWeight = FontWeight.SemiBold)
+                        val sessions = data.optJSONArray("sessions")
+                        if (sessions == null || sessions.length() == 0) Text("Sin sesiones registradas.")
+                        else for (i in 0 until sessions.length()) {
+                            val item = sessions.optJSONObject(i) ?: continue
+                            val revoked = item.optString("revoked_at").let { it.isNotBlank() && it != "null" }
+                            Text("• ${item.optString("device_label")} · ${if (revoked) "Revocada" else "Activa"} · última actividad ${item.optString("last_seen_at").replace("T", " ").take(16)}")
+                        }
                         auditError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                         if (auditLoading) Text("Cargando historial administrativo…")
                         auditHistory?.let { history ->
@@ -246,6 +293,138 @@ internal fun AdminUserProfilesScreen(
                 }
             },
             confirmButton = { TextButton(onClick = { selected = null; detailPhoto = null; detail = null }) { Text("Cerrar") } }
+        )
+    }
+
+    val revokeTarget = accreditationToRevoke
+    val revokeUser = selected
+    if (revokeTarget != null && revokeUser != null) {
+        AlertDialog(
+            onDismissRequest = { if (!busy) accreditationToRevoke = null },
+            title = { Text("Retirar acreditación") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Cuenta: @${revokeUser.username}")
+                    Text("Especialidad: ${revokeTarget.optString("specialty_name")}")
+                    Text("Esta acción quitará la acreditación activa, pero conservará el registro en el historial administrativo.")
+                    OutlinedTextField(
+                        value = accreditationRevokeReason,
+                        onValueChange = { if (it.length <= 500) accreditationRevokeReason = it },
+                        label = { Text("Motivo obligatorio") },
+                        minLines = 3,
+                        enabled = !busy
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = !busy && accreditationRevokeReason.trim().length >= 3,
+                    onClick = {
+                        busy = true
+                        scope.launch {
+                            try {
+                                authService.revokeAdminAccreditation(
+                                    revokeTarget.optString("id"),
+                                    accreditationRevokeReason
+                                )
+                                detail = authService.fetchAdminUserProfileDetail(revokeUser.userId)
+                                auditHistory = null
+                                notice = "Acreditación retirada y operación registrada en el historial administrativo."
+                                accreditationToRevoke = null
+                            } catch (failure: Exception) {
+                                error = failure.message ?: "No se pudo retirar la acreditación."
+                            } finally {
+                                busy = false
+                            }
+                        }
+                    }
+                ) { Text(if (busy) "Procesando…" else "Confirmar eliminación") }
+            },
+            dismissButton = {
+                TextButton(enabled = !busy, onClick = { accreditationToRevoke = null }) { Text("Cancelar") }
+            }
+        )
+    }
+
+    if (profileStatusTarget != null && selected != null) {
+        val targetStatus = profileStatusTarget!!
+        val restoring = targetStatus == "approved"
+        AlertDialog(
+            onDismissRequest = { if (!busy) profileStatusTarget = null },
+            title = { Text(when (targetStatus) { "suspended" -> "Suspender cuenta"; "blocked" -> "Bloquear cuenta"; else -> "Reactivar cuenta" }) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Cuenta: @${selected!!.username}")
+                    if (!restoring) {
+                        if (targetStatus == "suspended") OutlinedTextField(
+                            value = profileSuspendedUntil,
+                            onValueChange = { if (it.length <= 20) profileSuspendedUntil = it },
+                            label = { Text("Finalización UTC (opcional)") },
+                            supportingText = { Text("AAAA-MM-DDTHH:MM:SSZ; vacío = indefinida") }, singleLine = true
+                        )
+                        OutlinedTextField(value = profileStatusReason,
+                            onValueChange = { if (it.length <= 500) profileStatusReason = it },
+                            label = { Text("Motivo obligatorio") }, minLines = 3)
+                    } else Text("Se reactivará la cuenta. Las sesiones revocadas no se restauran.")
+                }
+            },
+            confirmButton = {
+                TextButton(enabled = !busy && (restoring || profileStatusReason.trim().length >= 3), onClick = {
+                    busy = true
+                    scope.launch {
+                        try {
+                            authService.setManagedUserStatus(selected!!.userId,targetStatus,profileStatusReason,
+                                profileSuspendedUntil.trim().takeIf { targetStatus == "suspended" && it.isNotBlank() })
+                            profileStatusTarget = null
+                            notice = "Estado actualizado desde la ficha y registrado en auditoría."
+                            users = authService.fetchManagedUsers()
+                            detail = authService.fetchAdminUserProfileDetail(selected!!.userId)
+                            selected = users.firstOrNull { it.userId == selected!!.userId } ?: selected
+                        } catch (failure: Exception) { error = failure.message ?: "No se pudo cambiar el estado." }
+                        finally { busy = false }
+                    }
+                }) { Text(if (busy) "Procesando…" else "Confirmar") }
+            },
+            dismissButton = { TextButton(enabled = !busy,onClick = { profileStatusTarget = null }) { Text("Cancelar") } }
+        )
+    }
+
+    if (showRoleEdit && selected != null) {
+        val roleOptions = if (actorRole == "PRIMARY_ADMIN")
+            listOf("USER","VIEWER","MODERATOR","COMMUNICATIONS","SPECIALTY_MANAGER","OPERATIONS_ADMIN")
+        else listOf("USER","VIEWER","MODERATOR","COMMUNICATIONS","SPECIALTY_MANAGER")
+        AlertDialog(
+            onDismissRequest = { if (!busy) showRoleEdit = false },
+            title = { Text("Cambiar rol administrativo") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Cuenta: @${selected!!.username}")
+                    androidx.compose.foundation.layout.Box {
+                        OutlinedButton(onClick = { roleMenuExpanded = true }) { Text(roleSelection) }
+                        DropdownMenu(expanded = roleMenuExpanded,onDismissRequest = { roleMenuExpanded = false }) {
+                            roleOptions.forEach { role -> DropdownMenuItem(text = { Text(role) },onClick = { roleSelection = role; roleMenuExpanded = false }) }
+                        }
+                    }
+                    Text("El servidor impedirá elevar privilegios o modificar cuentas protegidas.")
+                }
+            },
+            confirmButton = {
+                TextButton(enabled = !busy && roleSelection != selected!!.adminRole, onClick = {
+                    busy = true
+                    scope.launch {
+                        try {
+                            authService.assignManagedUserRole(selected!!.userId,roleSelection)
+                            showRoleEdit = false
+                            notice = "Rol actualizado desde la ficha y registrado en auditoría."
+                            users = authService.fetchManagedUsers()
+                            detail = authService.fetchAdminUserProfileDetail(selected!!.userId)
+                            selected = users.firstOrNull { it.userId == selected!!.userId } ?: selected
+                        } catch (failure: Exception) { error = failure.message ?: "No se pudo cambiar el rol." }
+                        finally { busy = false }
+                    }
+                }) { Text(if (busy) "Guardando…" else "Guardar rol") }
+            },
+            dismissButton = { TextButton(enabled = !busy,onClick = { showRoleEdit = false }) { Text("Cancelar") } }
         )
     }
 
@@ -275,7 +454,7 @@ internal fun AdminUserProfilesScreen(
                         try {
                             authService.updateManagedUserProfile(user.userId, editName, editBirthDate, editCountryCode, editPhone)
                             showEdit = false
-                            notice = "Datos actualizados."
+                            notice = "Datos actualizados y acción registrada en auditoría."
                             users = authService.fetchManagedUsers()
                             detail = authService.fetchAdminUserProfileDetail(user.userId)
                             selected = users.firstOrNull { it.userId == user.userId } ?: user.copy(displayName = editName.trim())
