@@ -95,7 +95,7 @@ internal fun AdminUserProfilesScreen(
 
     LaunchedEffect(Unit) { refresh() }
 
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         val target = targetUserId
         if (uri != null && target != null) {
             scope.launch {
@@ -183,7 +183,7 @@ internal fun AdminUserProfilesScreen(
                         },
                         onChangePhoto = {
                             targetUserId = user.userId
-                            picker.launch("image/*")
+                            picker.launch(arrayOf("image/*"))
                         }
                     )
                 }
