@@ -34,7 +34,7 @@ internal fun AuthenticatedHomeScreen(
     isOfflineSession: Boolean, canOpenAdmin: Boolean,
     onOpenDrawer: () -> Unit, onOpenCompleted: () -> Unit, onOpenChat: () -> Unit, onOpenAccount: () -> Unit,
     onOpenRequests: () -> Unit, onOpenNotifications: () -> Unit,
-    onOpenAdmin: () -> Unit, onOpenSettings: () -> Unit, onLogout: () -> Unit
+    onOpenAdmin: () -> Unit, onOpenFeedback: () -> Unit, onOpenSettings: () -> Unit, onLogout: () -> Unit
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
@@ -73,6 +73,7 @@ internal fun AuthenticatedHomeScreen(
                     DropdownMenuItem(text = { Text("Solicitudes") }, onClick = { menuExpanded = false; onOpenRequests() })
                     DropdownMenuItem(text = { Text(if (unreadNotifications > 0) "Notificaciones · " + unreadNotifications.coerceAtMost(99) else "Notificaciones") }, onClick = { menuExpanded = false; onOpenNotifications() })
                     if (canOpenAdmin) DropdownMenuItem(text = { Text("Panel administrativo") }, onClick = { menuExpanded = false; onOpenAdmin() })
+                    DropdownMenuItem(text = { Text("Enviar comentario") }, onClick = { menuExpanded = false; onOpenFeedback() })
                     DropdownMenuItem(text = { Text("Configuración") }, onClick = { menuExpanded = false; onOpenSettings() })
                 }
             }
