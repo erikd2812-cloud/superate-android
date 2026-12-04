@@ -414,17 +414,18 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
         val session = store.read() ?: throw IllegalStateException("La sesión ya no está disponible.")
         check(!store.isOfflineMode()) { "Conéctate para actualizar tus acreditaciones." }
         val result = request(
-            "/rest/v1/specialty_accreditations?select=specialty_id&revoked_at=is.null",
+            "/rest/v1/specialty_requests?select=specialty_id&user_id=eq.${session.userId}&status=eq.approved",
             "GET", JSONObject(), session.accessToken
         )
         if (result.code !in 200..299) {
             throw IllegalStateException("No se pudieron consultar tus acreditaciones.")
         }
         val rows = org.json.JSONArray(result.raw)
-        val ids = buildSet {
-            for (index in 0 until rows.length()) add(rows.getJSONObject(index).getLong("specialty_id").toString())
+        buildSet {
+            for (index in 0 until rows.length()) {
+                add(rows.getJSONObject(index).getLong("specialty_id").toString())
+            }
         }
-        ids
     }
 
     suspend fun fetchMySpecialtyRequests(): List<SpecialtyRequestRecord> = withContext(Dispatchers.IO) {
@@ -460,20 +461,28 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
         }
         val session = store.read() ?: throw IllegalStateException("La sesión ya no está disponible.")
         check(!store.isOfflineMode()) { "Las solicitudes se enviarán cuando recuperes la conexión." }
-        val result = request(
-            "/rest/v1/rpc/submit_specialty_requests",
-            "POST",
-            JSONObject().put("p_specialty_ids", org.json.JSONArray(specialtyIds)),
-            session.accessToken
-        )
-        if (result.code !in 200..299) {
-            val serverMessage = result.body.optString("message")
-                .ifBlank { result.body.optString("details") }
-                .ifBlank { "El servidor rechazó la solicitud." }
-            throw IllegalStateException(serverMessage)
+
+        // Supérate Web expone una RPC por especialidad, no una RPC de lote.
+        // Cada operación conserva la validación de prerrequisitos y duplicados del servidor.
+        val submittedIds = mutableListOf<Long>()
+        for (specialtyId in specialtyIds) {
+            val result = request(
+                "/rest/v1/rpc/submit_specialty_request",
+                "POST",
+                JSONObject().put("p_specialty_id", specialtyId),
+                session.accessToken
+            )
+            if (result.code !in 200..299) {
+                val serverMessage = result.body.optString("message")
+                    .ifBlank { result.body.optString("details") }
+                    .ifBlank { "El servidor rechazó la solicitud de la especialidad $specialtyId." }
+                throw IllegalStateException(serverMessage)
+            }
+            val requestId = result.raw.trim().trim('"').toLongOrNull()
+                ?: throw IllegalStateException("El servidor no devolvió el identificador de la solicitud.")
+            submittedIds += requestId
         }
-        val ids = org.json.JSONArray(result.raw)
-        List(ids.length()) { index -> ids.getLong(index) }
+        submittedIds
     }
 
 
