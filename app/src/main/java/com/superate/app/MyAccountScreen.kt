@@ -2,6 +2,7 @@ package com.superate.app
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
@@ -33,6 +34,7 @@ internal fun MyAccountScreen(
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var notice by remember { mutableStateOf<String?>(null) }
+    var pendingPhotoUri by remember { mutableStateOf<Uri?>(null) }
 
     suspend fun refresh() {
         busy = true
@@ -54,27 +56,7 @@ internal fun MyAccountScreen(
     LaunchedEffect(Unit) { refresh() }
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) {
-            scope.launch {
-                busy = true
-                error = null
-                notice = null
-                try {
-                    val photoBytes = readProfilePhotoBytes(context.contentResolver, uri)
-                    val result = authService.uploadProfilePhoto(
-                        profile?.userId ?: throw IllegalStateException("No se ha cargado tu cuenta."),
-                        photoBytes,
-                        "image/jpeg"
-                    )
-                    refresh()
-                    notice = if (result == "UNCHANGED") "La imagen ya era tu foto actual; no se consumió el cambio." else "Foto de perfil actualizada."
-                } catch (failure: Exception) {
-                    error = failure.message ?: "No se pudo actualizar la foto."
-                } finally {
-                    busy = false
-                }
-            }
-        }
+        if (uri != null) pendingPhotoUri = uri
     }
 
     Column(
@@ -137,6 +119,34 @@ internal fun MyAccountScreen(
         notice?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
         error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
     }
+    pendingPhotoUri?.let { selectedUri ->
+        ProfilePhotoEditorDialog(
+            uri = selectedUri,
+            onDismiss = { pendingPhotoUri = null },
+            onSave = { photoBytes ->
+                pendingPhotoUri = null
+                scope.launch {
+                    busy = true
+                    error = null
+                    notice = null
+                    try {
+                        val result = authService.uploadProfilePhoto(
+                            profile?.userId ?: throw IllegalStateException("No se ha cargado tu cuenta."),
+                            photoBytes,
+                            "image/jpeg"
+                        )
+                        refresh()
+                        notice = if (result == "UNCHANGED") "La imagen ya era tu foto actual; no se consumió el cambio." else "Foto de perfil actualizada."
+                    } catch (failure: Exception) {
+                        error = failure.message ?: "No se pudo actualizar la foto."
+                    } finally {
+                        busy = false
+                    }
+                }
+            }
+        )
+    }
+
 }
 
 @Composable
