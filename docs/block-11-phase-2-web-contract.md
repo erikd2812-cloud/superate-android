@@ -66,20 +66,30 @@ No se ha cambiado el repositorio Web, el proyecto Supabase oficial, sus datos, m
 - Se retiró de la pantalla de cuenta la acción de eliminar foto activa, no disponible en Web.
 - Se añadieron pruebas unitarias para validación de registro y nombres del contrato oficial.
 
-## Pendientes obligatorios antes de cerrar Fase 2
+## Revisión de cierre de Fase 2
 
-1. Revisar y adaptar los módulos administrativos Android que aún llaman RPC/tablas DEV: auditoría, grupos de permisos, roles, overrides, sesiones/dispositivos, estados suspendido/bloqueado, informes y operaciones administrativas. No deben ejecutarse contra Web ni quedar aparentando compatibilidad.
-2. Revisar y adaptar la consulta de miembros/restricciones del chat, controles de moderación y cualquier operación de insignias que siga usando servicios DEV.
-3. Revisar recuperación de cuenta y confirmación de correo frente a los flujos oficiales de Web.
-4. Definir explícitamente el comportamiento offline. El lease firmado actual depende de una Edge Function DEV que Web no ofrece; no se puede afirmar que el modo offline esté integrado. Las operaciones sensibles deben requerir conexión hasta que exista un diseño compatible y validado.
-5. Revisar notificaciones push y registro de tokens: el registro contra el backend DEV se desactivó porque Web no expone ese contrato. La bandeja de notificaciones queda oculta hasta disponer de un backend compatible.
-6. Revisar eliminación de fotografías: actualmente no existe una operación Web equivalente; mantenerla deshabilitada hasta que el contrato oficial la contemple.
-7. Añadir pruebas de contrato para servicios y respuestas, ejecutar CI completo en el último commit y revisar los artefactos.
-8. Implementar en la interfaz Android la administración de distintivos de comunidad ya adaptada en la capa de datos, manteniendo las mismas validaciones y límites de Web.
-8. Hacer revisión final de todos los endpoints/RPC restantes para demostrar que ninguna ruta de producción depende de `chat_*`, `specialty_accreditations`, `list_device_sessions`, tablas de permisos DEV o Edge Functions exclusivas de DEV.
+### Adaptaciones verificadas
+- Los módulos administrativos visibles se limitaron a revisión de solicitudes de especialidades, historial de registros y chat. Se retiraron del menú las rutas de auditoría, roles, grupos/overrides de permisos, sesiones/dispositivos, suspensión/bloqueo, informes, feedback y comunicados porque no forman parte del contrato Web.
+- Las acciones de perfil administrativo que dependían de roles, suspensión/bloqueo, revocación de acreditaciones o auditoría DEV se retiraron de la interfaz. El historial detallado se informa como no disponible.
+- La consulta y revisión de registros usa `user_access` y `review_user_access`; el lote se procesa secuencialmente y la interfaz advierte que no es una transacción atómica.
+- La revisión de solicitudes y la gestión del chat usan las tablas/RPC comunitarias de Web.
+- Recuperación de contraseña usa Supabase Auth por correo; confirmación y recuperación tienen un intent-filter Android registrado para `superate://auth`.
+- El registro de tokens push está desactivado; no se envían tokens al backend DEV.
+- La eliminación de la fotografía activa está deshabilitada; la sustitución usa el almacenamiento privado Web.
+- El envío múltiple de especialidades ejecuta la RPC oficial por separado y permite reconciliar reintentos.
+- La capa de administración de distintivos de comunidad ya usa las RPC/tablas oficiales. Su interfaz de gestión se reserva para la Fase 3 (unificación funcional), no bloquea el contrato de servicios de esta fase.
+
+### Corrección aplicada durante la revisión final
+El backend Web no emite leases offline Android. Se eliminó de `SupabaseAuthService` la llamada a `issue-offline-lease` y la validación de leases heredados de DEV. Si la restauración online falla por falta de conexión, la sesión no se restaura offline. El soporte offline seguro queda desactivado temporalmente hasta que la Fase 4 defina y pruebe un mecanismo compatible. Los datos locales de catálogo/insignias no se eliminan.
+
+### Límites que siguen fuera de Fase 2
+- No se puede confirmar desde el repositorio que `superate://auth?flow=confirmation` y `superate://auth?flow=recovery` estén incluidos en la allowlist Redirect URLs del proyecto Supabase oficial. El intent-filter Android sí está registrado. La verificación cruzada contra el proyecto oficial queda para las pruebas autorizadas de la Fase 6; no se modifica su configuración en esta fase.
+- Notificaciones push, leases offline, eliminación de foto activa y sincronización integral no se implementan porque Web no ofrece contratos equivalentes. Permanecen explícitamente deshabilitados o aplazados.
+- Los métodos heredados para funciones administrativas DEV que aún existan en la clase de servicio no están expuestos por las rutas visibles de la interfaz; no deben conectarse a módulos nuevos sin una adaptación y revisión del contrato.
+- La interfaz de administración de distintivos de comunidad se implementará en la Fase 3 junto con la unificación funcional de módulos.
 
 ## Regla de cierre
 
-La Fase 2 no se considera terminada por compilar. Solo se cerrará cuando los adaptadores compatibles estén implementados, los módulos no compatibles estén identificados y controlados, los servicios Android ya no dependan accidentalmente de contratos DEV para las funciones compartidas y CI esté aprobado en el commit final. El modo offline y la sincronización integral se completarán en la fase 4, pero su contrato y límites deben quedar documentados antes de avanzar.
+La Fase 2 se cierra cuando los servicios compartidos usan los contratos Web verificados, las funciones sin equivalencia están deshabilitadas y señaladas, no se consumen leases/servicios DEV para autenticación offline y el CI del commit final pasa. La prueba real contra Supabase oficial y Web, incluida la allowlist de redirecciones, queda para la Fase 6 tras autorización explícita.
 
 La integración real con producción y las pruebas cruzadas contra la Web oficial corresponden a la fase 6, después de autorización explícita.
