@@ -36,9 +36,6 @@ android {
         versionCode = 200070004
         versionName = "2.0.0.700.04"
 
-        buildConfigField("String", "SUPABASE_URL", buildConfigString(devSupabaseUrl))
-        buildConfigField("String", "SUPABASE_ANON_KEY", buildConfigString(devSupabaseAnonKey))
-        buildConfigField("String", "SUPABASE_TARGET", "\"development\"")
         buildConfigField("String", "FIREBASE_API_KEY", buildConfigString(firebaseApiKey))
         buildConfigField("String", "FIREBASE_APP_ID", buildConfigString(firebaseAppId))
         buildConfigField("String", "FIREBASE_DEBUG_APP_ID", buildConfigString(firebaseDebugAppId))
@@ -67,6 +64,17 @@ android {
             buildConfigField("String", "SUPABASE_URL", buildConfigString(officialSupabaseUrl))
             buildConfigField("String", "SUPABASE_ANON_KEY", buildConfigString(officialSupabaseAnonKey))
             buildConfigField("String", "SUPABASE_TARGET", "\"production\"")
+        }
+    }
+
+    tasks.configureEach {
+        if (name.contains("Production", ignoreCase = true) &&
+            (name.startsWith("assemble", ignoreCase = true) || name.startsWith("bundle", ignoreCase = true))) {
+            doFirst {
+                check(officialSupabaseAnonKey.isNotBlank()) {
+                    "SUPABASE_OFFICIAL_ANON_KEY is required to build a production variant."
+                }
+            }
         }
     }
 
