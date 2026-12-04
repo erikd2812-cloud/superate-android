@@ -9,7 +9,7 @@ interface CatalogRemoteDataSource {
 
 /** Bundled, APK-signed assets are the only trusted badge source until Web publishes a signed manifest. */
 interface BadgeCache {
-    fun installBundledBadges(catalogVersion: Long, expectedCodes: Set<String>)
+    fun installBundledBadges(catalogVersion: Long, expectedCodes: Set<String>): Int
 }
 
 sealed interface CatalogSyncResult {
@@ -46,9 +46,9 @@ class CatalogSyncCoordinator(
 
             // This operation validates each packaged JPEG against its bundled SHA-256,
             // checks the exact code set, and atomically activates the private cache.
-            badgeCache.installBundledBadges(snapshot.version, codes)
+            val installedBadges = badgeCache.installBundledBadges(snapshot.version, codes)
             repository.replaceCatalog(normalized)
-            CatalogSyncResult.Updated(snapshot.version, 0)
+            CatalogSyncResult.Updated(snapshot.version, installedBadges)
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
             throw cancelled
         } catch (error: Exception) {
