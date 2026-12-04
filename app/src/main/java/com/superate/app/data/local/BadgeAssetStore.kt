@@ -100,8 +100,9 @@ class BadgeAssetStore(context: Context) : BadgeCache {
     }
 
     @Synchronized
-    override fun installBundledBadges(catalogVersion: Long, expectedCodes: Set<String>) {
+    override fun installBundledBadges(catalogVersion: Long, expectedCodes: Set<String>): Int {
         installBundledBadgeBundles(catalogVersion, expectedCodes)
+        return expectedCodes.size
     }
 
     /** Installs all 519 packaged JPEGs from the APK's base64 bundles for first-launch offline use. */
