@@ -1111,6 +1111,7 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
     suspend fun downloadProfilePhoto(targetUserId: String): ByteArray? = withContext(Dispatchers.IO) {
         UUID.fromString(targetUserId)
         val session = store.read() ?: throw IllegalStateException("La sesión ya no está disponible.")
+        requireActiveDeviceSession(session)
         val objectKey = currentProfilePhotoObjectKey(targetUserId, session.accessToken)
             ?: return@withContext null
         val connection = (URL(
@@ -1149,6 +1150,7 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
             }
             val userUuid = UUID.fromString(targetUserId)
             val session = store.read() ?: throw IllegalStateException("La sesión ya no está disponible.")
+            requireActiveDeviceSession(session)
             check(!store.isOfflineMode()) { "Necesitas conexión para actualizar tu foto." }
             val previousKey = currentProfilePhotoObjectKey(targetUserId, session.accessToken)
             val extension = when (mimeType) {
@@ -1221,6 +1223,7 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
 
     suspend fun removeProfilePhoto(targetUserId: String) = withContext(Dispatchers.IO) {
         val session = store.read() ?: throw IllegalStateException("La sesión ya no está disponible.")
+        requireActiveDeviceSession(session)
         check(!store.isOfflineMode()) { "Necesitas conexión para eliminar la foto." }
         val encodedId = URLEncoder.encode(targetUserId, "UTF-8")
         val connection = (URL("$baseUrl/functions/v1/profile-photo?user_id=$encodedId").openConnection() as HttpURLConnection).apply {
