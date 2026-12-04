@@ -26,8 +26,8 @@ class ChatRepository(
         return page
     }
 
-    suspend fun send(body: String, replyToId: Long? = null, clientRequestId: String): Long {
-        val id = remote.sendMessage(body, replyToId, clientRequestId)
+    suspend fun send(body: String, replyToId: Long? = null, clientRequestId: String, isAnnouncement: Boolean = false): Long {
+        val id = remote.sendMessage(body, replyToId, clientRequestId, isAnnouncement)
         refreshLatest()
         return id
     }

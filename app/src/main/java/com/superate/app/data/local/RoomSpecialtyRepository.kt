@@ -20,7 +20,7 @@ class RoomSpecialtyRepository(
         category: String?,
         level: String?
     ): Flow<List<Specialty>> =
-        dao.observeFiltered(query.trim(), category, level).map { rows -> rows.map { it.toDomain() } }
+        dao.observeFiltered(query.trim(), category).map { rows -> rows.map { it.toDomain() } }
 
     override fun observeCategories(): Flow<List<String>> = dao.observeCategories()
 

@@ -59,6 +59,8 @@ class ChatRealtimeClient {
                             val changes = JSONArray()
                                 .put(JSONObject().put("event", "*").put("schema", "public").put("table", "community_messages"))
                                 .put(JSONObject().put("event", "*").put("schema", "public").put("table", "community_message_reactions"))
+                                .put(JSONObject().put("event", "*").put("schema", "public").put("table", "community_badges"))
+                                .put(JSONObject().put("event", "*").put("schema", "public").put("table", "community_user_badges"))
                             val config = JSONObject()
                                 .put("broadcast", JSONObject().put("ack", false).put("self", false))
                                 .put("presence", JSONObject().put("key", ""))

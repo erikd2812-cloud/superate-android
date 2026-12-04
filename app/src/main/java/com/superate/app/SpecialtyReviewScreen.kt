@@ -147,7 +147,7 @@ fun SpecialtyReviewScreen(authService: SupabaseAuthService, onBack: () -> Unit) 
                     OutlinedTextField(
                         value = rejectNote,
                         onValueChange = { if (it.length <= 1000) rejectNote = it },
-                        label = { Text("Motivo del rechazo") },
+                        label = { Text("Motivo del rechazo (opcional)") },
                         supportingText = { Text("${rejectNote.length}/1000") },
                         minLines = 3,
                         maxLines = 5
@@ -155,11 +155,11 @@ fun SpecialtyReviewScreen(authService: SupabaseAuthService, onBack: () -> Unit) 
                 }
             },
             confirmButton = {
-                TextButton(enabled = !busy && rejectNote.isNotBlank(), onClick = {
+                TextButton(enabled = !busy, onClick = {
                     busy = true
                     scope.launch {
                         try {
-                            authService.reviewSpecialtyRequest(item.requestId, "rejected", rejectNote.trim())
+                            authService.reviewSpecialtyRequest(item.requestId, "rejected", rejectNote.trim().takeIf { it.isNotBlank() })
                             rejectTarget = null
                             rejectNote = ""
                             refresh()

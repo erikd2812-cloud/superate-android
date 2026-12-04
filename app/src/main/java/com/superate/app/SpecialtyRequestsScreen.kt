@@ -305,7 +305,7 @@ internal fun SpecialtyRequestsScreen(
                         } else {
                             try {
                                 val requestIds = authService.submitSpecialtyRequests(ids)
-                                message = "${requestIds.size} solicitud(es) enviada(s) correctamente."
+                                message = if (requestIds.isEmpty()) "No había solicitudes nuevas: las seleccionadas ya estaban registradas o acreditadas." else "${requestIds.size} solicitud(es) enviada(s) correctamente."
                                 refreshRemote()
                             } catch (network: IOException) {
                                 application.outboxRepository.enqueue(

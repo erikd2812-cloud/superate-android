@@ -382,8 +382,12 @@ private fun LoginScreen(
 @Composable
 private fun RegisterScreen(authService: SupabaseAuthService, onBack: () -> Unit) {
     var fullName by rememberSaveable { mutableStateOf("") }
+    var publicName by rememberSaveable { mutableStateOf("") }
     var username by rememberSaveable { mutableStateOf("") }
     var email by rememberSaveable { mutableStateOf("") }
+    var birthDate by rememberSaveable { mutableStateOf("") }
+    var countryCode by rememberSaveable { mutableStateOf("+1") }
+    var phoneNumber by rememberSaveable { mutableStateOf("") }
     var password by rememberSaveable { mutableStateOf("") }
     var confirmation by rememberSaveable { mutableStateOf("") }
     var message by remember { mutableStateOf<String?>(null) }
@@ -399,7 +403,16 @@ private fun RegisterScreen(authService: SupabaseAuthService, onBack: () -> Unit)
         OutlinedTextField(
             value = fullName,
             onValueChange = { fullName = it; message = null },
-            label = { Text("Nombre completo") },
+            label = { Text("Nombre completo (privado)") },
+            singleLine = true,
+            enabled = !busy,
+            modifier = Modifier.fillMaxWidth()
+        )
+        Spacer(modifier = Modifier.height(10.dp))
+        OutlinedTextField(
+            value = publicName,
+            onValueChange = { publicName = it; message = null },
+            label = { Text("Nombre público") },
             singleLine = true,
             enabled = !busy,
             modifier = Modifier.fillMaxWidth()
@@ -418,6 +431,33 @@ private fun RegisterScreen(authService: SupabaseAuthService, onBack: () -> Unit)
             value = email,
             onValueChange = { email = it; message = null },
             label = { Text("Correo electrónico") },
+            singleLine = true,
+            enabled = !busy,
+            modifier = Modifier.fillMaxWidth()
+        )
+        Spacer(modifier = Modifier.height(10.dp))
+        OutlinedTextField(
+            value = birthDate,
+            onValueChange = { birthDate = it; message = null },
+            label = { Text("Fecha de nacimiento (AAAA-MM-DD)") },
+            singleLine = true,
+            enabled = !busy,
+            modifier = Modifier.fillMaxWidth()
+        )
+        Spacer(modifier = Modifier.height(10.dp))
+        OutlinedTextField(
+            value = countryCode,
+            onValueChange = { countryCode = it; message = null },
+            label = { Text("Código de país (ej. +1)") },
+            singleLine = true,
+            enabled = !busy,
+            modifier = Modifier.fillMaxWidth()
+        )
+        Spacer(modifier = Modifier.height(10.dp))
+        OutlinedTextField(
+            value = phoneNumber,
+            onValueChange = { phoneNumber = it; message = null },
+            label = { Text("Número móvil sin código de país") },
             singleLine = true,
             enabled = !busy,
             modifier = Modifier.fillMaxWidth()
@@ -445,8 +485,8 @@ private fun RegisterScreen(authService: SupabaseAuthService, onBack: () -> Unit)
         Spacer(modifier = Modifier.height(18.dp))
         Button(
             onClick = {
-                val validationError = AuthValidation.validateRegistration(
-                    fullName, username, email, password, confirmation
+                val validationError = AuthValidation.validateWebRegistration(
+                    fullName, publicName, username, email, birthDate, countryCode, phoneNumber, password, confirmation
                 )
                 if (validationError != null) {
                     messageIsError = true
@@ -456,7 +496,7 @@ private fun RegisterScreen(authService: SupabaseAuthService, onBack: () -> Unit)
                     message = null
                     scope.launch {
                         try {
-                            message = authService.register(fullName, username, email, password)
+                            message = authService.register(fullName, publicName, username, email, birthDate, countryCode, phoneNumber, password)
                             messageIsError = false
                         } catch (error: Exception) {
                             messageIsError = true
@@ -493,13 +533,13 @@ private fun RecoveryScreen(authService: SupabaseAuthService, onBack: () -> Unit)
 
     AuthPage(
         title = "Recuperar acceso",
-        subtitle = "Introduce tu nombre de usuario o correo electrónico.",
+        subtitle = "Introduce el correo electrónico asociado a tu cuenta.",
         onBack = onBack
     ) {
         OutlinedTextField(
             value = account,
             onValueChange = { account = it; message = null },
-            label = { Text("Usuario o correo electrónico") },
+            label = { Text("Correo electrónico") },
             singleLine = true,
             enabled = !busy,
             modifier = Modifier.fillMaxWidth()
@@ -507,7 +547,7 @@ private fun RecoveryScreen(authService: SupabaseAuthService, onBack: () -> Unit)
         Spacer(modifier = Modifier.height(18.dp))
         Button(
             onClick = {
-                val validationError = AuthValidation.validateRecovery(account)
+                val validationError = AuthValidation.validateWebRecovery(account)
                 if (validationError != null) {
                     messageIsError = true
                     message = validationError
@@ -573,10 +613,7 @@ private fun AuthenticatedScreen(
     var showNotifications by rememberSaveable { mutableStateOf(false) }
     var showAppFeedback by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(openNotifications) {
-        if (openNotifications) {
-            showNotifications = true
-            onConsumeNotificationIntent()
-        }
+        if (openNotifications) onConsumeNotificationIntent()
     }
     var canManageUsers by remember { mutableStateOf(false) }
     var canReviewRegistrations by remember { mutableStateOf(false) }
@@ -640,25 +677,6 @@ private fun AuthenticatedScreen(
         accountLabel = runCatching { authService.fetchMyProfile().username }.getOrDefault("Tu cuenta").ifBlank { "Tu cuenta" }
     }
 
-    val pushConfigured = remember(application) { FirebaseApp.getApps(application).isNotEmpty() }
-    val notificationPermissionLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestPermission()
-    ) { /* Permission is optional; the in-app inbox remains available. */ }
-
-    LaunchedEffect(isOfflineSession, pushConfigured) {
-        if (!isOfflineSession && pushConfigured) {
-            runCatching {
-                FirebaseMessaging.getInstance().token.addOnSuccessListener { token ->
-                    scope.launch {
-                        runCatching {
-                            NotificationRemoteDataSource(authService).registerPushToken(token)
-                        }
-                    }
-                }
-            }
-        }
-    }
-
     LaunchedEffect(showGroupChat, isOfflineSession) {
         if (!showGroupChat && !isOfflineSession) {
             chatUnreadCount = runCatching {
@@ -669,16 +687,6 @@ private fun AuthenticatedScreen(
         }
     }
 
-    LaunchedEffect(showNotifications, isOfflineSession) {
-        if (!showNotifications && !isOfflineSession) {
-            notificationUnreadCount = runCatching {
-                NotificationRemoteDataSource(authService).unreadCount()
-            }.getOrDefault(0)
-        } else if (isOfflineSession) {
-            notificationUnreadCount = 0
-        }
-    }
-
     LaunchedEffect(isOfflineSession) {
         canOpenSpecialtyReview = if (isOfflineSession) false else
             runCatching { authService.fetchAccreditationPermissionLevel() > 0 }.getOrDefault(false)
@@ -686,11 +694,10 @@ private fun AuthenticatedScreen(
             runCatching { authService.fetchPermissionLevel("USERS") > 0 }.getOrDefault(false)
         canReviewRegistrations = if (isOfflineSession) false else
             runCatching { authService.fetchPermissionLevel("REGISTRATIONS") > 0 }.getOrDefault(false)
-        canManageAccountStates = if (isOfflineSession) false else
-            runCatching { authService.fetchPermissionLevel("USERS") >= 2 }.getOrDefault(false)
-        canManagePermissions = if (isOfflineSession) false else
-            runCatching { authService.fetchPermissionLevel("USERS") >= 3 }.getOrDefault(false)
-        val areas = listOf("SPECIALTIES","ACCREDITATIONS","REGISTRATIONS","CHAT","COMMUNICATIONS","SESSIONS","REPORTS","RESOURCES","AUDIT","FEEDBACK")
+        // Supérate Web currently has no account suspension/role-override backend.
+        canManageAccountStates = false
+        canManagePermissions = false
+        val areas = listOf("ACCREDITATIONS", "REGISTRATIONS", "CHAT")
         adminOperationPermissions = if (isOfflineSession) emptyMap() else areas.associateWith { area ->
             runCatching { authService.fetchPermissionLevel(area) }.getOrDefault(0)
         }
@@ -823,19 +830,9 @@ private fun AuthenticatedScreen(
                         onClick = { scope.launch { drawerState.close(); showMyAccount = true } }
                     )
                     NavigationDrawerItem(
-                        label = { Text(if (notificationUnreadCount > 0) "Notificaciones · ${notificationUnreadCount.coerceAtMost(99)}" else "Notificaciones") },
-                        selected = false,
-                        onClick = { scope.launch { drawerState.close(); showNotifications = true } }
-                    )
-                    NavigationDrawerItem(
                         label = { Text(if (chatUnreadCount > 0) "Chat grupal · ${chatUnreadCount.coerceAtMost(99)}" else "Chat grupal") },
                         selected = false,
                         onClick = { scope.launch { drawerState.close(); showGroupChat = true } }
-                    )
-                    NavigationDrawerItem(
-                        label = { Text("Enviar error o sugerencia") },
-                        selected = false,
-                        onClick = { scope.launch { drawerState.close(); showAppFeedback = true } }
                     )
                     NavigationDrawerItem(
                         label = { Text("Mis especialidades y solicitudes") },
