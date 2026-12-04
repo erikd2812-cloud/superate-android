@@ -1296,6 +1296,20 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
 
     private data class HttpResult(val code: Int, val body: JSONObject, val raw: String)
 
+    suspend fun fetchPublicProfileName(username: String): String? = withContext(Dispatchers.IO) {
+        val normalized = username.trim().lowercase()
+        if (!normalized.matches(Regex("[a-z0-9_]{3,20}"))) return@withContext null
+        val result = request(
+            "/rest/v1/rpc/get_public_profile_name",
+            "POST",
+            JSONObject().put("p_username", normalized),
+            null
+        )
+        if (result.code !in 200..299) return@withContext null
+        runCatching { org.json.JSONTokener(result.raw).nextValue() as? String }.getOrNull()
+            ?.trim()?.takeIf { it.isNotEmpty() }
+    }
+
     private fun request(path: String, method: String, body: JSONObject, bearer: String?): HttpResult {
         val connection = (URL(baseUrl + path).openConnection() as HttpURLConnection).apply {
             requestMethod = method
