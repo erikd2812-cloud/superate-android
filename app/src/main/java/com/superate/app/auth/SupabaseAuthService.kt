@@ -413,22 +413,153 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
         )
     }
 
+
     suspend fun fetchAccreditationPermissionLevel(): Int = withContext(Dispatchers.IO) {
         val session = store.read() ?: throw IllegalStateException("La sesión ya no está disponible.")
-        check(!store.isOfflineMode()) { "La gestión administrativa requiere conexión." }
-        if (isOfficialWebAdmin(session.accessToken)) 3 else 0
+        check(!store.isOfflineMode()) { "La gestión de solicitudes requiere conexión." }
+        val access = request(
+            "/rest/v1/user_access?select=admin_role,status&user_id=eq.${session.userId}",
+            "GET", JSONObject(), session.accessToken
+        )
+        if (access.code !in 200..299) throw IllegalStateException("No se pudo verificar el rol administrativo.")
+        val accessRow = org.json.JSONArray(access.raw).optJSONObject(0) ?: return@withContext 0
+        if (accessRow.optString("status") != "approved") return@withContext 0
+        val role = accessRow.optString("admin_role", "USER")
+        if (role == "USER" || role.isBlank()) return@withContext 0
+        val primary = request("/rest/v1/user_access?select=user_id&status=eq.approved&admin_role=eq.PRIMARY_ADMIN&limit=1", "GET", JSONObject(), session.accessToken)
+        if (primary.code !in 200..299) throw IllegalStateException("No se pudo verificar al administrador principal.")
+        val primaryAdminId = org.json.JSONArray(primary.raw).optJSONObject(0)?.optString("user_id")
+        if ((role == "PRIMARY_ADMIN" && primaryAdminId != session.userId) ||
+            (role != "PRIMARY_ADMIN" && primaryAdminId == session.userId)) return@withContext 0
+        val definitions = request(
+            "/rest/v1/admin_role_permissions?select=permission_level&role=eq.${URLEncoder.encode(role, "UTF-8")}&area=eq.ACCREDITATIONS",
+            "GET", JSONObject(), session.accessToken
+        )
+        if (definitions.code !in 200..299) throw IllegalStateException("No se pudieron consultar los permisos administrativos.")
+        val base = when (org.json.JSONArray(definitions.raw).optJSONObject(0)?.optString("permission_level")) {
+            "VIEW" -> 1
+            "MANAGE" -> 2
+            "ADMINISTER" -> 3
+            else -> 0
+        }
+        if (base == 0) return@withContext 0
+        val overrides = request(
+            "/rest/v1/admin_permission_overrides?select=mode,maximum_level&user_id=eq.${session.userId}&area=eq.ACCREDITATIONS",
+            "GET", JSONObject(), session.accessToken
+        )
+        if (overrides.code !in 200..299) throw IllegalStateException("No se pudieron verificar las restricciones administrativas.")
+        val override = org.json.JSONArray(overrides.raw).optJSONObject(0) ?: return@withContext base
+        when (override.optString("mode")) {
+            "DENY" -> 0
+            "LIMIT" -> minOf(base, when (override.optString("maximum_level")) {
+                "VIEW" -> 1
+                "MANAGE" -> 2
+                "ADMINISTER" -> 3
+                else -> 0
+            })
+            else -> base
+        }
     }
+
 
     suspend fun fetchChatPermissionLevel(): Int = withContext(Dispatchers.IO) {
         val session = store.read() ?: throw IllegalStateException("La sesión ya no está disponible.")
-        check(!store.isOfflineMode()) { "La gestión administrativa requiere conexión." }
-        if (isOfficialWebAdmin(session.accessToken)) 3 else 0
+        check(!store.isOfflineMode()) { "El chat requiere conexión." }
+        val access = request(
+            "/rest/v1/user_access?select=admin_role,status&user_id=eq.${session.userId}",
+            "GET", JSONObject(), session.accessToken
+        )
+        if (access.code !in 200..299) throw IllegalStateException("No se pudo verificar el rol del chat.")
+        val accessRow = org.json.JSONArray(access.raw).optJSONObject(0) ?: return@withContext 0
+        if (accessRow.optString("status") != "approved") return@withContext 0
+        val role = accessRow.optString("admin_role", "USER")
+        if (role == "USER" || role.isBlank()) return@withContext 0
+        val primary = request(
+            "/rest/v1/user_access?select=user_id&status=eq.approved&admin_role=eq.PRIMARY_ADMIN&limit=1",
+            "GET", JSONObject(), session.accessToken
+        )
+        if (primary.code !in 200..299) throw IllegalStateException("No se pudo verificar al administrador principal.")
+        val primaryAdminId = org.json.JSONArray(primary.raw).optJSONObject(0)?.optString("user_id")
+        if ((role == "PRIMARY_ADMIN" && primaryAdminId != session.userId) ||
+            (role != "PRIMARY_ADMIN" && primaryAdminId == session.userId)) return@withContext 0
+        val definitions = request(
+            "/rest/v1/admin_role_permissions?select=permission_level&role=eq.${URLEncoder.encode(role, "UTF-8")}&area=eq.CHAT",
+            "GET", JSONObject(), session.accessToken
+        )
+        if (definitions.code !in 200..299) throw IllegalStateException("No se pudieron consultar los permisos del chat.")
+        val base = when (org.json.JSONArray(definitions.raw).optJSONObject(0)?.optString("permission_level")) {
+            "VIEW" -> 1
+            "MANAGE" -> 2
+            "ADMINISTER" -> 3
+            else -> 0
+        }
+        if (base == 0) return@withContext 0
+        val overrides = request(
+            "/rest/v1/admin_permission_overrides?select=mode,maximum_level&user_id=eq.${session.userId}&area=eq.CHAT",
+            "GET", JSONObject(), session.accessToken
+        )
+        if (overrides.code !in 200..299) throw IllegalStateException("No se pudieron verificar las restricciones del chat.")
+        val override = org.json.JSONArray(overrides.raw).optJSONObject(0) ?: return@withContext base
+        when (override.optString("mode")) {
+            "DENY" -> 0
+            "LIMIT" -> minOf(base, when (override.optString("maximum_level")) {
+                "VIEW" -> 1
+                "MANAGE" -> 2
+                "ADMINISTER" -> 3
+                else -> 0
+            })
+            else -> base
+        }
     }
 
     suspend fun fetchUserManagementPermissionLevel(): Int = withContext(Dispatchers.IO) {
         val session = store.read() ?: throw IllegalStateException("La sesión ya no está disponible.")
-        check(!store.isOfflineMode()) { "La gestión administrativa requiere conexión." }
-        if (isOfficialWebAdmin(session.accessToken)) 3 else 0
+        check(!store.isOfflineMode()) { "La gestión de usuarios requiere conexión." }
+        val access = request(
+            "/rest/v1/user_access?select=admin_role,status&user_id=eq.${session.userId}",
+            "GET", JSONObject(), session.accessToken
+        )
+        if (access.code !in 200..299) throw IllegalStateException("No se pudo verificar el rol administrativo.")
+        val accessRow = org.json.JSONArray(access.raw).optJSONObject(0) ?: return@withContext 0
+        if (accessRow.optString("status") != "approved") return@withContext 0
+        val role = accessRow.optString("admin_role", "USER")
+        if (role == "USER" || role.isBlank()) return@withContext 0
+        val primary = request(
+            "/rest/v1/user_access?select=user_id&status=eq.approved&admin_role=eq.PRIMARY_ADMIN&limit=1",
+            "GET", JSONObject(), session.accessToken
+        )
+        if (primary.code !in 200..299) throw IllegalStateException("No se pudo verificar al administrador principal.")
+        val primaryAdminId = org.json.JSONArray(primary.raw).optJSONObject(0)?.optString("user_id")
+        if ((role == "PRIMARY_ADMIN" && primaryAdminId != session.userId) ||
+            (role != "PRIMARY_ADMIN" && primaryAdminId == session.userId)) return@withContext 0
+        val definitions = request(
+            "/rest/v1/admin_role_permissions?select=permission_level&role=eq.${URLEncoder.encode(role, "UTF-8")}&area=eq.USERS",
+            "GET", JSONObject(), session.accessToken
+        )
+        if (definitions.code !in 200..299) throw IllegalStateException("No se pudieron consultar los permisos de usuarios.")
+        val base = when (org.json.JSONArray(definitions.raw).optJSONObject(0)?.optString("permission_level")) {
+            "VIEW" -> 1
+            "MANAGE" -> 2
+            "ADMINISTER" -> 3
+            else -> 0
+        }
+        if (base == 0) return@withContext 0
+        val overrides = request(
+            "/rest/v1/admin_permission_overrides?select=mode,maximum_level&user_id=eq.${session.userId}&area=eq.USERS",
+            "GET", JSONObject(), session.accessToken
+        )
+        if (overrides.code !in 200..299) throw IllegalStateException("No se pudieron verificar las restricciones administrativas.")
+        val override = org.json.JSONArray(overrides.raw).optJSONObject(0) ?: return@withContext base
+        when (override.optString("mode")) {
+            "DENY" -> 0
+            "LIMIT" -> minOf(base, when (override.optString("maximum_level")) {
+                "VIEW" -> 1
+                "MANAGE" -> 2
+                "ADMINISTER" -> 3
+                else -> 0
+            })
+            else -> base
+        }
     }
 
     suspend fun fetchManagedUsers(): List<UserProfileRecord> = withContext(Dispatchers.IO) {
@@ -609,9 +740,57 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
 
 
     suspend fun fetchPermissionLevel(area: String): Int = withContext(Dispatchers.IO) {
+        val allowedAreas = setOf("USERS", "REGISTRATIONS", "SPECIALTIES", "ACCREDITATIONS", "CHAT",
+            "COMMUNICATIONS", "NOTIFICATIONS", "SESSIONS", "REPORTS", "RESOURCES", "AUDIT", "FEEDBACK")
+        require(area in allowedAreas) { "Área administrativa no válida." }
         val session = store.read() ?: throw IllegalStateException("La sesión ya no está disponible.")
-        check(!store.isOfflineMode()) { "La gestión administrativa requiere conexión." }
-        if (isOfficialWebAdmin(session.accessToken)) 3 else 0
+        check(!store.isOfflineMode()) { "El panel administrativo requiere conexión." }
+        val access = request(
+            "/rest/v1/user_access?select=admin_role,status&user_id=eq.${session.userId}",
+            "GET", JSONObject(), session.accessToken
+        )
+        if (access.code !in 200..299) throw IllegalStateException("No se pudo verificar el rol administrativo.")
+        val accessRow = org.json.JSONArray(access.raw).optJSONObject(0) ?: return@withContext 0
+        if (accessRow.optString("status") != "approved") return@withContext 0
+        val role = accessRow.optString("admin_role", "USER")
+        if (role == "USER" || role.isBlank()) return@withContext 0
+        val primary = request(
+            "/rest/v1/user_access?select=user_id&status=eq.approved&admin_role=eq.PRIMARY_ADMIN&limit=1",
+            "GET", JSONObject(), session.accessToken
+        )
+        if (primary.code !in 200..299) throw IllegalStateException("No se pudo verificar al administrador principal.")
+        val primaryAdminId = org.json.JSONArray(primary.raw).optJSONObject(0)?.optString("user_id")
+        if ((role == "PRIMARY_ADMIN" && primaryAdminId != session.userId) ||
+            (role != "PRIMARY_ADMIN" && primaryAdminId == session.userId)) return@withContext 0
+        val encodedArea = URLEncoder.encode(area, "UTF-8")
+        val definitions = request(
+            "/rest/v1/admin_role_permissions?select=permission_level&role=eq.${URLEncoder.encode(role, "UTF-8")}&area=eq.$encodedArea",
+            "GET", JSONObject(), session.accessToken
+        )
+        if (definitions.code !in 200..299) throw IllegalStateException("No se pudieron consultar los permisos administrativos.")
+        val base = when (org.json.JSONArray(definitions.raw).optJSONObject(0)?.optString("permission_level")) {
+            "VIEW" -> 1
+            "MANAGE" -> 2
+            "ADMINISTER" -> 3
+            else -> 0
+        }
+        if (base == 0) return@withContext 0
+        val overrides = request(
+            "/rest/v1/admin_permission_overrides?select=mode,maximum_level&user_id=eq.${session.userId}&area=eq.$encodedArea",
+            "GET", JSONObject(), session.accessToken
+        )
+        if (overrides.code !in 200..299) throw IllegalStateException("No se pudieron verificar las restricciones administrativas.")
+        val override = org.json.JSONArray(overrides.raw).optJSONObject(0) ?: return@withContext base
+        when (override.optString("mode")) {
+            "DENY" -> 0
+            "LIMIT" -> minOf(base, when (override.optString("maximum_level")) {
+                "VIEW" -> 1
+                "MANAGE" -> 2
+                "ADMINISTER" -> 3
+                else -> 0
+            })
+            else -> base
+        }
     }
 
     suspend fun fetchPendingRegistrations(): List<AdminRegistrationRecord> = withContext(Dispatchers.IO) {
