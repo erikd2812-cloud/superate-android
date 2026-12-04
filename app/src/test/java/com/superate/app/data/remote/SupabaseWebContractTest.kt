@@ -21,6 +21,17 @@ class SupabaseWebContractTest {
     }
 
     @Test
+    fun webCommunityAndProfileAssetTablesUseOfficialNames() {
+        assertEquals("community_messages", SupabaseWebContract.Tables.COMMUNITY_MESSAGES)
+        assertEquals("community_message_reactions", SupabaseWebContract.Tables.COMMUNITY_MESSAGE_REACTIONS)
+        assertEquals("community_chat_restrictions", SupabaseWebContract.Tables.COMMUNITY_CHAT_RESTRICTIONS)
+        assertEquals("community_badges", SupabaseWebContract.Tables.COMMUNITY_BADGES)
+        assertEquals("community_user_badges", SupabaseWebContract.Tables.COMMUNITY_USER_BADGES)
+        assertEquals("profile_photo_assets", SupabaseWebContract.Tables.PROFILE_PHOTO_ASSETS)
+        assertEquals("edavid021129@gmail.com", SupabaseWebContract.ADMIN_EMAIL)
+    }
+
+    @Test
     fun officialProfilePhotoLimitsArePreserved() {
         assertEquals(3 * 1024 * 1024, SupabaseWebContract.Storage.PROFILE_PHOTO_MAX_BYTES)
         assertEquals(30, SupabaseWebContract.Storage.PROFILE_PHOTO_COOLDOWN_DAYS)
