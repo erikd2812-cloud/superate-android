@@ -11,11 +11,12 @@ interface SpecialtyDao {
     @Query("""
         SELECT * FROM specialties
         WHERE (:category IS NULL OR category = :category)
+          AND (:level IS NULL OR level = :level)
           AND (:query = '' OR LOWER(name) LIKE '%' || LOWER(:query) || '%'
                OR LOWER(code) LIKE '%' || LOWER(:query) || '%')
         ORDER BY category COLLATE NOCASE, name COLLATE NOCASE
     """)
-    fun observeFiltered(query: String, category: String?): Flow<List<SpecialtyEntity>>
+    fun observeFiltered(query: String, category: String?, level: String?): Flow<List<SpecialtyEntity>>
 
     @Query("SELECT DISTINCT category FROM specialties ORDER BY category COLLATE NOCASE")
     fun observeCategories(): Flow<List<String>>
