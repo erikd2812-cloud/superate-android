@@ -796,7 +796,11 @@ private fun AuthenticatedScreen(
         drawerState = drawerState,
         drawerContent = {
             ModalDrawerSheet {
-                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(Modifier.fillMaxSize().padding(16.dp)) {
+                    Column(
+                        Modifier.weight(1f).verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
                     HomeProfilePhoto(authService)
                     Text("Supérate", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                     NavigationDrawerItem(
@@ -847,6 +851,7 @@ private fun AuthenticatedScreen(
                             selected = false,
                             onClick = { scope.launch { drawerState.close(); showAdminDashboard = true } }
                         )
+                    }
                     }
                     NavigationDrawerItem(
                         label = { Text("Cerrar sesión", color = MaterialTheme.colorScheme.error) },
