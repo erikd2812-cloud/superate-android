@@ -6,15 +6,30 @@ import android.content.Intent
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
+import com.google.firebase.FirebaseApp
 import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
 import com.superate.app.MainActivity
 import com.superate.app.R
+import com.superate.app.auth.SecureAuthStore
+import com.superate.app.auth.SupabaseAuthService
+import com.superate.app.data.notifications.NotificationRemoteDataSource
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 
 class SuperateFirebaseMessagingService : FirebaseMessagingService() {
     override fun onNewToken(token: String) {
         super.onNewToken(token)
-        // Supérate Web does not currently expose a push-token registration contract.
+        if (FirebaseApp.getApps(this).isEmpty()) return
+        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+            runCatching {
+                NotificationRemoteDataSource(
+                    SupabaseAuthService(SecureAuthStore(this@SuperateFirebaseMessagingService))
+                ).registerPushToken(token)
+            }
+        }
     }
 
     override fun onMessageReceived(message: RemoteMessage) {
