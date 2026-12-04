@@ -840,12 +840,10 @@ private fun AuthenticatedScreen(
         onOpenCompleted = { showAccreditationProgress = true },
         onOpenChat = { showGroupChat = true },
         onOpenAccount = { showMyAccount = true },
-        onOpenCatalog = { showSpecialtyRequests = true },
         onOpenRequests = { showSpecialtyRequests = true },
         onOpenNotifications = { showNotifications = true },
-        onOpenReview = { showSpecialtyReview = true },
         onOpenAdmin = { showAdminDashboard = true },
-        onOpenFeedback = { showAppFeedback = true },
+        onOpenSettings = { showThemeDialog = true },
         onLogout = {
             if (!busy) {
                 busy = true
