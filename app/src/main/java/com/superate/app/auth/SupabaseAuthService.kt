@@ -21,7 +21,8 @@ data class SpecialtyRequestRecord(
     val status: String,
     val submittedAt: String,
     val reviewedAt: String?,
-    val reviewNote: String?
+    val reviewNote: String?,
+    val revokedAt: String? = null
 )
 
 data class AdminSpecialtyRequestRecord(
@@ -472,7 +473,7 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
         requireActiveDeviceSession(session)
         check(!store.isOfflineMode()) { "Conéctate para consultar el historial del servidor." }
         val result = request(
-            "/rest/v1/specialty_requests?select=id,specialty_id,status,submitted_at,reviewed_at,review_note&order=submitted_at.desc",
+            "/rest/v1/specialty_requests?select=id,specialty_id,status,submitted_at,reviewed_at,review_note,revoked_at&order=submitted_at.desc",
             "GET", JSONObject(), session.accessToken
         )
         if (result.code !in 200..299) {
@@ -487,7 +488,8 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
                 status = row.getString("status"),
                 submittedAt = row.optString("submitted_at"),
                 reviewedAt = row.optString("reviewed_at").takeIf { it.isNotBlank() && it != "null" },
-                reviewNote = row.optString("review_note").takeIf { it.isNotBlank() && it != "null" }
+                reviewNote = row.optString("review_note").takeIf { it.isNotBlank() && it != "null" },
+                revokedAt = row.optString("revoked_at").takeIf { it.isNotBlank() && it != "null" }
             )
         }
     }
@@ -500,12 +502,13 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
             "La selección contiene especialidades repetidas."
         }
         val session = store.read() ?: throw IllegalStateException("La sesión ya no está disponible.")
+        requireActiveDeviceSession(session)
         check(!store.isOfflineMode()) { "Las solicitudes se enviarán cuando recuperes la conexión." }
 
         // Reconcile with Web before retrying: a previous call may have committed
         // some requests before a network failure interrupted the remaining batch.
         val activeSpecialtyIds = fetchMySpecialtyRequests()
-            .filter { it.status == "pending" || it.status == "approved" }
+             .filter { it.status == "pending" || (it.status == "approved" && it.revokedAt == null) }
             .map { it.specialtyId }
             .toSet()
         val pendingIds = specialtyIds.filterNot { it.toString() in activeSpecialtyIds }
