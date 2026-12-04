@@ -51,15 +51,17 @@ No se ha cambiado el repositorio Web, el proyecto Supabase oficial, sus datos, m
 - Restauración de sesión ya no depende de `list_device_sessions` ni de tablas de sesiones DEV.
 - Cierre de sesión usa Supabase Auth sin RPC de revocación de dispositivos.
 - Registro Android envía los campos obligatorios de Web y valida fecha y teléfono según las reglas de Web.
-- Catálogo consulta categorías y especialidades sin depender de `specialty_levels`; el filtro local por niveles fue retirado.
+- Catálogo consulta categorías, especialidades y prerrequisitos del esquema oficial Web, sin depender de `specialty_levels`; el filtro local por niveles fue retirado.
+- La versión del catálogo se calcula de forma determinista a partir de los datos Web. La APK instala únicamente las insignias empaquetadas cuyos SHA-256 están incluidos en el APK firmado; no descarga imágenes públicas sin manifiesto firmado.
 - Acreditaciones se consultan desde solicitudes aprobadas.
 - Envío múltiple Android ejecuta la RPC oficial individual por cada especialidad; se mantienen los límites de selección y la validación autoritativa del servidor.
 - Permisos administrativos básicos se basan en la identidad de la cuenta administradora oficial, no en tablas DEV de roles y overrides.
 - Solicitudes pendientes se leen desde `specialty_requests` y se revisan mediante `review_specialty_request`.
 - Registro de usuarios se aprueba/rechaza mediante `review_user_access`, individualmente o en secuencia para lotes.
 - Listado y edición básica de usuarios usan `user_access` y Edge Function `admin-update-user`.
-- Chat migrado a tablas y RPC `community_*`; Realtime observa tablas comunitarias y distintivos.
+- Chat migrado a tablas y RPC `community_*`; Realtime observa tablas comunitarias y distintivos. El servicio Android también incluye consultas y RPC oficiales para miembros y administración de distintivos.
 - El envío de mensajes contempla comunicados al crear el mensaje. El cambio posterior de comunicado quedó deshabilitado porque Web no ofrece esa operación.
+- Las insignias de comunidad se consultan desde `community_badges` y `community_user_badges`; las operaciones administrativas usan `community_create_badge`, `community_update_badge`, `community_delete_badge`, `community_assign_badge` y `community_unassign_badge`.
 - Fotografías consultan `profile_photo_assets` y usan Storage privado; límite Android ajustado a 3 MiB.
 - Se retiró de la pantalla de cuenta la acción de eliminar foto activa, no disponible en Web.
 - Se añadieron pruebas unitarias para validación de registro y nombres del contrato oficial.
@@ -70,9 +72,10 @@ No se ha cambiado el repositorio Web, el proyecto Supabase oficial, sus datos, m
 2. Revisar y adaptar la consulta de miembros/restricciones del chat, controles de moderación y cualquier operación de insignias que siga usando servicios DEV.
 3. Revisar recuperación de cuenta y confirmación de correo frente a los flujos oficiales de Web.
 4. Definir explícitamente el comportamiento offline. El lease firmado actual depende de una Edge Function DEV que Web no ofrece; no se puede afirmar que el modo offline esté integrado. Las operaciones sensibles deben requerir conexión hasta que exista un diseño compatible y validado.
-5. Revisar notificaciones push y registro de tokens: no asumir que el backend Web comparte el sistema DEV.
+5. Revisar notificaciones push y registro de tokens: el registro contra el backend DEV se desactivó porque Web no expone ese contrato. La bandeja de notificaciones queda oculta hasta disponer de un backend compatible.
 6. Revisar eliminación de fotografías: actualmente no existe una operación Web equivalente; mantenerla deshabilitada hasta que el contrato oficial la contemple.
 7. Añadir pruebas de contrato para servicios y respuestas, ejecutar CI completo en el último commit y revisar los artefactos.
+8. Implementar en la interfaz Android la administración de distintivos de comunidad ya adaptada en la capa de datos, manteniendo las mismas validaciones y límites de Web.
 8. Hacer revisión final de todos los endpoints/RPC restantes para demostrar que ninguna ruta de producción depende de `chat_*`, `specialty_accreditations`, `list_device_sessions`, tablas de permisos DEV o Edge Functions exclusivas de DEV.
 
 ## Regla de cierre
