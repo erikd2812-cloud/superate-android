@@ -399,26 +399,26 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
     }
 
     suspend fun recover(identifier: String): String = withContext(Dispatchers.IO) {
-        val email = identifier.trim().lowercase()
-        require(email.contains("@") && email.contains(".")) {
-            "La recuperación oficial de Supérate Web requiere el correo electrónico de la cuenta."
+        val normalized = identifier.trim().lowercase()
+        require(normalized.length in 3..254) {
+            "Introduce tu nombre de usuario o correo electrónico."
         }
-        val redirect = URLEncoder.encode(PASSWORD_RECOVERY_REDIRECT, "UTF-8")
         val result = request(
-            "/auth/v1/recover?redirect_to=$redirect",
+            "/functions/v1/username-recovery",
             "POST",
-            JSONObject().put("email", email),
+            JSONObject().put("identifier", normalized),
             null
         )
         if (result.code !in 200..299) {
             throw IllegalStateException(
                 if (result.code == 429) "Has realizado demasiados intentos. Espera un momento."
-                else "No fue posible enviar el correo de recuperación. Comprueba la dirección e inténtalo más tarde."
+                else "No fue posible iniciar la recuperación. Inténtalo más tarde."
             )
         }
-        "Si el correo corresponde a una cuenta, recibirás instrucciones para recuperar el acceso."
+        result.body.optString("message").ifBlank {
+            "Si la cuenta existe y está habilitada, recibirás instrucciones para recuperar el acceso."
+        }
     }
-
 
     private fun requireActiveDeviceSession(session: StoredAuthSession) {
         val touched = request(
