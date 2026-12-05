@@ -269,8 +269,7 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
         if (disconnectSessionId != null) registerBody.put("p_disconnect_session_id", disconnectSessionId)
         val registration = request("/rest/v1/rpc/register_device_session", "POST", registerBody, accessToken)
         if (registration.code !in 200..299) {
-            val serverMessage = registration.body.optString("message")
-                        request("/auth/v1/logout", "POST", JSONObject(), accessToken)
+            request("/auth/v1/logout", "POST", JSONObject(), accessToken)
             throw IllegalStateException(deviceSessionError(registration.body))
         }
 
