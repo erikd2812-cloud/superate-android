@@ -37,7 +37,7 @@ class ProfilePhotoRemoteDataSource(context: Context) {
         require(mimeType in ALLOWED_MIME_TYPES) { "Formato de imagen no admitido." }
 
         val bearer = authorizationHeader()
-        val response = httpClient.post("$DEVELOPMENT_PROJECT_URL/functions/v1/profile-photo") {
+        val response = httpClient.post("${BuildConfig.SUPABASE_URL.trimEnd('/')}/functions/v1/profile-photo") {
             header("apikey", BuildConfig.SUPABASE_PUBLISHABLE_KEY)
             header(HttpHeaders.Authorization, bearer)
             header(HttpHeaders.CacheControl, "no-store")
@@ -112,7 +112,7 @@ class ProfilePhotoRemoteDataSource(context: Context) {
     )
 
     private companion object {
-        const val DEVELOPMENT_PROJECT_URL = "https://fhmnovnowavuzcieulkq.supabase.co"
+        const val PRODUCTION_PROJECT_URL = "https://stzziwphennkzqhsenlo.supabase.co"
         const val MAX_PHOTO_BYTES = 5 * 1024 * 1024
         val ALLOWED_MIME_TYPES = setOf("image/jpeg", "image/png", "image/webp")
     }
