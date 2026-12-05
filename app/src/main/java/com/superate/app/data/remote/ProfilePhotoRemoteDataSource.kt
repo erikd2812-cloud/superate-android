@@ -28,8 +28,8 @@ class ProfilePhotoRemoteDataSource(context: Context) {
     private val json = Json { ignoreUnknownKeys = true }
 
     suspend fun upload(targetUserId: String, bytes: ByteArray, mimeType: String): ProfilePhotoUpdate {
-        require(BuildConfig.SUPABASE_URL == DEVELOPMENT_PROJECT_URL) {
-            "Las fotografías están limitadas al backend aislado de desarrollo."
+        require(BuildConfig.SUPABASE_URL == PRODUCTION_PROJECT_URL) {
+            "Las fotografías deben utilizar el backend oficial compartido."
         }
         require(bytes.isNotEmpty() && bytes.size <= MAX_PHOTO_BYTES) {
             "La fotografía debe pesar como máximo 5 MB."
@@ -56,7 +56,7 @@ class ProfilePhotoRemoteDataSource(context: Context) {
 
     suspend fun download(targetUserId: String): ByteArray {
         val bearer = authorizationHeader()
-        val response = httpClient.get("$DEVELOPMENT_PROJECT_URL/functions/v1/profile-photo?user_id=$targetUserId") {
+        val response = httpClient.get("${BuildConfig.SUPABASE_URL.trimEnd('/')}/functions/v1/profile-photo?user_id=$targetUserId") {
             header("apikey", BuildConfig.SUPABASE_PUBLISHABLE_KEY)
             header(HttpHeaders.Authorization, bearer)
             header(HttpHeaders.CacheControl, "no-store")
