@@ -24,11 +24,6 @@ import java.time.OffsetDateTime
  * the encrypted Room account cache. A local cached profile is never treated as proof
  * of an active or approved session.
  */
-class DeviceSessionLimitException(
-    val activeSessions: List<DeviceSessionRecord>,
-    val maximum: Int
-) : IllegalStateException("Se alcanzó el límite de $maximum dispositivo(s). Selecciona uno para desconectarlo.")
-
 class RoomSupabaseSessionRepository(
     private val supabase: SupabaseClient,
     private val accountDao: AccountDao,
@@ -42,25 +37,13 @@ class RoomSupabaseSessionRepository(
 
     override fun observeSession(): Flow<SessionSnapshot?> = sessionState.asStateFlow()
 
-    override suspend fun refreshSession(disconnectSessionId: String?): Result<SessionSnapshot> = runCatching {
+    override suspend fun refreshSession(): Result<SessionSnapshot> = runCatching {
         val authUser = supabase.auth.retrieveUserForCurrentSession(updateSession = true)
-        val registered = try {
-            deviceSessionRemote.register(
-                sessionId = UUID.randomUUID().toString(),
-                deviceId = identityStore.deviceId(),
-                deviceLabel = deviceLabel,
-                disconnectSessionId = disconnectSessionId
-            )
-        } catch (error: Exception) {
-            val errorText = error.message.orEmpty()
-            if (errorText.contains("DEVICE_SESSION_LIMIT_REACHED")) {
-                val active = deviceSessionRemote.list().filter { it.revokedAtEpochMillis == null }
-                val maximum = errorText.substringAfter("DEVICE_SESSION_LIMIT_REACHED:")
-                    .trim().takeWhile(Char::isDigit).toIntOrNull() ?: 1
-                throw DeviceSessionLimitException(active, maximum)
-            }
-            throw error
-        }
+        deviceSessionRemote.register(
+            sessionId = UUID.randomUUID().toString(),
+            deviceId = identityStore.deviceId(),
+            deviceLabel = deviceLabel
+        )
         val profile = profileRemote.fetchMyProfile(authUser.id)
         require(profile.userId == authUser.id) {
             "El perfil remoto no corresponde a la sesión autenticada."
