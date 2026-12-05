@@ -37,8 +37,8 @@ for entry in entries:
 if not isinstance(signature, str) or not signature:
     raise SystemExit("Production manifest has no signature.")
 
-canonical = f"{version}\\n" + "".join(
-    f"{entry['specialtyCode']}:{entry['sha256'].lower()}\\n"
+canonical = f"{version}\n" + "".join(
+    f"{entry['specialtyCode']}:{entry['sha256'].lower()}\n"
     for entry in sorted(entries, key=lambda item: item["specialtyCode"])
 )
 
