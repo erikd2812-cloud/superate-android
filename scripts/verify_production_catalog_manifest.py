@@ -8,6 +8,7 @@ import subprocess
 import tempfile
 from pathlib import Path
 from urllib.request import Request, urlopen
+from urllib.error import HTTPError
 
 SUPABASE_URL = "https://stzziwphennkzqhsenlo.supabase.co"
 ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InN0enppd3BoZW5ua3pxaHNlbmxvIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU0NzY5NzYsImV4cCI6MjExMTA1Mjk3Nn0.TgOy7pJ2nk7YHouQWB2xSLsPUXx6Odq9U4OGy1yWbDA"
@@ -17,10 +18,14 @@ request = Request(
     f"{SUPABASE_URL}/functions/v1/catalog-badge-manifest",
     headers={"apikey": ANON_KEY, "Authorization": f"Bearer {ANON_KEY}", "Accept": "application/json"},
 )
-with urlopen(request, timeout=30) as response:
-    if response.status != 200:
-        raise SystemExit(f"Production catalog manifest returned HTTP {response.status}.")
-    payload = json.loads(response.read())
+try:
+    with urlopen(request, timeout=30) as response:
+        if response.status != 200:
+            raise SystemExit(f"Production catalog manifest returned HTTP {response.status}.")
+        payload = json.loads(response.read())
+except HTTPError as error:
+    body = error.read().decode("utf-8", errors="replace")
+    raise SystemExit(f"Production catalog manifest returned HTTP {error.code}: {body}")
 
 version = payload.get("catalogVersion")
 entries = payload.get("entries")
