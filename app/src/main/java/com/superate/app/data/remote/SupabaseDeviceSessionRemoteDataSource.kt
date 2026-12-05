@@ -15,14 +15,12 @@ class SupabaseDeviceSessionRemoteDataSource(
     suspend fun register(
         sessionId: String,
         deviceId: String,
-        deviceLabel: String,
-        disconnectSessionId: String? = null
+        deviceLabel: String
     ): DeviceSessionRecord {
         val parameters = buildJsonObject {
             put("p_session_id", sessionId)
             put("p_device_id", deviceId)
             put("p_device_label", deviceLabel.take(80))
-            disconnectSessionId?.let { put("p_disconnect_session_id", it) }
         }
         return supabase.postgrest.rpc("register_device_session", parameters)
             .decodeAs<List<DeviceSessionRow>>()
