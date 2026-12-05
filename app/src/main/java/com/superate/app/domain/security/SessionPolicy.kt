@@ -13,33 +13,24 @@ data class SessionCandidate(
 
 sealed interface SessionAdmission {
     data object Allowed : SessionAdmission
+    @Deprecated("Supérate no impone límites ni requiere seleccionar sesiones para desconectar.")
     data class SelectionRequired(val activeSessions: List<SessionCandidate>, val maximum: Int) : SessionAdmission
+    @Deprecated("Supérate no solicita seleccionar sesiones para desconectar.")
     data class InvalidSelection(val requestedSessionId: String) : SessionAdmission
 }
 
 object SessionPolicy {
-    fun maximumFor(role: AccountRole): Int = when (role) {
-        AccountRole.USER -> 3
-        AccountRole.ADMIN -> 5
-    }
+    /** Compatibility sentinel only: there is no device quota. */
+    @Deprecated("No existe un máximo de dispositivos. No uses este valor como cuota.")
+    fun maximumFor(role: AccountRole): Int = Int.MAX_VALUE
 
-    /** Never evicts a device automatically: at capacity, the user must explicitly choose one. */
+    /** Every account role may register any number of active devices/sessions. */
+    @Suppress("UNUSED_PARAMETER")
     fun evaluate(
         role: AccountRole,
         activeSessions: List<SessionCandidate>,
         selectedSessionToDisconnect: String? = null
-    ): SessionAdmission {
-        val active = activeSessions.filterNot { it.revoked }
-        val maximum = maximumFor(role)
-        if (active.size < maximum) return SessionAdmission.Allowed
-        if (selectedSessionToDisconnect == null) {
-            return SessionAdmission.SelectionRequired(active, maximum)
-        }
-        if (active.none { it.sessionId == selectedSessionToDisconnect }) {
-            return SessionAdmission.InvalidSelection(selectedSessionToDisconnect)
-        }
-        return SessionAdmission.Allowed
-    }
+    ): SessionAdmission = SessionAdmission.Allowed
 }
 
 data class OfflineLease(
@@ -60,7 +51,6 @@ data class OfflineLease(
 }
 
 fun interface OfflineLeaseSignatureVerifier {
-    /** Must verify a server signature using a pinned public key; there is intentionally no permissive default. */
     fun verify(signedPayload: String, signature: String): Boolean
 }
 
