@@ -18,8 +18,8 @@ object SupabaseClientFactory {
         val url = BuildConfig.SUPABASE_URL.trim()
         val publishableKey = BuildConfig.SUPABASE_PUBLISHABLE_KEY.trim()
         if (url.isBlank() || publishableKey.isBlank()) return null
-        require(url == DEVELOPMENT_PROJECT_URL) {
-            "La compilación actual solo puede conectarse al backend aislado de desarrollo."
+        require(url == PRODUCTION_PROJECT_URL) {
+            "La aplicación Supérate solo puede conectarse al backend oficial compartido."
         }
 
         val secureAuthStorage = EncryptedAuthStorage(context.applicationContext)
