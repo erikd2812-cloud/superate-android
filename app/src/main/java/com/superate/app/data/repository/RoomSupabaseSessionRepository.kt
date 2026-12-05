@@ -28,11 +28,6 @@ import java.time.OffsetDateTime
  * the encrypted Room account cache. A local cached profile is never treated as proof
  * of an active or approved session.
  */
-class DeviceSessionLimitException(
-    val activeSessions: List<DeviceSessionRecord>,
-    val maximum: Int
-) : IllegalStateException("Se alcanzó el límite de $maximum dispositivo(s). Selecciona uno para desconectarlo.")
-
 class RoomSupabaseSessionRepository(
     private val supabase: SupabaseClient,
     private val accountDao: AccountDao,
@@ -49,23 +44,12 @@ class RoomSupabaseSessionRepository(
 
     override suspend fun refreshSession(disconnectSessionId: String?): Result<SessionSnapshot> = runCatching {
         val authUser = supabase.auth.retrieveUserForCurrentSession(updateSession = true)
-        val registered = try {
-            deviceSessionRemote.register(
-                sessionId = UUID.randomUUID().toString(),
-                deviceId = identityStore.deviceId(),
-                deviceLabel = deviceLabel,
-                disconnectSessionId = disconnectSessionId
-            )
-        } catch (error: Exception) {
-            val errorText = error.message.orEmpty()
-            if (errorText.contains("DEVICE_SESSION_LIMIT_REACHED")) {
-                val active = deviceSessionRemote.list().filter { it.revokedAtEpochMillis == null }
-                val maximum = errorText.substringAfter("DEVICE_SESSION_LIMIT_REACHED:")
-                    .trim().takeWhile(Char::isDigit).toIntOrNull() ?: 1
-                throw DeviceSessionLimitException(active, maximum)
-            }
-            throw error
-        }
+        val registered = deviceSessionRemote.register(
+            sessionId = UUID.randomUUID().toString(),
+            deviceId = identityStore.deviceId(),
+            deviceLabel = deviceLabel,
+            disconnectSessionId = disconnectSessionId
+        )
         val profile = profileRemote.fetchMyProfile(authUser.id)
         require(profile.userId == authUser.id) {
             "El perfil remoto no corresponde a la sesión autenticada."
@@ -260,13 +244,13 @@ class RoomSupabaseSessionRepository(
     }
     private fun isAuthorizationFailure(error: Throwable): Boolean {
         val text = (error.toString() + " " + generateSequence(error) { it.cause }.take(6).joinToString(" ") { it.message.orEmpty() }).lowercase()
-        return listOf("device_session_limit_reached", "unauthorized", "forbidden", "not approved", "suspended", "revoked", "401", "403").any(text::contains)
+        return listOf("unauthorized", "forbidden", "not approved", "suspended", "revoked", "401", "403").any(text::contains)
     }
 
     private fun isNetworkFailure(error: Throwable): Boolean {
         val chain = generateSequence(error) { it.cause }.take(6).toList()
         val text = (error.toString() + " " + chain.joinToString(" ") { it.message.orEmpty() }).lowercase()
-        if (listOf("device_session_limit_reached", "unauthorized", "forbidden", "not approved", "suspended", "revoked", "401", "403").any(text::contains)) return false
+        if (listOf("unauthorized", "forbidden", "not approved", "suspended", "revoked", "401", "403").any(text::contains)) return false
         if (chain.any { it is IOException || it.javaClass.simpleName.contains("Timeout", true) || it.javaClass.simpleName.contains("UnknownHost", true) || it.javaClass.simpleName.contains("ConnectException", true) }) return true
         return listOf("500", "502", "503", "504", "network is unreachable", "no internet", "connection reset").any(text::contains)
     }
