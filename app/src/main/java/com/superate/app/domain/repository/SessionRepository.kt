@@ -17,6 +17,6 @@ data class SessionSnapshot(
 
 interface SessionRepository {
     fun observeSession(): Flow<SessionSnapshot?>
-    suspend fun refreshSession(disconnectSessionId: String? = null): Result<SessionSnapshot>
+    suspend fun refreshSession(): Result<SessionSnapshot>
     suspend fun signOut()
 }
