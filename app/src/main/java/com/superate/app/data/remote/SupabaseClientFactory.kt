@@ -10,7 +10,7 @@ import io.github.jan.supabase.auth.FlowType
 import io.github.jan.supabase.postgrest.Postgrest
 
 /**
- * Builds a client configured exclusively for the isolated APK development project.
+ * Builds the Android client for the shared Supérate production backend.
  * No service-role or secret key is accepted by this factory.
  */
 object SupabaseClientFactory {
@@ -42,5 +42,5 @@ object SupabaseClientFactory {
         }
     }
 
-    private const val DEVELOPMENT_PROJECT_URL = "https://fhmnovnowavuzcieulkq.supabase.co"
+    private const val PRODUCTION_PROJECT_URL = "https://stzziwphennkzqhsenlo.supabase.co"
 }
