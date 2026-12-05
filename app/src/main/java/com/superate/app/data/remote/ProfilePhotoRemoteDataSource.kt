@@ -70,7 +70,7 @@ class ProfilePhotoRemoteDataSource(context: Context) {
 
     suspend fun delete(targetUserId: String): ProfilePhotoUpdate {
         val bearer = authorizationHeader()
-        val response = httpClient.delete("$DEVELOPMENT_PROJECT_URL/functions/v1/profile-photo") {
+        val response = httpClient.delete("${BuildConfig.SUPABASE_URL.trimEnd('/')}/functions/v1/profile-photo") {
             header("apikey", BuildConfig.SUPABASE_PUBLISHABLE_KEY)
             header(HttpHeaders.Authorization, bearer)
             header(HttpHeaders.CacheControl, "no-store")
