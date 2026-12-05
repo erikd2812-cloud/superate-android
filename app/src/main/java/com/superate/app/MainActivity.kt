@@ -48,7 +48,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.size
 import com.superate.app.ui.theme.SuperateTheme
 import com.superate.app.data.remote.PasswordUpdatedButGlobalRevocationFailedException
-import com.superate.app.data.repository.DeviceSessionLimitException
 import com.superate.app.data.remote.DeviceSessionRecord
 import com.superate.app.data.repository.RoomSupabaseSessionRepository
 import com.superate.app.domain.model.AccountState
@@ -548,7 +547,6 @@ private fun LoginScreen(
     var message by remember { mutableStateOf<String?>(null) }
     var messageIsError by remember { mutableStateOf(true) }
     var loading by remember { mutableStateOf(false) }
-    var sessionLimit by remember { mutableStateOf<DeviceSessionLimitException?>(null) }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val authRemote = (context.applicationContext as? SuperateApplication)?.usernameAuthRemote
@@ -601,18 +599,11 @@ private fun LoginScreen(
                             authRemote.signIn(username, password)
                             val snapshot = sessionRepository.refreshSession().getOrThrow()
                             onAuthenticated(snapshot)
-                            sessionLimit = null
                             password = ""
                         } catch (error: Exception) {
-                            if (error is DeviceSessionLimitException) {
-                                sessionLimit = error
-                                messageIsError = true
-                                message = error.message
-                            } else {
-                                runCatching { authRemote.signOut() }
-                                messageIsError = true
-                                message = error.message ?: "No se pudo iniciar sesión."
-                            }
+                            runCatching { authRemote.signOut() }
+                            messageIsError = true
+                            message = error.message ?: "No se pudo iniciar sesión."
                         } finally {
                             loading = false
                         }
@@ -630,33 +621,6 @@ private fun LoginScreen(
                 style = MaterialTheme.typography.bodySmall,
                 modifier = Modifier.padding(top = 16.dp)
             )
-        }
-        sessionLimit?.let { limit ->
-            Spacer(modifier = Modifier.height(12.dp))
-            Text("Dispositivos activos: selecciona cuál desconectar para continuar.")
-            limit.activeSessions.forEach { device ->
-                TextButton(
-                    enabled = !loading,
-                    onClick = {
-                        loading = true
-                        scope.launch {
-                            try {
-                                val snapshot = sessionRepository!!.refreshSession(device.sessionId).getOrThrow()
-                                onAuthenticated(snapshot)
-                                sessionLimit = null
-                                password = ""
-                            } catch (error: Exception) {
-                                message = error.message ?: "No se pudo reemplazar el dispositivo."
-                            } finally {
-                                loading = false
-                            }
-                        }
-                    },
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text("${device.deviceLabel} · último uso ${java.time.Instant.ofEpochMilli(device.lastSeenAtEpochMillis)}")
-                }
-            }
         }
     }
 }
