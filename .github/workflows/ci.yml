@@ -117,5 +117,5 @@ jobs:
         run: python3 scripts/verify_production_catalog_manifest.py
 
       - name: Run unit tests without assembling APKs
-        run: gradle --no-daemon testDevelopmentDebugUnitTest testProductionDebugUnitTest
+        run: gradle --no-daemon --no-build-cache --stacktrace testDevelopmentDebugUnitTest testProductionDebugUnitTest
 
