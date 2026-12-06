@@ -1187,7 +1187,44 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
         org.json.JSONArray(result.raw)
     }
 
-    suspend fun fetchMyNotifications(limit: Int = 50): org.json.JSONArray = withContext(Dispatchers.IO) {
+    fun hasActiveOnlineSession(): Boolean =
+        store.read() != null && !store.isOfflineMode()
+
+    suspend fun registerMyPushToken(token: String) = withContext(Dispatchers.IO) {
+        require(token.length in 20..4096)
+        val session = store.read() ?: return@withContext
+        if (store.isOfflineMode()) return@withContext
+        val result = request(
+            "/rest/v1/rpc/register_my_push_token",
+            "POST",
+            JSONObject().put("p_token", token),
+            session.accessToken
+        )
+        if (result.code !in 200..299) {
+            throw IllegalStateException(result.body.optString("message").ifBlank {
+                "No se pudo registrar este dispositivo para notificaciones."
+            })
+        }
+    }
+
+    suspend fun unregisterMyPushToken(token: String) = withContext(Dispatchers.IO) {
+        if (token.isBlank()) return@withContext
+        val session = store.read() ?: return@withContext
+        if (store.isOfflineMode()) return@withContext
+        val result = request(
+            "/rest/v1/rpc/unregister_my_push_token",
+            "POST",
+            JSONObject().put("p_token", token),
+            session.accessToken
+        )
+        if (result.code !in 200..299) {
+            throw IllegalStateException(result.body.optString("message").ifBlank {
+                "No se pudo desvincular el token de notificaciones."
+            })
+        }
+    }
+
+    suspend fun fetchMyNotifications(limit: Int = 100): org.json.JSONArray = withContext(Dispatchers.IO) {
         val session = store.read() ?: throw IllegalStateException("La sesión ya no está disponible.")
         check(!store.isOfflineMode()) { "Las notificaciones requieren conexión." }
         val result = request(

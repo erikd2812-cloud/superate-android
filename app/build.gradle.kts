@@ -32,6 +32,21 @@ android {
             .orElse("eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InN0enppd3BoZW5ua3pxaHNlbmxvIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU0NzY5NzYsImV4cCI6MjExMTA1Mjk3Nn0.TgOy7pJ2nk7YHouQWB2xSLsPUXx6Odq9U4OGy1yWbDA").get()
         buildConfigField("String", "SUPABASE_ANON_KEY", "\"$supabaseAnonKey\"")
 
+        // Firebase public client configuration is supplied through repository variables / Gradle properties.
+        // No google-services.json or service-account credential is included in the APK.
+        val firebaseApiKey = providers.gradleProperty("FIREBASE_API_KEY")
+            .orElse(providers.environmentVariable("FIREBASE_API_KEY")).orElse("").get()
+        val firebaseAppId = providers.gradleProperty("FIREBASE_APP_ID")
+            .orElse(providers.environmentVariable("FIREBASE_APP_ID")).orElse("").get()
+        val firebaseProjectId = providers.gradleProperty("FIREBASE_PROJECT_ID")
+            .orElse(providers.environmentVariable("FIREBASE_PROJECT_ID")).orElse("").get()
+        val firebaseSenderId = providers.gradleProperty("FIREBASE_MESSAGING_SENDER_ID")
+            .orElse(providers.environmentVariable("FIREBASE_MESSAGING_SENDER_ID")).orElse("").get()
+        buildConfigField("String", "FIREBASE_API_KEY", "\"$firebaseApiKey\"")
+        buildConfigField("String", "FIREBASE_APP_ID", "\"$firebaseAppId\"")
+        buildConfigField("String", "FIREBASE_PROJECT_ID", "\"$firebaseProjectId\"")
+        buildConfigField("String", "FIREBASE_MESSAGING_SENDER_ID", "\"$firebaseSenderId\"")
+
         ndk {
             abiFilters += listOf("arm64-v8a", "armeabi-v7a")
         }
@@ -78,6 +93,9 @@ android {
 
 dependencies {
     implementation(libs.okhttp)
+    implementation(platform(libs.firebase.bom))
+    implementation(libs.firebase.messaging)
+    implementation(libs.androidx.lifecycle.process)
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.lifecycle.runtime.ktx)

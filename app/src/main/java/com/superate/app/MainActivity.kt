@@ -1,6 +1,9 @@
 package com.superate.app
 
+import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
 import android.graphics.BitmapFactory
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -43,6 +46,9 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.Modifier
+import androidx.core.content.ContextCompat
+import com.google.firebase.FirebaseApp
+import com.google.firebase.messaging.FirebaseMessaging
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -210,6 +216,17 @@ private fun AccountSessionScreen(
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val application = context.applicationContext as? SuperateApplication
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted && application != null) {
+            runCatching {
+                if (FirebaseApp.getApps(context).isNotEmpty()) {
+                    FirebaseMessaging.getInstance().token.addOnSuccessListener { token ->
+                        scope.launch { runCatching { application.authService.registerMyPushToken(token) } }
+                    }
+                }
+            }
+        }
+    }
     val accreditationCache = application?.specialtyAccreditationCache
     val accreditedSpecialtiesState = accreditationCache
         ?.observeForUser(snapshot.userId)
@@ -273,6 +290,22 @@ private fun AccountSessionScreen(
         val bytes = if (snapshot.profilePhotoRemoteKey == null) null
             else photoRepository?.loadPhoto(snapshot.userId, snapshot.profilePhotoRemoteKey)
         photoBitmap = bytes?.let { BitmapFactory.decodeByteArray(it, 0, it.size)?.asImageBitmap() }
+    }
+
+    LaunchedEffect(snapshot.userId, snapshot.accountState, snapshot.isOffline, application) {
+        if (!snapshot.isOffline && snapshot.accountState == AccountState.APPROVED && application != null &&
+            application.authService.hasActiveOnlineSession() && FirebaseApp.getApps(context).isNotEmpty()
+        ) {
+            if (Build.VERSION.SDK_INT >= 33 &&
+                ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+            ) {
+                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            } else {
+                FirebaseMessaging.getInstance().token.addOnSuccessListener { token ->
+                    scope.launch { runCatching { application.authService.registerMyPushToken(token) } }
+                }
+            }
+        }
     }
 
     LaunchedEffect(snapshot.userId, snapshot.isOffline, application) {
