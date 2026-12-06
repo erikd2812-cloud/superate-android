@@ -1,12 +1,17 @@
 package com.superate.app
 
+import android.graphics.BitmapFactory
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.superate.app.auth.SupabaseAuthService
@@ -27,6 +32,7 @@ private data class AdminModule(
 
 @Composable
 internal fun AdminOperationsScreen(
+    application: SuperateApplication,
     authService: SupabaseAuthService,
     permissionLevels: Map<String, Int>,
     onBack: () -> Unit,
@@ -48,6 +54,8 @@ internal fun AdminOperationsScreen(
         )
     }
     val scope = rememberCoroutineScope()
+    val catalog by application.specialtyRepository.observeCatalog().collectAsState(initial = emptyList())
+    val specialtyByCode = remember(catalog) { catalog.associateBy { it.code } }
     var selected by remember { mutableStateOf<AdminModule?>(null) }
     var rows by remember { mutableStateOf<JSONArray?>(null) }
     var summary by remember { mutableStateOf<JSONObject?>(null) }
@@ -157,34 +165,56 @@ internal fun AdminOperationsScreen(
                             .ifBlank { item.optString("username") }
                             .ifBlank { item.optString("display_name") }
                             .ifBlank { "Registro" }
+                        val specialtyCode = item.optString("specialty_code").ifBlank { item.optString("code") }
+                        val specialty = specialtyByCode[specialtyCode]
+                        val badge = remember(specialtyCode, specialty?.catalogVersion) {
+                            if (isAccreditation && specialty != null) {
+                                application.badgeAssetStore.readBadge(specialty.code, specialty.catalogVersion)
+                                    ?.let { bytes -> BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap() }
+                            } else null
+                        }
                         Card(Modifier.fillMaxWidth()) {
-                            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                                Text(title, fontWeight = FontWeight.SemiBold)
-                                if (isFeedback) {
-                                    Text("Categoría: ${item.optString("category")} · Estado: ${item.optString("status")}")
-                                    Text(item.optString("body"), style = MaterialTheme.typography.bodySmall)
-                                    item.optString("admin_note").takeIf { it.isNotBlank() }?.let { Text("Nota interna: $it", style = MaterialTheme.typography.bodySmall) }
-                                } else if (isAccreditation) {
-                                    Text("Usuario: ${item.optString("username")} · Estado: ${if (item.isNull("revoked_at")) "Activa" else "Revocada"}")
-                                    Text("Categoría: ${item.optString("category_name")} · Fecha: ${item.optString("accredited_at")}", style = MaterialTheme.typography.bodySmall)
-                                } else if (isSession) {
-                                    Text("Usuario: ${item.optString("username")} · Dispositivo: ${item.optString("device_label")}")
-                                    Text("Última actividad: ${item.optString("last_seen_at")} · Revocada: ${!item.isNull("revoked_at")}", style = MaterialTheme.typography.bodySmall)
-                                } else {
-                                    Text(item.toString(), style = MaterialTheme.typography.bodySmall)
+                            Row(
+                                Modifier.fillMaxWidth().padding(12.dp),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                if (isAccreditation && badge != null) {
+                                    Image(
+                                        bitmap = badge,
+                                        contentDescription = "Insignia de $title",
+                                        modifier = Modifier.size(64.dp),
+                                        contentScale = ContentScale.Fit
+                                    )
                                 }
-                                if (isAccreditation && isPrimaryAdmin && item.isNull("revoked_at")) {
-                                    OutlinedButton(onClick = { actionRow = item; actionReason = "" }, enabled = !busy) { Text("Revocar acreditación") }
-                                }
-                                if (isSession && item.isNull("revoked_at") && (permissionLevels["SESSIONS"] ?: 0) >= 2) {
-                                    OutlinedButton(onClick = { actionRow = item; actionReason = "" }, enabled = !busy) { Text("Revocar sesión") }
-                                }
-                                if (isFeedback && (permissionLevels["FEEDBACK"] ?: 0) >= 2) {
-                                    OutlinedButton(onClick = {
-                                        actionRow = item
-                                        feedbackStatus = item.optString("status", "open")
-                                        feedbackNote = item.optString("admin_note")
-                                    }, enabled = !busy) { Text("Actualizar seguimiento") }
+                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                    Text(title, fontWeight = FontWeight.SemiBold)
+                                    if (isFeedback) {
+                                        Text("Categoría: ${item.optString("category")} · Estado: ${item.optString("status")}")
+                                        Text(item.optString("body"), style = MaterialTheme.typography.bodySmall)
+                                        item.optString("admin_note").takeIf { it.isNotBlank() }?.let { Text("Nota interna: $it", style = MaterialTheme.typography.bodySmall) }
+                                    } else if (isAccreditation) {
+                                        Text("Usuario: ${item.optString("username")} · Estado: ${if (item.isNull("revoked_at")) "Activa" else "Revocada"}")
+                                        Text("Categoría: ${item.optString("category_name")} · Fecha: ${item.optString("accredited_at")}", style = MaterialTheme.typography.bodySmall)
+                                    } else if (isSession) {
+                                        Text("Usuario: ${item.optString("username")} · Dispositivo: ${item.optString("device_label")}")
+                                        Text("Última actividad: ${item.optString("last_seen_at")} · Revocada: ${!item.isNull("revoked_at")}", style = MaterialTheme.typography.bodySmall)
+                                    } else {
+                                        Text(item.toString(), style = MaterialTheme.typography.bodySmall)
+                                    }
+                                    if (isAccreditation && isPrimaryAdmin && item.isNull("revoked_at")) {
+                                        OutlinedButton(onClick = { actionRow = item; actionReason = "" }, enabled = !busy) { Text("Revocar acreditación") }
+                                    }
+                                    if (isSession && item.isNull("revoked_at") && (permissionLevels["SESSIONS"] ?: 0) >= 2) {
+                                        OutlinedButton(onClick = { actionRow = item; actionReason = "" }, enabled = !busy) { Text("Revocar sesión") }
+                                    }
+                                    if (isFeedback && (permissionLevels["FEEDBACK"] ?: 0) >= 2) {
+                                        OutlinedButton(onClick = {
+                                            actionRow = item
+                                            feedbackStatus = item.optString("status", "open")
+                                            feedbackNote = item.optString("admin_note")
+                                        }, enabled = !busy) { Text("Actualizar seguimiento") }
+                                    }
                                 }
                             }
                         }
