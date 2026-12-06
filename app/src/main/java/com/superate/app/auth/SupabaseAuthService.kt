@@ -1128,7 +1128,7 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
     suspend fun uploadProfilePhoto(targetUserId: String, bytes: ByteArray, mimeType: String): String =
         withContext(Dispatchers.IO) {
             require(bytes.isNotEmpty() && bytes.size <= SupabaseWebContract.Storage.PROFILE_PHOTO_MAX_BYTES) {
-                "La foto debe pesar como máximo 3 MiB."
+                "La foto debe pesar como máximo 5 MiB."
             }
             require(mimeType in setOf("image/jpeg", "image/png", "image/webp")) {
                 "Formato de imagen no compatible."
@@ -1169,7 +1169,7 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
                         response.contains("PROFILE_PHOTO_COOLDOWN") || detail.contains("PROFILE_PHOTO_COOLDOWN") ->
                             "Solo puedes cambiar tu foto una vez cada 30 días."
                         code == 413 || response.contains("size") ->
-                            "La foto supera el límite de 3 MiB."
+                            "La foto supera el límite de 5 MiB."
                         code == 401 || code == 403 ->
                             "El servidor no autorizó cambiar esta fotografía. Comprueba la sesión y los permisos."
                         else -> "No se pudo actualizar la foto de perfil (HTTP $code; $serverCode)."
