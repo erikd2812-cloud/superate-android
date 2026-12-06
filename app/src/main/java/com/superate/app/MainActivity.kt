@@ -1,6 +1,9 @@
 package com.superate.app
 
 import android.content.Intent
+import android.content.Context
+import android.net.ConnectivityManager
+import android.net.Network
 import android.graphics.BitmapFactory
 import android.net.ConnectivityManager
 import android.net.Network
@@ -31,6 +34,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -132,6 +136,7 @@ private fun AuthenticationFlow(
         AccountSessionScreen(
             snapshot = session!!,
             sessionRepository = sessionRepository,
+            application = application,
             onUpdated = { session = it },
             onSignedOut = {
                 session = null
@@ -193,6 +198,7 @@ private fun AuthenticationFlow(
 private fun AccountSessionScreen(
     snapshot: SessionSnapshot,
     sessionRepository: RoomSupabaseSessionRepository?,
+    application: SuperateApplication,
     onUpdated: (SessionSnapshot) -> Unit,
     onSignedOut: () -> Unit
 ) {
@@ -357,6 +363,40 @@ private fun AccountSessionScreen(
             }
         }
         Spacer(modifier = Modifier.height(18.dp))
+        Text("Especialidades acreditadas", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        Text(
+            if (snapshot.isOffline) "Mostrando las acreditaciones guardadas en este dispositivo."
+            else "Acreditaciones confirmadas por Supérate Web y la base de datos.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = 4.dp, bottom = 8.dp)
+        )
+        if (accreditedItems.isEmpty()) {
+            Text("No hay especialidades acreditadas guardadas para esta cuenta.")
+        } else {
+            accreditedItems.forEach { accreditation ->
+                val specialty = specialtyByCode[accreditation.specialtyCode]
+                Text(
+                    text = "✓ ${specialty?.name ?: accreditation.specialtyCode} (${accreditation.specialtyCode})",
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.padding(vertical = 4.dp)
+                )
+            }
+        }
+        if (!snapshot.isOffline) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                OutlinedButton(onClick = refreshAccreditations) { Text("Actualizar acreditaciones") }
+                if (accreditationSyncError != null) {
+                    Text(
+                        "No se pudo actualizar; se conserva la última copia local.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.padding(start = 8.dp)
+                    )
+                }
+            }
+        }
+        Spacer(Modifier.height(20.dp))
         Text("Fotografía de perfil")
         if (photoBitmap != null) {
             Image(
