@@ -50,6 +50,7 @@ import com.superate.app.ui.theme.SuperateTheme
 import com.superate.app.data.remote.PasswordUpdatedButGlobalRevocationFailedException
 import com.superate.app.data.remote.DeviceSessionRecord
 import com.superate.app.data.repository.RoomSupabaseSessionRepository
+import com.superate.app.domain.model.SpecialtyAccreditation
 import com.superate.app.domain.model.AccountState
 import com.superate.app.domain.repository.SessionSnapshot
 import io.github.jan.supabase.auth.handleDeeplinks
@@ -202,7 +203,13 @@ private fun AccountSessionScreen(
     val currentDeviceId = sessionRepository?.currentDeviceId()
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
-    val photoRepository = (context.applicationContext as? SuperateApplication)?.profilePhotoRepository
+    val application = context.applicationContext as SuperateApplication
+    val photoRepository = application.profilePhotoRepository
+    val accreditedSpecialties by application.accreditationCache.observeAccreditations(snapshot.userId)
+        .collectAsState(initial = emptyList())
+    val catalogSpecialties by application.specialtyRepository.observeCatalog("", null, null)
+        .collectAsState(initial = emptyList())
+    val specialtyByCode = remember(catalogSpecialties) { catalogSpecialties.associateBy { it.code } }
     val readOnly = snapshot.isOffline || snapshot.accountState != AccountState.APPROVED
 
     LaunchedEffect(snapshot.userId, snapshot.profilePhotoRemoteKey, photoRepository, snapshot.isOffline) {
@@ -210,6 +217,13 @@ private fun AccountSessionScreen(
         val bytes = if (snapshot.profilePhotoRemoteKey == null) null
             else photoRepository?.loadPhoto(snapshot.userId, snapshot.profilePhotoRemoteKey)
         photoBitmap = bytes?.let { BitmapFactory.decodeByteArray(it, 0, it.size)?.asImageBitmap() }
+    }
+
+    LaunchedEffect(snapshot.userId, snapshot.isOffline, application) {
+        if (!snapshot.isOffline) {
+            // A failed refresh never clears the last server-confirmed local snapshot.
+            application.synchronizeAccreditations(snapshot.userId)
+        }
     }
 
     LaunchedEffect(snapshot.userId, sessionRepository) {
@@ -272,6 +286,44 @@ private fun AccountSessionScreen(
                 modifier = Modifier.padding(bottom = 16.dp)
             )
         }
+        Text("Especialidades acreditadas", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+        if (snapshot.isOffline) {
+            Text(
+                "Mostrando las acreditaciones confirmadas y guardadas en este dispositivo.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.primary
+            )
+        } else {
+            Text(
+                "La lista se actualiza desde Supérate Web cuando hay conexión.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        if (accreditedSpecialties.isEmpty()) {
+            Text(
+                "No hay especialidades acreditadas guardadas para esta cuenta.",
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.padding(vertical = 8.dp)
+            )
+        } else {
+            accreditedSpecialties.forEach { accreditation ->
+                val specialty = specialtyByCode[accreditation.specialtyCode]
+                Column(modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
+                    Text(
+                        specialty?.name ?: accreditation.specialtyCode,
+                        fontWeight = FontWeight.Medium
+                    )
+                    Text(
+                        "Código: ${accreditation.specialtyCode} · Acreditada: " +
+                            java.time.Instant.ofEpochMilli(accreditation.accreditedAtEpochMillis),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
+        Spacer(modifier = Modifier.height(18.dp))
         Text("Fotografía de perfil")
         if (photoBitmap != null) {
             Image(
