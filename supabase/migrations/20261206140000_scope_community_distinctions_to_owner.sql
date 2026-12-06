@@ -1,6 +1,6 @@
 -- Community distinctions are private to the assigned account.
 -- The primary administrator retains visibility for account administration.
-drop policy if exists "Approved chat members can read assigned community badges"
+drop policy if exists "Approved chat members can read community badges"
   on public.community_badges;
 
 create policy "Users and administrators can read visible community badges"
