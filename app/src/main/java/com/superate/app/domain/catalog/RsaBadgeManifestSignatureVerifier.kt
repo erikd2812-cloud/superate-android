@@ -25,6 +25,6 @@ class RsaBadgeManifestSignatureVerifier : BadgeManifestSignatureVerifier {
     private companion object {
         // Production manifest verification key. The private half remains in Edge Function secrets.
         const val PUBLIC_KEY_DER_BASE64 =
-            "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA2FAl5OAO62cQmC42PR0GaHNVJMbrfGLIRgKVAk5/q+bPXvHjPhz8eY+q1rOpjmQBjnpoRU4WP/FAGVPCashX4ePpmDxEORs6PZk0aFccegH3HHtGaoWoMB8Xff9PrIpVbx7jSb5DmlXKPkkoUTq8t+sAv8/RT0m0O8alv5L4ZZWGRA+afAEvaVOnkBQrjtSm6bMnFKmPeW4nJy0IIjv5b0NpSBUpPoGqRkaL1jNks5X2h934FtUQxlEcFTtmZOgqS4O2PK+Nn4jAnL8XSgivsBZwgnamDGUJynm6NGUv6O7KxKDMGJZZQErbfzdgODKIWuRJxquQqmiXSwdFdITmYQIDAQAB"
+            "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA3EbdwgqVsGYj3LP99v7nVGcOYkzQQ08LnlKz+oHj0/gGZyzF/SmgLYuoJzspTg7gDvFYlh9q19hT72UUUBw3pgK4e+LWXvkUUpGc6RGW2iS6w/qIRcIxiJCp+RRknujOUvmMo257MdRJerTWcAZIQrVA+gNSrJGqoIHQ5rIB97Peg5ypDnatpy93mODkYaMCc/sfMYEFCZc+ko5qs3NjVz+W6Av4p0UgqrkoduXmoz93zDWze/Voodo/scQaoQ9HC7b8GbkCeW9LQlURhn2MMhBa852OGPLiqAagjaQgGqorJO8sc9RmAQn8xgjuRt7CEOEkvSLBD+ci/jN6bQZJpwIDAQAB"
     }
 }
