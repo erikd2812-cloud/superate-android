@@ -115,11 +115,17 @@ jobs:
       - name: Verify production catalog manifest and RSA signing keys
         run: python3 scripts/verify_production_catalog_manifest.py
 
-      - name: Clean stale Gradle and KSP outputs
-        run: gradle --no-daemon clean
+      - name: Clean stale Gradle, KSP, and Room schema outputs
+        shell: bash
+        run: |
+          gradle --no-daemon clean
+          rm -rf app/schemas
 
-      - name: Run unit tests without assembling APKs
-        run: gradle --no-daemon --no-build-cache --stacktrace -Pksp.incremental=false testDevelopmentDebugUnitTest testProductionDebugUnitTest
+      - name: Run development unit tests without assembling APKs
+        run: gradle --no-daemon --no-build-cache --stacktrace -Pksp.incremental=false testDevelopmentDebugUnitTest
+
+      - name: Run production unit tests without assembling APKs
+        run: gradle --no-daemon --no-build-cache --stacktrace -Pksp.incremental=false testProductionDebugUnitTest
 
       - name: Validate exported Room database schema
         run: |
