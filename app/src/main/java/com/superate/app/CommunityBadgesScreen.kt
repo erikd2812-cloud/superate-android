@@ -339,9 +339,10 @@ private fun AdminCommunityBadgeRow(
 
 @Composable
 private fun CommunityBadgeChip(text: String, color: String) {
-    val parsed = remember(color) {
+    val fallback = MaterialTheme.colorScheme.secondaryContainer
+    val parsed = remember(color, fallback) {
         runCatching { Color(AndroidColor.parseColor(color)) }
-            .getOrDefault(MaterialTheme.colorScheme.secondaryContainer)
+            .getOrDefault(fallback)
     }
     Surface(
         color = parsed.copy(alpha = 0.16f),
