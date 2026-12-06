@@ -1,9 +1,14 @@
 package com.superate.app
 
+import android.content.Context
 import android.graphics.BitmapFactory
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
 import androidx.compose.foundation.Image
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -60,7 +65,9 @@ internal fun SpecialtyRequestsScreen(
 ) {
     val userId = authService.currentUserId().orEmpty()
     val deviceId = authService.currentDeviceId()
-    val offline = authService.isOfflineSession()
+    var offline by remember(userId) { mutableStateOf(authService.isOfflineSession()) }
+    val context = LocalContext.current
+    var networkAvailable by remember { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
     var selectedCategory by rememberSaveable { mutableStateOf<String?>(null) }
     var selectedCodes by remember { mutableStateOf(setOf<String>()) }
@@ -118,8 +125,48 @@ internal fun SpecialtyRequestsScreen(
         }
     }
 
-    LaunchedEffect(userId, deviceId, offline) {
-        if (!offline && userId.isNotBlank()) refreshRemote()
+    DisposableEffect(context) {
+        val connectivity = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+        fun hasValidatedInternet(): Boolean {
+            val network = connectivity.activeNetwork ?: return false
+            val capabilities = connectivity.getNetworkCapabilities(network) ?: return false
+            return capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+                capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+        }
+        networkAvailable = hasValidatedInternet()
+        val callback = object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) {
+                networkAvailable = hasValidatedInternet()
+            }
+
+            override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) {
+                networkAvailable =
+                    capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+                    capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+            }
+
+            override fun onLost(network: Network) {
+                networkAvailable = hasValidatedInternet()
+            }
+
+            override fun onUnavailable() {
+                networkAvailable = false
+            }
+        }
+        connectivity.registerDefaultNetworkCallback(callback)
+        onDispose { runCatching { connectivity.unregisterNetworkCallback(callback) } }
+    }
+
+    LaunchedEffect(userId, deviceId, networkAvailable) {
+        if (!networkAvailable || userId.isBlank()) return@LaunchedEffect
+        if (authService.isOfflineSession()) {
+            val restored = runCatching { authService.restoreSession() }.getOrDefault(false)
+            offline = authService.isOfflineSession()
+            if (!restored || offline) return@LaunchedEffect
+        } else {
+            offline = false
+        }
+        refreshRemote()
     }
 
     val accreditedCodes = allSpecialties.filter { it.id in accreditedIds }.map { it.code }.toSet()
