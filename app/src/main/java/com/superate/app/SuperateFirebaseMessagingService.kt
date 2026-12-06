@@ -63,7 +63,7 @@ class SuperateFirebaseMessagingService : FirebaseMessagingService() {
 
     private fun showNotification(id: String, title: String, body: String, isChat: Boolean) {
         val launchIntent = Intent(this, MainActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+            flags = Intent.FLAG_ACTIVITY_CLEAR_TOP
             putExtra("superate_notification_id", id)
             putExtra("superate_open_chat", isChat)
         }

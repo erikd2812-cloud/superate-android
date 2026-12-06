@@ -1,6 +1,7 @@
 package com.superate.app
 
 import android.Manifest
+import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
@@ -200,9 +201,13 @@ private fun AccountSessionScreen(
     onUpdated: (SessionSnapshot) -> Unit,
     onSignedOut: () -> Unit
 ) {
-    var showGroupChat by rememberSaveable { mutableStateOf(false) }
+    val context = LocalContext.current
+    val launchIntent = (context as? Activity)?.intent
+    val openChatFromPush = launchIntent?.getBooleanExtra("superate_open_chat", false) == true
+    val openNotificationsFromPush = launchIntent?.hasExtra("superate_notification_id") == true && !openChatFromPush
+    var showGroupChat by rememberSaveable { mutableStateOf(openChatFromPush) }
     var showAdminOperations by rememberSaveable { mutableStateOf(false) }
-    var showNotifications by rememberSaveable { mutableStateOf(false) }
+    var showNotifications by rememberSaveable { mutableStateOf(openNotificationsFromPush) }
     var showSpecialtyRequests by rememberSaveable { mutableStateOf(false) }
     var showFeedback by rememberSaveable { mutableStateOf(false) }
     var username by remember(snapshot.username) { mutableStateOf(snapshot.username) }
@@ -214,7 +219,6 @@ private fun AccountSessionScreen(
     var deviceSessions by remember { mutableStateOf<List<DeviceSessionRecord>>(emptyList()) }
     val currentDeviceId = sessionRepository?.currentDeviceId()
     val scope = rememberCoroutineScope()
-    val context = LocalContext.current
     val application = context.applicationContext as? SuperateApplication
     val notificationPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted && application != null) {
