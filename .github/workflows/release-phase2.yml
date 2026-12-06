@@ -58,28 +58,42 @@ jobs:
       - name: Verify production catalog, offline signing key, and FCM health
         run: python3 scripts/verify_production_catalog_manifest.py
 
-      - name: Assemble release variant
+      - name: Prepare production-compatible release signing key
+        shell: bash
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          for key in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
+            if [[ -z "${!key:-}" ]]; then
+              echo "Required production-compatible release signing secret is missing: $key"
+              exit 1
+            fi
+          done
+          KEYSTORE_PATH="$RUNNER_TEMP/superate-release.jks"
+          echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
+          test -s "$KEYSTORE_PATH"
+          {
+            echo "ANDROID_KEYSTORE_PATH=$KEYSTORE_PATH"
+            echo "ANDROID_KEYSTORE_PASSWORD=$ANDROID_KEYSTORE_PASSWORD"
+            echo "ANDROID_KEY_ALIAS=$ANDROID_KEY_ALIAS"
+            echo "ANDROID_KEY_PASSWORD=$ANDROID_KEY_PASSWORD"
+          } >> "$GITHUB_ENV"
+
+      - name: Assemble signed release variant
         run: gradle --no-daemon assembleRelease
 
-      - name: Sign test APK with temporary CI key
+      - name: Verify release APK signature
         shell: bash
         run: |
           set -euo pipefail
-          BUILD_TOOLS="$ANDROID_HOME/build-tools/36.0.0"
-          UNSIGNED="app/build/outputs/apk/release/app-release-unsigned.apk"
-          SIGNED="app/build/outputs/apk/release/Superate-2.0.0.700.04-phase2-test.apk"
-          test -s "$UNSIGNED"
-          keytool -genkeypair -v \
-            -keystore "$RUNNER_TEMP/superate-phase2-test.keystore" \
-            -storepass phase2-test-only -keypass phase2-test-only \
-            -alias superate-phase2-test -keyalg RSA -keysize 2048 -validity 30 \
-            -dname "CN=Superate Phase 2 Test, OU=QA, O=Supérate, C=US"
-          "$BUILD_TOOLS/apksigner" sign \
-            --ks "$RUNNER_TEMP/superate-phase2-test.keystore" \
-            --ks-pass pass:phase2-test-only --key-pass pass:phase2-test-only \
-            --ks-key-alias superate-phase2-test --out "$SIGNED" "$UNSIGNED"
-          "$BUILD_TOOLS/apksigner" verify --verbose "$SIGNED"
-          echo "APK_PATH=$SIGNED" >> "$GITHUB_ENV"
+          APK="$(find app/build/outputs/apk/release -maxdepth 1 -name '*.apk' -print -quit)"
+          test -n "$APK" && test -s "$APK"
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs "$APK"
+          cp "$APK" app/build/outputs/apk/release/Superate-2.0.0.700.04-phase2-test.apk
 
       - name: Upload phase 2 release test APK
         uses: actions/upload-artifact@v4
