@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.content.ContentResolver
 import java.io.ByteArrayOutputStream
+import com.superate.app.data.remote.SupabaseWebContract
 
 /**
  * Reads a selected document once, decodes it with sampling, and normalizes it
@@ -64,10 +65,10 @@ internal fun readProfilePhotoBytes(contentResolver: ContentResolver, uri: androi
             }
 
         val normalized = encodeJpeg(86).let { first ->
-            if (first.size <= 5 * 1024 * 1024) first else encodeJpeg(70)
+            if (first.size <= SupabaseWebContract.Storage.PROFILE_PHOTO_MAX_BYTES) first else encodeJpeg(70)
         }
-        if (normalized.size > 5 * 1024 * 1024) {
-            throw IllegalStateException("La imagen no pudo reducirse a menos de 5 MB. Elige otra fotografía.")
+        if (normalized.size > SupabaseWebContract.Storage.PROFILE_PHOTO_MAX_BYTES) {
+            throw IllegalStateException("La imagen no pudo reducirse a menos de 3 MiB. Elige otra fotografía.")
         }
         normalized
     } finally {

@@ -1,0 +1,137 @@
+name: Build single production test APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - integration/shared-database-full-feature-preservation
+    paths:
+      - ".github/build-production-apk.trigger"
+
+permissions:
+  contents: read
+
+jobs:
+  build-production-apk:
+    name: Build and verify one signed production APK
+    runs-on: ubuntu-latest
+    env:
+      FIREBASE_API_KEY: ${{ vars.FIREBASE_API_KEY }}
+      FIREBASE_APP_ID: ${{ vars.FIREBASE_APP_ID }}
+      FIREBASE_PROJECT_ID: ${{ vars.FIREBASE_PROJECT_ID }}
+      FIREBASE_MESSAGING_SENDER_ID: ${{ vars.FIREBASE_MESSAGING_SENDER_ID }}
+      ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+      ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+      ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+      ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+      REQUIRE_FCM: "true"
+    steps:
+      - name: Checkout integration branch
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Install Android SDK packages
+        shell: bash
+        run: |
+          SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | head -n 1)"
+          if [ -z "$SDKMANAGER" ]; then
+            echo "Android SDK manager was not found on the runner."
+            exit 1
+          fi
+          set +o pipefail
+          yes | "$SDKMANAGER" --licenses >/dev/null
+          set -o pipefail
+          "$SDKMANAGER" --install "platforms;android-36" "build-tools;36.0.0"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.13"
+
+      - name: Validate production Firebase and release signing configuration
+        shell: bash
+        run: |
+          set -euo pipefail
+          for key in FIREBASE_API_KEY FIREBASE_APP_ID FIREBASE_PROJECT_ID FIREBASE_MESSAGING_SENDER_ID ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
+            if [[ -z "${!key:-}" ]]; then
+              echo "Required production build setting is missing: $key"
+              exit 1
+            fi
+          done
+          [[ "$FIREBASE_PROJECT_ID" == "superate-apk" ]]
+          [[ "$FIREBASE_MESSAGING_SENDER_ID" == "986729417348" ]]
+          [[ "$FIREBASE_APP_ID" =~ ^1:986729417348:android:[[:xdigit:]]+$ ]]
+          [[ "$FIREBASE_API_KEY" =~ ^AIza[[:alnum:]_-]+$ ]]
+          KEYSTORE_PATH="$RUNNER_TEMP/superate-release.jks"
+          echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
+          test -s "$KEYSTORE_PATH"
+          CERT_SHA256="$(keytool -list -v -keystore "$KEYSTORE_PATH" -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS" | awk -F': ' '/SHA256:/{print $2; exit}' | tr -d ':')"
+          EXPECTED_CERT_SHA256="59d2ce4ba92dcaae144aa53d0ac76c2dcf0ac290bae36017a4dfb5bc7d750c41"
+          if [[ "${CERT_SHA256,,}" != "$EXPECTED_CERT_SHA256" ]]; then
+            echo "Configured Android keystore certificate does not match the approved distribution identity."
+            echo "Expected: $EXPECTED_CERT_SHA256"
+            echo "Found:    ${CERT_SHA256,,}"
+            exit 1
+          fi
+          {
+            echo "ANDROID_KEYSTORE_PATH=$KEYSTORE_PATH"
+            echo "ANDROID_KEYSTORE_PASSWORD=$ANDROID_KEYSTORE_PASSWORD"
+            echo "ANDROID_KEY_ALIAS=$ANDROID_KEY_ALIAS"
+            echo "ANDROID_KEY_PASSWORD=$ANDROID_KEY_PASSWORD"
+          } >> "$GITHUB_ENV"
+
+      - name: Verify production catalog, offline signing keys, and FCM readiness
+        run: python3 scripts/verify_production_catalog_manifest.py
+
+      - name: Clean stale Gradle and Room schema outputs
+        shell: bash
+        run: |
+          gradle --no-daemon clean
+          rm -rf app/schemas
+
+      - name: Test production debug variant
+        run: gradle --no-daemon --no-build-cache -Pksp.incremental=false testProductionDebugUnitTest
+
+      - name: Assemble only production release APK
+        run: gradle --no-daemon --no-build-cache -Pksp.incremental=false assembleProductionRelease
+
+      - name: Verify APK package, version, ABIs, and release signature
+        shell: bash
+        run: |
+          set -euo pipefail
+          mapfile -t APKS < <(find app/build/outputs/apk/production/release -maxdepth 1 -type f -name "*.apk")
+          if [[ "${#APKS[@]}" -ne 1 ]]; then
+            echo "Expected exactly one production release APK; found ${#APKS[@]}."
+            exit 1
+          fi
+          APK="${APKS[0]}"
+          AAPT="$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort -V | tail -n 1)"
+          APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
+          BADGING="$("$AAPT" dump badging "$APK")"
+          grep -F "name='com.superate.app'" <<< "$BADGING"
+          grep -F "versionName='2.0.0.700.05'" <<< "$BADGING"
+          grep -F "versionCode='200070005'" <<< "$BADGING"
+          grep -F "sdkVersion:'28'" <<< "$BADGING"
+          unzip -l "$APK" | grep -q "lib/armeabi-v7a/"
+          unzip -l "$APK" | grep -q "lib/arm64-v8a/"
+          SIGNATURE="$("$APKSIGNER" verify --verbose --print-certs "$APK" 2>&1)"
+          grep -F "Verified using v2 scheme (APK Signature Scheme v2): true" <<< "$SIGNATURE"
+          CERT_DIGEST="$(grep -F "certificate SHA-256 digest:" <<< "$SIGNATURE" | head -n 1 | awk '{print $NF}')"
+          if [[ "$CERT_DIGEST" != "59d2ce4ba92dcaae144aa53d0ac76c2dcf0ac290bae36017a4dfb5bc7d750c41" ]]; then
+            echo "Release certificate does not match the established Supérate signing identity."
+            exit 1
+          fi
+          echo "Verified single production APK: $APK"
+
+      - name: Upload the single production APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: superate-production-2.0.0.700.05
+          path: app/build/outputs/apk/production/release/*.apk
+          if-no-files-found: error
+          retention-days: 7

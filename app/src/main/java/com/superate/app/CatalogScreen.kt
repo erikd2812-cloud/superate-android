@@ -60,7 +60,8 @@ internal fun CatalogScreen(
         .collectAsState(initial = emptyList())
     val specialties by application.specialtyRepository.observeCatalog(
         query = query,
-        category = selectedCategory
+        category = selectedCategory,
+        level = null
     ).collectAsState(initial = emptyList())
 
     LaunchedEffect(application) {

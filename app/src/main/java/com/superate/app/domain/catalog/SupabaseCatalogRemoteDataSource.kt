@@ -11,7 +11,7 @@ import java.net.URL
 import java.util.Base64
 
 /**
- * Read-only Supabase DEV transport. It intentionally has no write methods and never
+ * Read-only Supabase transport selected by the build variant. It intentionally has no write methods and never
  * contains a service-role credential.
  */
 class SupabaseCatalogRemoteDataSource : CatalogRemoteDataSource {
@@ -36,12 +36,21 @@ class SupabaseCatalogRemoteDataSource : CatalogRemoteDataSource {
     }
 
     override suspend fun fetchCatalogSnapshot(catalogVersion: Long): CatalogSnapshot = withContext(Dispatchers.IO) {
-        val specialtyRows = getPagedArray(
-            "$baseUrl/rest/v1/specialties?select=id,code,name,badge_path,category:specialty_categories(name),level:specialty_levels(code)&order=id.asc"
-        )
-        val prerequisiteRows = getPagedArray(
+        val specialtyRows = JSONArray(get(
+            "$baseUrl/rest/v1/specialties?select=id,code,name,badge_path,updated_at,category:specialty_categories(name),level:specialty_levels(code)&order=id.asc"
+        ))
+        val prerequisiteRows = JSONArray(get(
             "$baseUrl/rest/v1/specialty_prerequisites?select=specialty_id,prerequisite_specialty_id"
-        )
+        ))
+        val levelRows = JSONArray(get(
+            "$baseUrl/rest/v1/specialty_levels?select=code&order=code.asc"
+        ))
+        val availableLevels = (0 until levelRows.length())
+            .map { levelRows.getJSONObject(it).getString("code") }
+            .toSet()
+        require(availableLevels == setOf("I", "II", "III", "IV", "V")) {
+            "Supabase no devolvió los cinco niveles oficiales."
+        }
 
         val codesById = mutableMapOf<String, String>()
         val parsed = ArrayList<Specialty>(specialtyRows.length())
@@ -75,24 +84,24 @@ class SupabaseCatalogRemoteDataSource : CatalogRemoteDataSource {
             prerequisiteMap.getOrPut(specialtyCode) { mutableListOf() }.add(prerequisiteCode)
         }
 
-        require(catalogVersion > 0L) { "El manifiesto no contiene una versión válida del catálogo." }
+        require(catalogVersion > 0L) { "El manifiesto firmado no contiene una versión válida del catálogo." }
         CatalogSnapshot(
             version = catalogVersion,
             specialties = parsed.map { item ->
                 item.copy(prerequisiteCodes = prerequisiteMap[item.code].orEmpty().sorted())
             },
-            availableBadgeFiles = parsed.map { it.badgeAssetName!! }.toSet()
+            availableBadgeFiles = parsed.map { it.badgeAssetName!! }.toSet(),
+            availableLevels = availableLevels
         )
     }
 
-    override suspend fun downloadBadge(specialtyCode: String, catalogVersion: Long): ByteArray = withContext(Dispatchers.IO) {
+    override suspend fun downloadBadge(specialtyCode: String): ByteArray = withContext(Dispatchers.IO) {
         require(specialtyCode.matches(Regex("[A-Z]{2}[0-9]{3}"))) { "Código de insignia inválido." }
         val connection = URL(
-            "$baseUrl/storage/v1/object/public/specialty-badges/$specialtyCode.jpg?v=$catalogVersion"
+            "$baseUrl/storage/v1/object/public/specialty-badges/$specialtyCode.jpg"
         ).openConnection() as HttpURLConnection
         try {
             connection.requestMethod = "GET"
-            connection.setRequestProperty("Cache-Control", "no-cache")
             connection.connectTimeout = CONNECT_TIMEOUT_MS
             connection.readTimeout = READ_TIMEOUT_MS
             check(connection.responseCode == HttpURLConnection.HTTP_OK) {
@@ -108,29 +117,13 @@ class SupabaseCatalogRemoteDataSource : CatalogRemoteDataSource {
         }
     }
 
-    private fun getPagedArray(url: String): JSONArray {
-        val combined = JSONArray()
-        var start = 0
-        while (true) {
-            require(start < MAX_PAGED_ROWS) { "El catálogo supera el límite de filas admitido." }
-            val page = JSONArray(get(url, start))
-            for (index in 0 until page.length()) combined.put(page.get(index))
-            if (page.length() < PAGE_SIZE) return combined
-            start += PAGE_SIZE
-        }
-    }
-
-    private fun get(url: String, rangeStart: Int? = null): String {
+    private fun get(url: String): String {
         val connection = URL(url).openConnection() as HttpURLConnection
         try {
             connection.requestMethod = "GET"
             connection.setRequestProperty("apikey", anonKey)
             connection.setRequestProperty("Authorization", "Bearer $anonKey")
             connection.setRequestProperty("Accept", "application/json")
-            if (rangeStart != null) {
-                connection.setRequestProperty("Range-Unit", "items")
-                connection.setRequestProperty("Range", "$rangeStart-${rangeStart + PAGE_SIZE - 1}")
-            }
             connection.connectTimeout = CONNECT_TIMEOUT_MS
             connection.readTimeout = READ_TIMEOUT_MS
             val status = connection.responseCode
@@ -156,7 +149,5 @@ class SupabaseCatalogRemoteDataSource : CatalogRemoteDataSource {
         const val CONNECT_TIMEOUT_MS = 15_000
         const val READ_TIMEOUT_MS = 45_000
         const val MAX_BADGE_BYTES = 2 * 1024 * 1024
-        const val PAGE_SIZE = 500
-        const val MAX_PAGED_ROWS = 50_000
     }
 }

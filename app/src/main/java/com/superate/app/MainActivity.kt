@@ -58,10 +58,11 @@ import com.superate.app.auth.SupabaseAuthService
 import com.superate.app.auth.DeviceSessionInfo
 import com.superate.app.ui.theme.SuperateTheme
 import com.superate.app.ui.theme.SuperateColorTheme
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 private enum class AuthScreen {
-    WELCOME, LOGIN, REGISTER, RECOVERY, CATALOG, AUTHENTICATED, PASSWORD_RESET, EMAIL_CONFIRMATION
+    WELCOME, LOGIN, REGISTER, RECOVERY, CATALOG, AUTHENTICATED, PASSWORD_RESET, EMAIL_CONFIRMATION, PUBLIC_PROFILE
 }
 
 class MainActivity : ComponentActivity() {
@@ -119,6 +120,7 @@ private fun AuthenticationFlow(
 ) {
     val incomingUri = remember(recoveryLink) { recoveryLink?.let(Uri::parse) }
     val incomingFlow = incomingUri?.takeIf { it.scheme == "superate" && it.host == "auth" }?.getQueryParameter("flow")
+    val incomingProfileUsername = incomingUri?.takeIf { it.scheme == "superate" && it.host == "profile" }?.pathSegments?.firstOrNull()?.takeIf { it.matches(Regex("[a-zA-Z0-9_]{3,20}")) }
     val incomingFragment = incomingUri?.fragment
     val fragmentUri = remember(incomingFragment) {
         if (incomingFragment.isNullOrBlank()) null else Uri.parse("https://auth-callback.invalid/?$incomingFragment")
@@ -132,21 +134,37 @@ private fun AuthenticationFlow(
             when (incomingFlow) {
                 "recovery" -> AuthScreen.PASSWORD_RESET
                 "confirmation" -> AuthScreen.EMAIL_CONFIRMATION
-                else -> AuthScreen.WELCOME
+                else -> if (incomingProfileUsername != null) AuthScreen.PUBLIC_PROFILE else AuthScreen.WELCOME
             }
         )
     }
     val authService = remember { SupabaseAuthService(SecureAuthStore(application)) }
     var welcomeNotice by remember { mutableStateOf<String?>(null) }
-    var restoringSession by remember(recoveryLink) { mutableStateOf(incomingFlow == null) }
+    var restoringSession by remember(recoveryLink) { mutableStateOf(incomingFlow == null && incomingProfileUsername == null) }
 
     LaunchedEffect(authService, recoveryLink) {
         if (incomingFlow == null) {
             val restored = runCatching { authService.restoreSession() }.getOrDefault(false)
-            if (restored) screen = AuthScreen.AUTHENTICATED
+            if (restored && incomingProfileUsername == null) screen = AuthScreen.AUTHENTICATED
             restoringSession = false
         } else {
             restoringSession = false
+        }
+    }
+
+    // Warm the encrypted per-user accreditation snapshot after every successful online login
+    // or restored session, so offline views work even if the user has not opened Progress yet.
+    LaunchedEffect(authService, screen) {
+        if (screen != AuthScreen.AUTHENTICATED || authService.isOfflineSession()) return@LaunchedEffect
+        val userId = authService.currentUserId().orEmpty()
+        if (userId.isBlank()) return@LaunchedEffect
+        try {
+            val confirmedIds = authService.fetchAccreditedSpecialtyIds()
+            application.accreditationCache.replaceFromServer(userId, confirmedIds)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            // Keep the last confirmed local snapshot when the server is temporarily unavailable.
         }
     }
 
@@ -156,6 +174,7 @@ private fun AuthenticationFlow(
             AuthScreen.LOGIN, AuthScreen.REGISTER, AuthScreen.CATALOG, AuthScreen.AUTHENTICATED ->
                 AuthScreen.WELCOME
             AuthScreen.RECOVERY, AuthScreen.PASSWORD_RESET, AuthScreen.EMAIL_CONFIRMATION -> AuthScreen.LOGIN
+            AuthScreen.PUBLIC_PROFILE -> AuthScreen.WELCOME
             AuthScreen.WELCOME -> AuthScreen.WELCOME
         }
     }
@@ -170,6 +189,11 @@ private fun AuthenticationFlow(
             Text("Un momento…", style = MaterialTheme.typography.bodyMedium)
         }
     } else when (screen) {
+        AuthScreen.PUBLIC_PROFILE -> PublicProfileScreen(
+            username = incomingProfileUsername.orEmpty(),
+            authService = authService,
+            onBack = { screen = AuthScreen.WELCOME }
+        )
         AuthScreen.WELCOME -> WelcomeScreen(
             notice = welcomeNotice,
             onLogin = { welcomeNotice = null; screen = AuthScreen.LOGIN },
@@ -382,8 +406,12 @@ private fun LoginScreen(
 @Composable
 private fun RegisterScreen(authService: SupabaseAuthService, onBack: () -> Unit) {
     var fullName by rememberSaveable { mutableStateOf("") }
+    var publicName by rememberSaveable { mutableStateOf("") }
     var username by rememberSaveable { mutableStateOf("") }
     var email by rememberSaveable { mutableStateOf("") }
+    var birthDate by rememberSaveable { mutableStateOf("") }
+    var countryCode by rememberSaveable { mutableStateOf("+1") }
+    var phoneNumber by rememberSaveable { mutableStateOf("") }
     var password by rememberSaveable { mutableStateOf("") }
     var confirmation by rememberSaveable { mutableStateOf("") }
     var message by remember { mutableStateOf<String?>(null) }
@@ -399,7 +427,16 @@ private fun RegisterScreen(authService: SupabaseAuthService, onBack: () -> Unit)
         OutlinedTextField(
             value = fullName,
             onValueChange = { fullName = it; message = null },
-            label = { Text("Nombre completo") },
+            label = { Text("Nombre completo (privado)") },
+            singleLine = true,
+            enabled = !busy,
+            modifier = Modifier.fillMaxWidth()
+        )
+        Spacer(modifier = Modifier.height(10.dp))
+        OutlinedTextField(
+            value = publicName,
+            onValueChange = { publicName = it; message = null },
+            label = { Text("Nombre público") },
             singleLine = true,
             enabled = !busy,
             modifier = Modifier.fillMaxWidth()
@@ -418,6 +455,33 @@ private fun RegisterScreen(authService: SupabaseAuthService, onBack: () -> Unit)
             value = email,
             onValueChange = { email = it; message = null },
             label = { Text("Correo electrónico") },
+            singleLine = true,
+            enabled = !busy,
+            modifier = Modifier.fillMaxWidth()
+        )
+        Spacer(modifier = Modifier.height(10.dp))
+        OutlinedTextField(
+            value = birthDate,
+            onValueChange = { birthDate = it; message = null },
+            label = { Text("Fecha de nacimiento (AAAA-MM-DD)") },
+            singleLine = true,
+            enabled = !busy,
+            modifier = Modifier.fillMaxWidth()
+        )
+        Spacer(modifier = Modifier.height(10.dp))
+        OutlinedTextField(
+            value = countryCode,
+            onValueChange = { countryCode = it; message = null },
+            label = { Text("Código de país (ej. +1)") },
+            singleLine = true,
+            enabled = !busy,
+            modifier = Modifier.fillMaxWidth()
+        )
+        Spacer(modifier = Modifier.height(10.dp))
+        OutlinedTextField(
+            value = phoneNumber,
+            onValueChange = { phoneNumber = it; message = null },
+            label = { Text("Número móvil sin código de país") },
             singleLine = true,
             enabled = !busy,
             modifier = Modifier.fillMaxWidth()
@@ -445,8 +509,8 @@ private fun RegisterScreen(authService: SupabaseAuthService, onBack: () -> Unit)
         Spacer(modifier = Modifier.height(18.dp))
         Button(
             onClick = {
-                val validationError = AuthValidation.validateRegistration(
-                    fullName, username, email, password, confirmation
+                val validationError = AuthValidation.validateWebRegistration(
+                    fullName, publicName, username, email, birthDate, countryCode, phoneNumber, password, confirmation
                 )
                 if (validationError != null) {
                     messageIsError = true
@@ -456,7 +520,7 @@ private fun RegisterScreen(authService: SupabaseAuthService, onBack: () -> Unit)
                     message = null
                     scope.launch {
                         try {
-                            message = authService.register(fullName, username, email, password)
+                            message = authService.register(fullName, publicName, username, email, birthDate, countryCode, phoneNumber, password)
                             messageIsError = false
                         } catch (error: Exception) {
                             messageIsError = true
@@ -493,13 +557,13 @@ private fun RecoveryScreen(authService: SupabaseAuthService, onBack: () -> Unit)
 
     AuthPage(
         title = "Recuperar acceso",
-        subtitle = "Introduce tu nombre de usuario o correo electrónico.",
+        subtitle = "Introduce el correo electrónico asociado a tu cuenta.",
         onBack = onBack
     ) {
         OutlinedTextField(
             value = account,
             onValueChange = { account = it; message = null },
-            label = { Text("Usuario o correo electrónico") },
+            label = { Text("Correo electrónico") },
             singleLine = true,
             enabled = !busy,
             modifier = Modifier.fillMaxWidth()
@@ -507,7 +571,7 @@ private fun RecoveryScreen(authService: SupabaseAuthService, onBack: () -> Unit)
         Spacer(modifier = Modifier.height(18.dp))
         Button(
             onClick = {
-                val validationError = AuthValidation.validateRecovery(account)
+                val validationError = AuthValidation.validateWebRecovery(account)
                 if (validationError != null) {
                     messageIsError = true
                     message = validationError
@@ -573,10 +637,7 @@ private fun AuthenticatedScreen(
     var showNotifications by rememberSaveable { mutableStateOf(false) }
     var showAppFeedback by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(openNotifications) {
-        if (openNotifications) {
-            showNotifications = true
-            onConsumeNotificationIntent()
-        }
+        if (openNotifications) onConsumeNotificationIntent()
     }
     var canManageUsers by remember { mutableStateOf(false) }
     var canReviewRegistrations by remember { mutableStateOf(false) }
@@ -640,23 +701,23 @@ private fun AuthenticatedScreen(
         accountLabel = runCatching { authService.fetchMyProfile().username }.getOrDefault("Tu cuenta").ifBlank { "Tu cuenta" }
     }
 
-    val pushConfigured = remember(application) { FirebaseApp.getApps(application).isNotEmpty() }
-    val notificationPermissionLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestPermission()
-    ) { /* Permission is optional; the in-app inbox remains available. */ }
-
-    LaunchedEffect(isOfflineSession, pushConfigured) {
-        if (!isOfflineSession && pushConfigured) {
-            runCatching {
-                FirebaseMessaging.getInstance().token.addOnSuccessListener { token ->
+    LaunchedEffect(authService) {
+        if (FirebaseApp.getApps(application).isNotEmpty()) {
+            FirebaseMessaging.getInstance().token.addOnCompleteListener { task ->
+                if (task.isSuccessful) {
+                    val token = task.result
                     scope.launch {
-                        runCatching {
-                            NotificationRemoteDataSource(authService).registerPushToken(token)
-                        }
+                        runCatching { NotificationRemoteDataSource(authService).registerPushToken(token) }
                     }
                 }
             }
         }
+    }
+
+    LaunchedEffect(isOfflineSession, showNotifications) {
+        notificationUnreadCount = if (isOfflineSession) 0 else runCatching {
+            NotificationRemoteDataSource(authService).unreadCount()
+        }.getOrDefault(0)
     }
 
     LaunchedEffect(showGroupChat, isOfflineSession) {
@@ -666,16 +727,6 @@ private fun AuthenticatedScreen(
             }.getOrDefault(0L)
         } else if (isOfflineSession) {
             chatUnreadCount = 0L
-        }
-    }
-
-    LaunchedEffect(showNotifications, isOfflineSession) {
-        if (!showNotifications && !isOfflineSession) {
-            notificationUnreadCount = runCatching {
-                NotificationRemoteDataSource(authService).unreadCount()
-            }.getOrDefault(0)
-        } else if (isOfflineSession) {
-            notificationUnreadCount = 0
         }
     }
 
@@ -690,7 +741,10 @@ private fun AuthenticatedScreen(
             runCatching { authService.fetchPermissionLevel("USERS") >= 2 }.getOrDefault(false)
         canManagePermissions = if (isOfflineSession) false else
             runCatching { authService.fetchPermissionLevel("USERS") >= 3 }.getOrDefault(false)
-        val areas = listOf("SPECIALTIES","ACCREDITATIONS","REGISTRATIONS","CHAT","COMMUNICATIONS","SESSIONS","REPORTS","RESOURCES","AUDIT","FEEDBACK")
+        val areas = listOf(
+            "ACCREDITATIONS", "REGISTRATIONS", "CHAT", "COMMUNICATIONS",
+            "SESSIONS", "AUDIT", "REPORTS", "RESOURCES", "FEEDBACK", "USERS"
+        )
         adminOperationPermissions = if (isOfflineSession) emptyMap() else areas.associateWith { area ->
             runCatching { authService.fetchPermissionLevel(area) }.getOrDefault(0)
         }
@@ -746,6 +800,7 @@ private fun AuthenticatedScreen(
 
     if (showAdminOperations) {
         AdminOperationsScreen(
+            application = application,
             authService = authService,
             permissionLevels = adminOperationPermissions,
             onBack = { showAdminOperations = false },
@@ -823,19 +878,9 @@ private fun AuthenticatedScreen(
                         onClick = { scope.launch { drawerState.close(); showMyAccount = true } }
                     )
                     NavigationDrawerItem(
-                        label = { Text(if (notificationUnreadCount > 0) "Notificaciones · ${notificationUnreadCount.coerceAtMost(99)}" else "Notificaciones") },
-                        selected = false,
-                        onClick = { scope.launch { drawerState.close(); showNotifications = true } }
-                    )
-                    NavigationDrawerItem(
                         label = { Text(if (chatUnreadCount > 0) "Chat grupal · ${chatUnreadCount.coerceAtMost(99)}" else "Chat grupal") },
                         selected = false,
                         onClick = { scope.launch { drawerState.close(); showGroupChat = true } }
-                    )
-                    NavigationDrawerItem(
-                        label = { Text("Enviar error o sugerencia") },
-                        selected = false,
-                        onClick = { scope.launch { drawerState.close(); showAppFeedback = true } }
                     )
                     NavigationDrawerItem(
                         label = { Text("Mis especialidades y solicitudes") },
@@ -897,13 +942,14 @@ private fun AuthenticatedScreen(
         unreadChat = chatUnreadCount,
         unreadNotifications = notificationUnreadCount,
         isOfflineSession = isOfflineSession,
-        canOpenAdmin = (canManageUsers || canReviewRegistrations) && !isOfflineSession,
+        canOpenAdmin = (canManageUsers || canReviewRegistrations || canManageAccountStates || canManagePermissions || adminOperationPermissions.values.any { it > 0 }) && !isOfflineSession,
         onOpenDrawer = { scope.launch { drawerState.open() } },
         onOpenCompleted = { showAccreditationProgress = true },
         onOpenChat = { showGroupChat = true },
         onOpenAccount = { showMyAccount = true },
         onOpenRequests = { showSpecialtyRequests = true },
         onOpenNotifications = { showNotifications = true },
+        onOpenFeedback = { showAppFeedback = true },
         onOpenAdmin = { showAdminDashboard = true },
         onOpenSettings = { showThemeDialog = true },
         onLogout = { scope.launch { performLogout() } }

@@ -25,6 +25,37 @@ class AuthValidationTest {
         assertNull(AuthValidation.validateRegistration("Erik D", "erik", "e@x.com", "secret123", "secret123"))
     }
 
+    @Test fun webRegistrationRequiresAllOfficialFieldsAndAcceptsValidPhone() {
+        assertNull(
+            AuthValidation.validateWebRegistration(
+                "Erik David", "Erik D.", "erik_d", "erik@example.com",
+                "2000-01-15", "+1", "2125550198", "password123", "password123"
+            )
+        )
+    }
+
+    @Test fun webRegistrationRejectsInvalidBirthDateAndPhone() {
+        assertEquals(
+            "Introduce una fecha de nacimiento válida.",
+            AuthValidation.validateWebRegistration(
+                "Erik David", "Erik D.", "erik_d", "erik@example.com",
+                "not-a-date", "+1", "2125550198", "password123", "password123"
+            )
+        )
+        assertEquals(
+            "Comprueba el código de país y el número de teléfono.",
+            AuthValidation.validateWebRegistration(
+                "Erik David", "Erik D.", "erik_d", "erik@example.com",
+                "2000-01-15", "+1", "123", "password123", "password123"
+            )
+        )
+    }
+
+    @Test fun webRecoveryRequiresAnEmailAddress() {
+        assertEquals("Introduce un correo electrónico válido.", AuthValidation.validateWebRecovery("erik"))
+        assertNull(AuthValidation.validateWebRecovery("erik@example.com"))
+    }
+
     @Test fun recoveryRequiresAnAccountIdentifier() {
         assertEquals("Introduce tu nombre de usuario o correo electrónico.", AuthValidation.validateRecovery(" "))
         assertNull(AuthValidation.validateRecovery("erik"))

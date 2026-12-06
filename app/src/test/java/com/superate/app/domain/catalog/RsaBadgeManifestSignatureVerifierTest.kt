@@ -1,37 +1,53 @@
 package com.superate.app.domain.catalog
 
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertTrue
+import org.junit.Assert.assertNull
 import org.junit.Test
+import java.security.KeyPair
+import java.security.KeyPairGenerator
+import java.security.Signature
 import java.util.Base64
 
 class RsaBadgeManifestSignatureVerifierTest {
-    private val verifier = BadgeManifestVerifier(RsaBadgeManifestSignatureVerifier())
-
     @Test
-    fun acceptsManifestSignedByPinnedPrivateKey() {
-        val manifest = SignedBadgeManifest(
-            catalogVersion = 123456789L,
-            entries = listOf(
-                BadgeManifestEntry("AD001", "0".repeat(64))
-            ),
-            signature = Base64.getDecoder().decode(
-                "AfChGW7OBDvGBj4VgnXSuqbytqBmqWf1DHT8HspsxvXeXqFIFy/WvK1EFfPyxBL+ptvQn+Gg07m4q9Lo59lefPCM7s66gAzOnOH3Zy77wCI5xzqZI5As1MHlDDx167BuQU3KEPpddAGiTxoNgUPItDHvBsztm4pgS/CaEGjGvgXP/NTicAkWDtq/MwG09ZdVmC533Xs2UEvgABuLj1xxYWhiajzPNv/fCaa75HrEeLMuUqlBT93dUJze/k9p3Jq/ev+mchCrVMq7Iw/c4CR8zqY8QBlog208V4GNdPW4zpxaSR2ZGGkNZyMxhmmV9BA4NXjhM4wmJPZ1Rxe25cHQ+A=="
-            )
+    fun acceptsManifestSignedByTestKeyPair() {
+        val keyPair = newTestKeyPair()
+        val manifest = signedManifest(keyPair, "0".repeat(64))
+        val verifier = BadgeManifestVerifier(
+            RsaBadgeManifestSignatureVerifier(Base64.getEncoder().encodeToString(keyPair.public.encoded))
         )
+
         assertNotNull(verifier.verify(manifest))
     }
 
     @Test
     fun rejectsTamperedManifestSignature() {
-        val manifest = SignedBadgeManifest(
-            catalogVersion = 123456789L,
-            entries = listOf(BadgeManifestEntry("AD001", "1".repeat(64))),
-            signature = Base64.getDecoder().decode(
-                "AfChGW7OBDvGBj4VgnXSuqbytqBmqWf1DHT8HspsxvXeXqFIFy/WvK1EFfPyxBL+ptvQn+Gg07m4q9Lo59lefPCM7s66gAzOnOH3Zy77wCI5xzqZI5As1MHlDDx167BuQU3KEPpddAGiTxoNgUPItDHvBsztm4pgS/CaEGjGvgXP/NTicAkWDtq/MwG09ZdVmC533Xs2UEvgABuLj1xxYWhiajzPNv/fCaa75HrEeLMuUqlBT93dUJze/k9p3Jq/ev+mchCrVMq7Iw/c4CR8zqY8QBlog208V4GNdPW4zpxaSR2ZGGkNZyMxhmmV9BA4NXjhM4wmJPZ1Rxe25cHQ+A=="
-            )
+        val keyPair = newTestKeyPair()
+        val signed = signedManifest(keyPair, "0".repeat(64))
+        val tampered = signed.copy(entries = listOf(BadgeManifestEntry("AD001", "1".repeat(64))))
+        val verifier = BadgeManifestVerifier(
+            RsaBadgeManifestSignatureVerifier(Base64.getEncoder().encodeToString(keyPair.public.encoded))
         )
-        assertFalse(verifier.verify(manifest) != null)
+
+        assertNull(verifier.verify(tampered))
+    }
+
+    private fun newTestKeyPair(): KeyPair =
+        KeyPairGenerator.getInstance("RSA").apply { initialize(2048) }.generateKeyPair()
+
+    private fun signedManifest(keyPair: KeyPair, hash: String): SignedBadgeManifest {
+        val entries = listOf(BadgeManifestEntry("AD001", hash))
+        val canonical = buildString {
+            append(123456789L).append('\n')
+            entries.sortedBy { it.specialtyCode }.forEach {
+                append(it.specialtyCode).append(':').append(it.sha256.lowercase()).append('\n')
+            }
+        }.toByteArray(Charsets.UTF_8)
+        val signature = Signature.getInstance("SHA256withRSA").run {
+            initSign(keyPair.private)
+            update(canonical)
+            sign()
+        }
+        return SignedBadgeManifest(123456789L, entries, signature)
     }
 }

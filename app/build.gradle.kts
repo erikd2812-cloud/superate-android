@@ -10,6 +10,13 @@ val releaseStorePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
 val releaseKeyAlias = System.getenv("ANDROID_KEY_ALIAS")
 val releaseKeyPassword = System.getenv("ANDROID_KEY_PASSWORD")
 val hasReleaseSigning = listOf(releaseKeystorePath, releaseStorePassword, releaseKeyAlias, releaseKeyPassword).all { !it.isNullOrBlank() }
+val devSupabaseUrl = "https://fhmnovnowavuzcieulkq.supabase.co"
+val devSupabaseAnonKey = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZobW5vdm5vd2F2dXpjaWV1bGtxIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU5OTc2MjgsImV4cCI6MjExMTU3MzYyOH0.49dS3lOdD_GoVR7KiKDhKdORSMVMfoQ12goOZk0AxAI"
+val officialSupabaseUrl = "https://stzziwphennkzqhsenlo.supabase.co"
+// Public legacy anon key; it is designed to be shipped in client applications.
+val officialSupabaseAnonKey = providers.gradleProperty("SUPABASE_OFFICIAL_ANON_KEY")
+    .orElse(providers.environmentVariable("SUPABASE_OFFICIAL_ANON_KEY"))
+    .getOrElse("eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InN0enppd3BoZW5ua3pxaHNlbmxvIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU0NzY5NzYsImV4cCI6MjExMTA1Mjk3Nn0.TgOy7pJ2nk7YHouQWB2xSLsPUXx6Odq9U4OGy1yWbDA")
 val firebaseApiKey = providers.gradleProperty("FIREBASE_API_KEY").orElse(providers.environmentVariable("FIREBASE_API_KEY")).getOrElse("")
 val firebaseAppId = providers.gradleProperty("FIREBASE_APP_ID").orElse(providers.environmentVariable("FIREBASE_APP_ID")).getOrElse("")
 val firebaseDebugAppId = providers.gradleProperty("FIREBASE_DEBUG_APP_ID").orElse(providers.environmentVariable("FIREBASE_DEBUG_APP_ID")).getOrElse("")
@@ -25,13 +32,11 @@ android {
         applicationId = "com.superate.app"
         minSdk = 28
         targetSdk = 36
-        // Android requires an integer versionCode; this encodes 2.0.0.700.01 as 200070001.
+        // Android requires an integer versionCode; this encodes 2.0.0.700.05 as 200070005.
         // Only the final two-digit revision increments for ordinary updates.
-        versionCode = 200070004
-        versionName = "2.0.0.700.04"
+        versionCode = 200070005
+        versionName = "2.0.0.700.05"
 
-        buildConfigField("String", "SUPABASE_URL", "\"https://fhmnovnowavuzcieulkq.supabase.co\"")
-        buildConfigField("String", "SUPABASE_ANON_KEY", "\"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZobW5vdm5vd2F2dXpjaWV1bGtxIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU5OTc2MjgsImV4cCI6MjExMTU3MzYyOH0.49dS3lOdD_GoVR7KiKDhKdORSMVMfoQ12goOZk0AxAI\"")
         buildConfigField("String", "FIREBASE_API_KEY", buildConfigString(firebaseApiKey))
         buildConfigField("String", "FIREBASE_APP_ID", buildConfigString(firebaseAppId))
         buildConfigField("String", "FIREBASE_DEBUG_APP_ID", buildConfigString(firebaseDebugAppId))
@@ -44,6 +49,33 @@ android {
 
         vectorDrawables {
             useSupportLibrary = true
+        }
+    }
+
+    flavorDimensions += "backend"
+    productFlavors {
+        create("development") {
+            dimension = "backend"
+            buildConfigField("String", "SUPABASE_URL", buildConfigString(devSupabaseUrl))
+            buildConfigField("String", "SUPABASE_ANON_KEY", buildConfigString(devSupabaseAnonKey))
+            buildConfigField("String", "SUPABASE_TARGET", "\"development\"")
+        }
+        create("production") {
+            dimension = "backend"
+            buildConfigField("String", "SUPABASE_URL", buildConfigString(officialSupabaseUrl))
+            buildConfigField("String", "SUPABASE_ANON_KEY", buildConfigString(officialSupabaseAnonKey))
+            buildConfigField("String", "SUPABASE_TARGET", "\"production\"")
+        }
+    }
+
+    tasks.configureEach {
+        if (name.contains("Production", ignoreCase = true) &&
+            (name.startsWith("assemble", ignoreCase = true) || name.startsWith("bundle", ignoreCase = true))) {
+            doFirst {
+                check(officialSupabaseAnonKey.isNotBlank()) {
+                    "SUPABASE_OFFICIAL_ANON_KEY is required to build a production variant."
+                }
+            }
         }
     }
 
@@ -121,4 +153,10 @@ dependencies {
 
 ksp {
     arg("room.schemaLocation", "$projectDir/schemas")
+}
+
+// Room exports one schema file shared by all backend flavors. Serialize KSP
+// variants so they cannot read/write that JSON at the same time.
+tasks.matching { it.name.startsWith("kspProduction") }.configureEach {
+    mustRunAfter("kspDevelopmentDebugKotlin", "kspDevelopmentReleaseKotlin")
 }

@@ -8,24 +8,26 @@ class SessionPolicyTest {
         SessionCandidate("s$it", "d$it", it.toLong())
     }
 
-    @Test fun standardUserLimitIsThree() {
-        assertEquals(3, SessionPolicy.maximumFor(AccountRole.USER))
-        assertEquals(SessionAdmission.Allowed, SessionPolicy.evaluate(AccountRole.USER, sessions(2)))
-        assertTrue(SessionPolicy.evaluate(AccountRole.USER, sessions(3)) is SessionAdmission.SelectionRequired)
+    @Test fun standardUsersHaveUnlimitedDevices() {
+        assertEquals(SessionAdmission.Allowed, SessionPolicy.evaluate(AccountRole.USER, sessions(0)))
+        assertEquals(SessionAdmission.Allowed, SessionPolicy.evaluate(AccountRole.USER, sessions(3)))
+        assertEquals(SessionAdmission.Allowed, SessionPolicy.evaluate(AccountRole.USER, sessions(100)))
+        assertEquals(SessionAdmission.Allowed, SessionPolicy.evaluate(AccountRole.USER, sessions(10_000)))
     }
 
-    @Test fun adminLimitIsFive() {
-        assertEquals(5, SessionPolicy.maximumFor(AccountRole.ADMIN))
-        assertEquals(SessionAdmission.Allowed, SessionPolicy.evaluate(AccountRole.ADMIN, sessions(4)))
-        assertTrue(SessionPolicy.evaluate(AccountRole.ADMIN, sessions(5)) is SessionAdmission.SelectionRequired)
+    @Test fun administratorsHaveUnlimitedDevices() {
+        assertEquals(SessionAdmission.Allowed, SessionPolicy.evaluate(AccountRole.ADMIN, sessions(5)))
+        assertEquals(SessionAdmission.Allowed, SessionPolicy.evaluate(AccountRole.ADMIN, sessions(100)))
+        assertEquals(SessionAdmission.Allowed, SessionPolicy.evaluate(AccountRole.ADMIN, sessions(10_000)))
     }
 
-    @Test fun explicitSelectionIsRequiredAndValidated() {
-        assertTrue(SessionPolicy.evaluate(AccountRole.USER, sessions(3), "unknown") is SessionAdmission.InvalidSelection)
-        assertEquals(SessionAdmission.Allowed, SessionPolicy.evaluate(AccountRole.USER, sessions(3), "s2"))
+    @Test fun sessionSelectionIsNotRequiredWhenAddingAnotherDevice() {
+        assertEquals(SessionAdmission.Allowed, SessionPolicy.evaluate(AccountRole.USER, sessions(25), "unknown"))
+        assertEquals(SessionAdmission.Allowed, SessionPolicy.evaluate(AccountRole.ADMIN, sessions(25), "s2"))
+        assertEquals(SessionAdmission.Allowed, SessionPolicy.evaluate(AccountRole.USER, sessions(25)))
     }
 
-    @Test fun revokedSessionsDoNotConsumeSlots() {
+    @Test fun revokedSessionsDoNotAffectUnlimitedAdmission() {
         val list = sessions(3).map { if (it.sessionId == "s1") it.copy(revoked = true) else it }
         assertEquals(SessionAdmission.Allowed, SessionPolicy.evaluate(AccountRole.USER, list))
     }

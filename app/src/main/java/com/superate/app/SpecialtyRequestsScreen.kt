@@ -1,9 +1,14 @@
 package com.superate.app
 
+import android.content.Context
 import android.graphics.BitmapFactory
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
 import androidx.compose.foundation.Image
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -27,6 +32,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -60,13 +66,18 @@ internal fun SpecialtyRequestsScreen(
 ) {
     val userId = authService.currentUserId().orEmpty()
     val deviceId = authService.currentDeviceId()
-    val offline = authService.isOfflineSession()
+    var offline by remember(userId) { mutableStateOf(authService.isOfflineSession()) }
+    val context = LocalContext.current
+    var networkAvailable by remember { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
     var selectedCategory by rememberSaveable { mutableStateOf<String?>(null) }
     var selectedCodes by remember { mutableStateOf(setOf<String>()) }
-    var accreditedIds by remember { mutableStateOf<Set<String>>(emptySet()) }
-    var requests by remember { mutableStateOf(emptyList<com.superate.app.auth.SpecialtyRequestRecord>()) }
-    var remoteLoaded by remember { mutableStateOf(false) }
+    var serverAccreditedIds by remember(userId) { mutableStateOf<Set<String>>(emptySet()) }
+    var remoteLoaded by remember(userId) { mutableStateOf(false) }
+    val cachedAccreditedIds by application.accreditationCache.observeAccreditedIds(userId)
+        .collectAsState(initial = emptySet())
+    val accreditedIds = if (remoteLoaded && !offline) serverAccreditedIds else cachedAccreditedIds
+    var requests by remember(userId) { mutableStateOf(emptyList<com.superate.app.auth.SpecialtyRequestRecord>()) }
     var remoteError by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
@@ -99,8 +110,13 @@ internal fun SpecialtyRequestsScreen(
     suspend fun refreshRemote() {
         if (authService.isOfflineSession()) return
         try {
-            accreditedIds = authService.fetchAccreditedSpecialtyIds()
-            requests = authService.fetchMySpecialtyRequests()
+            val confirmedIds = authService.fetchAccreditedSpecialtyIds()
+            val latestRequests = authService.fetchMySpecialtyRequests()
+            // Update the encrypted per-user snapshot only after both authoritative reads succeed.
+            // A failed request must never erase or partially replace the last confirmed cache.
+            application.accreditationCache.replaceFromServer(userId, confirmedIds)
+            serverAccreditedIds = confirmedIds
+            requests = latestRequests
             remoteLoaded = true
             remoteError = null
         } catch (cancelled: CancellationException) {
@@ -110,8 +126,48 @@ internal fun SpecialtyRequestsScreen(
         }
     }
 
-    LaunchedEffect(userId, deviceId, offline) {
-        if (!offline && userId.isNotBlank()) refreshRemote()
+    DisposableEffect(context) {
+        val connectivity = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+        fun hasValidatedInternet(): Boolean {
+            val network = connectivity.activeNetwork ?: return false
+            val capabilities = connectivity.getNetworkCapabilities(network) ?: return false
+            return capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+                capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+        }
+        networkAvailable = hasValidatedInternet()
+        val callback = object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) {
+                networkAvailable = hasValidatedInternet()
+            }
+
+            override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) {
+                networkAvailable =
+                    capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+                    capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+            }
+
+            override fun onLost(network: Network) {
+                networkAvailable = hasValidatedInternet()
+            }
+
+            override fun onUnavailable() {
+                networkAvailable = false
+            }
+        }
+        connectivity.registerDefaultNetworkCallback(callback)
+        onDispose { runCatching { connectivity.unregisterNetworkCallback(callback) } }
+    }
+
+    LaunchedEffect(userId, deviceId, networkAvailable) {
+        if (!networkAvailable || userId.isBlank()) return@LaunchedEffect
+        if (authService.isOfflineSession()) {
+            val restored = runCatching { authService.restoreSession() }.getOrDefault(false)
+            offline = authService.isOfflineSession()
+            if (!restored || offline) return@LaunchedEffect
+        } else {
+            offline = false
+        }
+        refreshRemote()
     }
 
     val accreditedCodes = allSpecialties.filter { it.id in accreditedIds }.map { it.code }.toSet()
@@ -190,9 +246,13 @@ internal fun SpecialtyRequestsScreen(
         remoteError?.let {
             Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
         }
-        if (offline && accreditedIds.isEmpty()) {
+        if (offline) {
             Text(
-                "El progreso del servidor no está disponible sin conexión. Las especialidades con prerrequisitos quedarán bloqueadas hasta sincronizar.",
+                if (accreditedIds.isEmpty()) {
+                    "Sin conexión: todavía no hay acreditaciones confirmadas guardadas para esta cuenta. Las especialidades con prerrequisitos permanecerán bloqueadas."
+                } else {
+                    "Sin conexión: se muestran las acreditaciones confirmadas guardadas en este dispositivo. Se actualizarán al recuperar conexión."
+                },
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.tertiary
             )
@@ -207,7 +267,7 @@ internal fun SpecialtyRequestsScreen(
                 val isAccredited = specialty.code in accreditedCodes
                 val isQueued = specialty.code in queuedCodes
                 val isServerPending = request?.status == "pending"
-                val isServerApproved = request?.status == "approved"
+                val isServerApproved = request?.status == "approved" && request.revokedAt == null
                 val unavailable = isAccredited || isQueued || isServerPending || isServerApproved
                 val checked = specialty.code in selectedCodes
                 val badgeBitmap = remember(specialty.code, specialty.catalogVersion) {
@@ -247,6 +307,10 @@ internal fun SpecialtyRequestsScreen(
                                 isQueued -> Text("En cola en este dispositivo", color = MaterialTheme.colorScheme.tertiary, style = MaterialTheme.typography.labelSmall)
                                 isServerPending -> Text("Solicitud pendiente", color = MaterialTheme.colorScheme.tertiary, style = MaterialTheme.typography.labelSmall)
                                 isServerApproved -> Text("Solicitud aprobada", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelSmall)
+                                request?.revokedAt != null -> Text(
+                                    "Acreditación retirada: ${request.revocationReason ?: "consulta con la administración"}",
+                                    color = MaterialTheme.colorScheme.error
+                                )
                                 request?.status == "rejected" -> Text(
                                     "Rechazada: ${request.reviewNote ?: "puedes volver a solicitarla"}",
                                     color = MaterialTheme.colorScheme.error,
@@ -281,7 +345,7 @@ internal fun SpecialtyRequestsScreen(
             modifier = Modifier.fillMaxWidth(),
             enabled = !busy && selection is SpecialtySelectionResult.Valid && selectedCodes.none { code ->
                 val id = allSpecialties.firstOrNull { it.code == code }?.id
-                id != null && ((requestBySpecialtyId[id]?.status == "pending") || (requestBySpecialtyId[id]?.status == "approved") || code in queuedCodes)
+                id != null && ((requestBySpecialtyId[id]?.status == "pending") || (requestBySpecialtyId[id]?.status == "approved" && requestBySpecialtyId[id]?.revokedAt == null) || code in queuedCodes)
             },
             onClick = {
                 busy = true
@@ -305,7 +369,7 @@ internal fun SpecialtyRequestsScreen(
                         } else {
                             try {
                                 val requestIds = authService.submitSpecialtyRequests(ids)
-                                message = "${requestIds.size} solicitud(es) enviada(s) correctamente."
+                                message = if (requestIds.isEmpty()) "No había solicitudes nuevas: las seleccionadas ya estaban registradas o acreditadas." else "${requestIds.size} solicitud(es) enviada(s) correctamente."
                                 refreshRemote()
                             } catch (network: IOException) {
                                 application.outboxRepository.enqueue(
@@ -417,8 +481,8 @@ internal fun SpecialtyRequestsScreen(
             requests.take(5).forEach { request ->
                 val name = allSpecialties.firstOrNull { it.id == request.specialtyId }?.name ?: "Especialidad"
                 Text(
-                    "$name · ${request.status.toSpanishRequestStatus()}" +
-                        (request.reviewNote?.let { " · $it" } ?: ""),
+                    "$name · ${if (request.revokedAt != null) "Acreditación retirada" else request.status.toSpanishRequestStatus()}" +
+                        (request.revocationReason?.let { " · $it" } ?: request.reviewNote?.let { " · $it" } ?: ""),
                     style = MaterialTheme.typography.bodySmall
                 )
             }

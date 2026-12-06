@@ -1,13 +1,11 @@
 package com.superate.app.auth
 
-import android.os.Build
-import com.superate.app.domain.security.OfflineLease
-import com.superate.app.domain.security.OfflineLeasePolicy
-import com.superate.app.domain.security.RsaOfflineLeaseSignatureVerifier
 import com.superate.app.BuildConfig
+import com.superate.app.data.remote.SupabaseWebContract
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
+import org.json.JSONArray
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
@@ -15,6 +13,7 @@ import java.net.URLEncoder
 import java.util.UUID
 
 private const val EMAIL_CONFIRMATION_REDIRECT = "superate://auth?flow=confirmation"
+private const val PASSWORD_RECOVERY_REDIRECT = "superate://auth?flow=recovery"
 
 data class SpecialtyRequestRecord(
     val id: Long,
@@ -22,7 +21,9 @@ data class SpecialtyRequestRecord(
     val status: String,
     val submittedAt: String,
     val reviewedAt: String?,
-    val reviewNote: String?
+    val reviewNote: String?,
+    val revokedAt: String? = null,
+    val revocationReason: String? = null
 )
 
 data class AdminSpecialtyRequestRecord(
@@ -67,26 +68,36 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
     private val baseUrl = BuildConfig.SUPABASE_URL.trimEnd('/')
     private val anonKey = BuildConfig.SUPABASE_ANON_KEY
 
-    suspend fun register(fullName: String, username: String, email: String, password: String): String =
-        withContext(Dispatchers.IO) {
-            val body = JSONObject()
-                .put("email", email.trim().lowercase())
-                .put("password", password)
-                .put(
-                    "data",
-                    JSONObject()
-                        .put("name", fullName.trim())
-                        .put("public_name", fullName.trim())
-                        .put("username", username.trim().lowercase())
-                )
-            val redirect = URLEncoder.encode(EMAIL_CONFIRMATION_REDIRECT, "UTF-8")
-            val result = request("/auth/v1/signup?redirect_to=$redirect", "POST", body, null)
-            if (result.code !in 200..299) {
-                throw IllegalStateException(registrationError(result.body))
-            }
-            "Registro recibido. Tu cuenta queda pendiente de aprobación administrativa. Si se requiere verificar el correo, revisa tu bandeja de entrada."
+    suspend fun register(
+        fullName: String,
+        publicName: String,
+        username: String,
+        email: String,
+        birthDate: String,
+        countryCode: String,
+        phoneNumber: String,
+        password: String
+    ): String = withContext(Dispatchers.IO) {
+        val body = JSONObject()
+            .put("email", email.trim().lowercase())
+            .put("password", password)
+            .put(
+                "data",
+                JSONObject()
+                    .put("name", fullName.trim())
+                    .put("public_name", publicName.trim())
+                    .put("username", username.trim().lowercase())
+                    .put("birth_date", birthDate.trim())
+                    .put("country_code", countryCode.trim())
+                    .put("phone_number", phoneNumber.filter(Char::isDigit))
+            )
+        val redirect = URLEncoder.encode(EMAIL_CONFIRMATION_REDIRECT, "UTF-8")
+        val result = request("/auth/v1/signup?redirect_to=$redirect", "POST", body, null)
+        if (result.code !in 200..299) {
+            throw IllegalStateException(registrationError(result.body))
         }
-
+        "Registro recibido. Confirma tu correo y espera la aprobación administrativa."
+    }
     suspend fun restoreSession(): Boolean = withContext(Dispatchers.IO) {
         val cached = store.read() ?: return@withContext false
         try {
@@ -95,7 +106,6 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
             restoreSessionOffline(cached)
         }
     }
-
     private fun restoreSessionOnline(initial: StoredAuthSession): Boolean {
         var session = initial
         val now = System.currentTimeMillis() / 1000L
@@ -136,45 +146,36 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
 
         val access = request(
             "/rest/v1/user_access?select=status,authorization_version&user_id=eq.$userId",
-            "GET",
-            JSONObject(),
-            session.accessToken
+            "GET", JSONObject(), session.accessToken
         )
         if (access.code !in 200..299) {
             if (access.code == 401 || access.code == 403) store.clear()
             if (access.code >= 500) throw IOException("Authorization service temporarily unavailable.")
             return false
         }
-        val accessRows = runCatching { org.json.JSONArray(access.raw) }.getOrNull()
-        val accessRow = accessRows?.optJSONObject(0) ?: return false
+        val accessRow = runCatching { org.json.JSONArray(access.raw).optJSONObject(0) }.getOrNull()
+            ?: return false
         if (accessRow.optString("status") != "approved") {
             store.clear()
             return false
         }
         val authorizationVersion = accessRow.optLong("authorization_version", -1L)
 
-        val devices = request(
-            "/rest/v1/rpc/list_device_sessions",
-            "POST",
-            JSONObject(),
-            session.accessToken
-        )
+        val devices = request("/rest/v1/rpc/list_device_sessions", "POST", JSONObject(), session.accessToken)
         if (devices.code !in 200..299) {
             if (devices.code == 401 || devices.code == 403) store.clear()
             if (devices.code >= 500) throw IOException("Device authorization service temporarily unavailable.")
             return false
         }
-        val deviceRows = runCatching { org.json.JSONArray(devices.raw) }.getOrNull()
-            ?: return false
-        val currentDeviceId = store.deviceId()
-        val stillAuthorized = (0 until deviceRows.length()).any { index ->
+        val deviceRows = runCatching { org.json.JSONArray(devices.raw) }.getOrNull() ?: return false
+        val authorized = (0 until deviceRows.length()).any { index ->
             val row = deviceRows.optJSONObject(index) ?: return@any false
             row.optString("session_id") == session.sessionId &&
-                row.optString("device_id") == currentDeviceId &&
+                row.optString("device_id") == store.deviceId() &&
                 row.isNull("revoked_at") &&
                 row.optLong("authorization_version", -1L) == authorizationVersion
         }
-        if (!stillAuthorized) {
+        if (!authorized) {
             store.clear()
             return false
         }
@@ -188,13 +189,13 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
         val lease = store.readOfflineLease() ?: return false
         if (lease.appSessionId != session.sessionId) return false
         val trustedNow = store.trustedNowEpochMillis() ?: return false
-        val valid = OfflineLeasePolicy.isValid(
+        val valid = com.superate.app.domain.security.OfflineLeasePolicy.isValid(
             lease = lease,
             nowEpochMillis = trustedNow,
             expectedUserId = session.userId,
             expectedDeviceId = store.deviceId(),
             expectedAuthorizationVersion = lease.authorizationVersion,
-            signatureVerifier = RsaOfflineLeaseSignatureVerifier()
+            signatureVerifier = com.superate.app.domain.security.RsaOfflineLeaseSignatureVerifier()
         )
         if (!valid) return false
         store.setOfflineMode(true)
@@ -205,14 +206,12 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
         val result = request(
             "/functions/v1/issue-offline-lease",
             "POST",
-            JSONObject()
-                .put("app_session_id", session.sessionId)
-                .put("device_id", store.deviceId()),
+            JSONObject().put("app_session_id", session.sessionId).put("device_id", store.deviceId()),
             session.accessToken
         )
         if (result.code !in 200..299) return false
         val lease = runCatching {
-            OfflineLease(
+            com.superate.app.domain.security.OfflineLease(
                 issuedAtEpochMillis = result.body.getLong("issued_at_epoch_millis"),
                 expiresAtEpochMillis = result.body.getLong("expires_at_epoch_millis"),
                 userId = result.body.getString("user_id"),
@@ -226,20 +225,59 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
         val issuedAt = lease.issuedAtEpochMillis
         if (lease.userId != session.userId || lease.deviceId != store.deviceId() ||
             lease.appSessionId != session.sessionId) return false
-        if (!OfflineLeasePolicy.isValid(
+        if (!com.superate.app.domain.security.OfflineLeasePolicy.isValid(
                 lease, issuedAt, session.userId, store.deviceId(),
-                lease.authorizationVersion, RsaOfflineLeaseSignatureVerifier()
+                lease.authorizationVersion,
+                com.superate.app.domain.security.RsaOfflineLeaseSignatureVerifier()
             )
         ) return false
-        // Anchor only to the signed server issue-time; do not trust an unsigned timestamp field.
         return store.saveOfflineLease(lease, issuedAt)
     }
 
+    private fun listDeviceSessions(accessToken: String): List<DeviceSessionInfo> {
+        val result = request("/rest/v1/rpc/list_device_sessions", "POST", JSONObject(), accessToken)
+        if (result.code !in 200..299) {
+            throw IllegalStateException("No se pudieron consultar los dispositivos autorizados.")
+        }
+        val rows = org.json.JSONArray(result.raw)
+        return List(rows.length()) { index ->
+            val row = rows.getJSONObject(index)
+            DeviceSessionInfo(
+                sessionId = row.getString("session_id"),
+                deviceLabel = row.optString("device_label", "Dispositivo Android"),
+                lastSeenAt = row.optString("last_seen_at")
+            )
+        }
+    }
+
+    private fun jwtExpiryEpochSeconds(token: String): Long {
+        val payload = token.split(".").getOrNull(1)
+            ?: throw IllegalStateException("El servidor devolvió un token no válido.")
+        val decoded = android.util.Base64.decode(
+            payload,
+            android.util.Base64.URL_SAFE or android.util.Base64.NO_WRAP or android.util.Base64.NO_PADDING
+        )
+        val expiry = JSONObject(String(decoded, Charsets.UTF_8)).optLong("exp", 0L)
+        if (expiry <= 0L) throw IllegalStateException("El token no contiene una expiración válida.")
+        return expiry
+    }
     suspend fun login(username: String, password: String): String = withContext(Dispatchers.IO) {
-        val body = JSONObject()
-            .put("username", username.trim().lowercase())
-            .put("password", password)
-        val login = request("/functions/v1/username-login", "POST", body, null)
+        val identifier = username.trim()
+        val login = if (identifier.contains("@")) {
+            request(
+                "/auth/v1/token?grant_type=password",
+                "POST",
+                JSONObject().put("email", identifier.lowercase()).put("password", password),
+                null
+            )
+        } else {
+            request(
+                "/functions/v1/username-login",
+                "POST",
+                JSONObject().put("username", identifier.lowercase()).put("password", password),
+                null
+            )
+        }
         if (login.code !in 200..299) {
             throw IllegalStateException(
                 when (login.code) {
@@ -252,49 +290,59 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
 
         val accessToken = login.body.getString("access_token")
         val refreshToken = login.body.getString("refresh_token")
-        val expiresIn = login.body.optLong("expires_in", 3600L)
-        val sessionId = UUID.randomUUID().toString()
-        val deviceId = store.deviceId()
-        val deviceLabel = "Android ${Build.MANUFACTURER} ${Build.MODEL}".take(80)
-
-        val expiryRefresh = request("/rest/v1/rpc/refresh_expired_own_suspension", "POST", JSONObject(), accessToken)
-        if (expiryRefresh.code !in 200..299) {
+        val identity = request("/auth/v1/user", "GET", JSONObject(), accessToken)
+        val userId = identity.body.optString("id")
+        if (identity.code !in 200..299 || userId.isBlank()) {
             request("/auth/v1/logout", "POST", JSONObject(), accessToken)
-            throw IllegalStateException(deviceSessionError(expiryRefresh.body))
+            throw IllegalStateException("No se pudo confirmar la identidad de la sesión.")
         }
-        val registerBody = JSONObject()
-            .put("p_session_id", sessionId)
-            .put("p_device_id", deviceId)
-            .put("p_device_label", deviceLabel)
-        val registration = request("/rest/v1/rpc/register_device_session", "POST", registerBody, accessToken)
+
+        val suspensionRefresh = request("/rest/v1/rpc/refresh_expired_own_suspension", "POST", JSONObject(), accessToken)
+        if (suspensionRefresh.code !in 200..299) {
+            request("/auth/v1/logout", "POST", JSONObject(), accessToken)
+            throw IllegalStateException(deviceSessionError(suspensionRefresh.body))
+        }
+        val access = request(
+            "/rest/v1/user_access?select=status,authorization_version&user_id=eq.$userId",
+            "GET", JSONObject(), accessToken
+        )
+        if (access.code !in 200..299) {
+            request("/auth/v1/logout", "POST", JSONObject(), accessToken)
+            throw IllegalStateException("No se pudo verificar el estado de autorización de la cuenta.")
+        }
+        val accessRow = org.json.JSONArray(access.raw).optJSONObject(0)
+        if (accessRow?.optString("status") != "approved") {
+            request("/auth/v1/logout", "POST", JSONObject(), accessToken)
+            throw IllegalStateException("Tu cuenta todavía no está aprobada para acceder a Supérate.")
+        }
+
+        val proposedSessionId = UUID.randomUUID().toString()
+        val deviceLabel = "Android ${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}".take(80)
+        val registration = request(
+            "/rest/v1/rpc/register_device_session",
+            "POST",
+            JSONObject()
+                .put("p_session_id", proposedSessionId)
+                .put("p_device_id", store.deviceId())
+                .put("p_device_label", deviceLabel),
+            accessToken
+        )
         if (registration.code !in 200..299) {
             request("/auth/v1/logout", "POST", JSONObject(), accessToken)
             throw IllegalStateException(deviceSessionError(registration.body))
         }
-
-        val registeredRows = runCatching { org.json.JSONArray(registration.raw) }.getOrNull()
-        val registeredSessionId = registeredRows?.optJSONObject(0)?.optString("session_id").orEmpty()
+        val registeredSessionId = runCatching {
+            org.json.JSONArray(registration.raw).optJSONObject(0)?.optString("session_id")
+        }.getOrNull().orEmpty()
         if (registeredSessionId.isBlank()) {
             request("/auth/v1/logout", "POST", JSONObject(), accessToken)
             throw IllegalStateException("El servidor no devolvió la sesión de dispositivo autorizada.")
         }
 
-        val identity = request("/auth/v1/user", "GET", JSONObject(), accessToken)
-        val userId = identity.body.optString("id")
-        if (identity.code !in 200..299 || userId.isBlank()) {
-            request(
-                "/rest/v1/rpc/revoke_device_session",
-                "POST",
-                JSONObject().put("p_session_id", registeredSessionId),
-                accessToken
-            )
-            request("/auth/v1/logout", "POST", JSONObject(), accessToken)
-            throw IllegalStateException("No se pudo confirmar la identidad de la sesión.")
-        }
         val storedSession = StoredAuthSession(
             accessToken = accessToken,
             refreshToken = refreshToken,
-            expiresAtEpochSeconds = System.currentTimeMillis() / 1000L + expiresIn,
+            expiresAtEpochSeconds = jwtExpiryEpochSeconds(accessToken),
             sessionId = registeredSessionId,
             userId = userId
         )
@@ -305,12 +353,10 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
     }
 
     fun isOfflineSession(): Boolean = store.isOfflineMode()
-
     suspend fun logout(): String = withContext(Dispatchers.IO) {
         val session = store.read()
         if (session != null && store.isOfflineMode()) {
-            store.clear()
-            return@withContext "Sesión cerrada en este dispositivo. La revocación del servidor se completará cuando vuelvas a conectarte e inicies sesión."
+            throw IllegalStateException("Necesitas conexión a Internet para cerrar la sesión de forma segura.")
         }
         if (session != null) {
             val revoked = request(
@@ -320,7 +366,7 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
                 session.accessToken
             )
             if (revoked.code !in 200..299) {
-                throw IllegalStateException("No se pudo revocar la sesión en el servidor. Se conserva la sesión local para evitar dejar un dispositivo autorizado sin control.")
+                throw IllegalStateException("No se pudo revocar la sesión en el servidor. Se conserva la sesión local.")
             }
             request("/auth/v1/logout", "POST", JSONObject(), session.accessToken)
         }
@@ -353,46 +399,39 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
     }
 
     suspend fun recover(identifier: String): String = withContext(Dispatchers.IO) {
+        val normalized = identifier.trim().lowercase()
+        require(normalized.length in 3..254) {
+            "Introduce tu nombre de usuario o correo electrónico."
+        }
         val result = request(
             "/functions/v1/username-recovery",
             "POST",
-            JSONObject().put("identifier", identifier.trim()),
+            JSONObject().put("identifier", normalized),
             null
         )
         if (result.code !in 200..299) {
             throw IllegalStateException(
                 if (result.code == 429) "Has realizado demasiados intentos. Espera un momento."
-                else "No fue posible procesar la solicitud ahora. Inténtalo más tarde."
+                else "No fue posible iniciar la recuperación. Inténtalo más tarde."
             )
         }
-        result.body.optString(
-            "message",
+        result.body.optString("message").ifBlank {
             "Si la cuenta existe y está habilitada, recibirás instrucciones para recuperar el acceso."
+        }
+    }
+
+    private fun requireActiveDeviceSession(session: StoredAuthSession) {
+        val touched = request(
+            "/rest/v1/rpc/touch_device_session",
+            "POST",
+            JSONObject().put("p_session_id", session.sessionId),
+            session.accessToken
         )
-    }
-
-
-    private fun listDeviceSessions(accessToken: String): List<DeviceSessionInfo> {
-        val result = request("/rest/v1/rpc/list_device_sessions", "POST", JSONObject(), accessToken)
-        if (result.code !in 200..299) {
-            throw IllegalStateException("No se pudieron consultar los dispositivos autorizados.")
-        }
-        val rows = org.json.JSONArray(result.raw)
-        return List(rows.length()) { index ->
-            val row = rows.getJSONObject(index)
-            DeviceSessionInfo(
-                sessionId = row.getString("session_id"),
-                deviceLabel = row.optString("device_label", "Dispositivo Android"),
-                lastSeenAt = row.optString("last_seen_at")
-            )
-        }.filter { session ->
-            (0 until rows.length()).any { index ->
-                val row = rows.optJSONObject(index)
-                row?.optString("session_id") == session.sessionId && row.isNull("revoked_at")
-            }
+        if (touched.code !in 200..299) {
+            if (touched.code == 401 || touched.code == 403) store.clear()
+            throw IllegalStateException("La sesión de este dispositivo fue revocada o dejó de estar autorizada.")
         }
     }
-
 
     suspend fun chatSessionCredentials(): ChatSessionCredentials = withContext(Dispatchers.IO) {
         check(!store.isOfflineMode()) { "El chat requiere conexión con el servidor." }
@@ -403,6 +442,7 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
             }
             session = store.read() ?: throw IllegalStateException("La sesión ya no está disponible.")
         }
+        requireActiveDeviceSession(session)
         ChatSessionCredentials(session.accessToken, session.userId)
     }
 
@@ -411,27 +451,30 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
     fun currentDeviceId(): String = store.deviceId()
 
     suspend fun fetchAccreditedSpecialtyIds(): Set<String> = withContext(Dispatchers.IO) {
-        val session = store.read() ?: throw IllegalStateException("La sesión ya no está disponible.")
+        val session = store.read() ?: throw IllegalStateException("La sesión ya no está disponible.") 
+        requireActiveDeviceSession(session)
         check(!store.isOfflineMode()) { "Conéctate para actualizar tus acreditaciones." }
         val result = request(
-            "/rest/v1/specialty_accreditations?select=specialty_id&revoked_at=is.null",
+            "/rest/v1/specialty_requests?select=specialty_id&user_id=eq.${session.userId}&status=eq.approved&revoked_at=is.null",
             "GET", JSONObject(), session.accessToken
         )
         if (result.code !in 200..299) {
             throw IllegalStateException("No se pudieron consultar tus acreditaciones.")
         }
         val rows = org.json.JSONArray(result.raw)
-        val ids = buildSet {
-            for (index in 0 until rows.length()) add(rows.getJSONObject(index).getLong("specialty_id").toString())
+        buildSet {
+            for (index in 0 until rows.length()) {
+                add(rows.getJSONObject(index).getLong("specialty_id").toString())
+            }
         }
-        ids
     }
 
     suspend fun fetchMySpecialtyRequests(): List<SpecialtyRequestRecord> = withContext(Dispatchers.IO) {
-        val session = store.read() ?: throw IllegalStateException("La sesión ya no está disponible.")
+        val session = store.read() ?: throw IllegalStateException("La sesión ya no está disponible.") 
+        requireActiveDeviceSession(session)
         check(!store.isOfflineMode()) { "Conéctate para consultar el historial del servidor." }
         val result = request(
-            "/rest/v1/specialty_requests?select=id,specialty_id,status,submitted_at,reviewed_at,review_note&order=submitted_at.desc",
+            "/rest/v1/specialty_requests?select=id,specialty_id,status,submitted_at,reviewed_at,review_note,revoked_at,revocation_reason&order=submitted_at.desc",
             "GET", JSONObject(), session.accessToken
         )
         if (result.code !in 200..299) {
@@ -446,7 +489,9 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
                 status = row.getString("status"),
                 submittedAt = row.optString("submitted_at"),
                 reviewedAt = row.optString("reviewed_at").takeIf { it.isNotBlank() && it != "null" },
-                reviewNote = row.optString("review_note").takeIf { it.isNotBlank() && it != "null" }
+                reviewNote = row.optString("review_note").takeIf { it.isNotBlank() && it != "null" },
+                revokedAt = row.optString("revoked_at").takeIf { it.isNotBlank() && it != "null" },
+                revocationReason = row.optString("revocation_reason").takeIf { it.isNotBlank() && it != "null" }
             )
         }
     }
@@ -459,23 +504,72 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
             "La selección contiene especialidades repetidas."
         }
         val session = store.read() ?: throw IllegalStateException("La sesión ya no está disponible.")
+        requireActiveDeviceSession(session)
         check(!store.isOfflineMode()) { "Las solicitudes se enviarán cuando recuperes la conexión." }
-        val result = request(
-            "/rest/v1/rpc/submit_specialty_requests",
-            "POST",
-            JSONObject().put("p_specialty_ids", org.json.JSONArray(specialtyIds)),
-            session.accessToken
-        )
-        if (result.code !in 200..299) {
-            val serverMessage = result.body.optString("message")
-                .ifBlank { result.body.optString("details") }
-                .ifBlank { "El servidor rechazó la solicitud." }
-            throw IllegalStateException(serverMessage)
+
+        // Reconcile with Web before retrying: a previous call may have committed
+        // some requests before a network failure interrupted the remaining batch.
+        val activeSpecialtyIds = fetchMySpecialtyRequests()
+             .filter { it.status == "pending" || (it.status == "approved" && it.revokedAt == null) }
+            .map { it.specialtyId }
+            .toSet()
+        val pendingIds = specialtyIds.filterNot { it.toString() in activeSpecialtyIds }
+        if (pendingIds.isEmpty()) return@withContext emptyList()
+
+        // Supérate Web exposes one RPC per specialty, not a batch RPC.
+        // Server-side prerequisite and duplicate checks remain authoritative.
+        val submittedIds = mutableListOf<Long>()
+        for (specialtyId in pendingIds) {
+            val result = request(
+                "/rest/v1/rpc/submit_specialty_request",
+                "POST",
+                JSONObject().put("p_specialty_id", specialtyId),
+                session.accessToken
+            )
+            if (result.code !in 200..299) {
+                val serverMessage = result.body.optString("message")
+                    .ifBlank { result.body.optString("details") }
+                    .ifBlank { "El servidor rechazó la solicitud de la especialidad $specialtyId." }
+                throw IllegalStateException(serverMessage)
+            }
+            val requestId = result.raw.trim().trim('"').toLongOrNull()
+                ?: throw IllegalStateException("El servidor no devolvió el identificador de la solicitud.")
+            submittedIds += requestId
         }
-        val ids = org.json.JSONArray(result.raw)
-        List(ids.length()) { index -> ids.getLong(index) }
+        submittedIds
     }
 
+
+    private fun isOfficialWebAdmin(accessToken: String): Boolean {
+        val identity = request("/auth/v1/user", "GET", JSONObject(), accessToken)
+        if (identity.code !in 200..299) return false
+        return identity.body.optString("email").trim().equals(
+            SupabaseWebContract.ADMIN_EMAIL,
+            ignoreCase = true
+        )
+    }
+
+
+    suspend fun isPrimaryAdmin(): Boolean = withContext(Dispatchers.IO) {
+        val session = store.read() ?: return@withContext false
+        if (store.isOfflineMode()) return@withContext false
+        val access = request(
+            "/rest/v1/user_access?select=admin_role,status,user_id&user_id=eq.${session.userId}",
+            "GET", JSONObject(), session.accessToken
+        )
+        if (access.code !in 200..299) return@withContext false
+        val row = org.json.JSONArray(access.raw).optJSONObject(0) ?: return@withContext false
+        if (row.optString("status") != "approved" || row.optString("admin_role") != "PRIMARY_ADMIN") {
+            return@withContext false
+        }
+        val primary = request(
+            "/rest/v1/user_access?select=user_id&status=eq.approved&admin_role=eq.PRIMARY_ADMIN&limit=1",
+            "GET", JSONObject(), session.accessToken
+        )
+        if (primary.code !in 200..299) return@withContext false
+        val primaryId = org.json.JSONArray(primary.raw).optJSONObject(0)?.optString("user_id")
+        primaryId == session.userId && isOfficialWebAdmin(session.accessToken)
+    }
 
     suspend fun fetchAccreditationPermissionLevel(): Int = withContext(Dispatchers.IO) {
         val session = store.read() ?: throw IllegalStateException("La sesión ya no está disponible.")
@@ -628,21 +722,23 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
     suspend fun fetchManagedUsers(): List<UserProfileRecord> = withContext(Dispatchers.IO) {
         val session = store.read() ?: throw IllegalStateException("La sesión ya no está disponible.")
         check(!store.isOfflineMode()) { "La gestión de usuarios requiere conexión." }
+        if (fetchPermissionLevel("USERS") < 2) throw IllegalStateException("No autorizado.")
         val result = request(
-            "/rest/v1/user_access?select=user_id,username,public_name,display_name,email,status,admin_role&order=username.asc",
+            "/rest/v1/user_access?select=user_id,username,public_name,display_name,email,status,admin_role&order=username.asc&limit=1000",
             "GET", JSONObject(), session.accessToken
         )
         if (result.code !in 200..299) throw IllegalStateException("No se pudo cargar la lista de usuarios.")
         val rows = org.json.JSONArray(result.raw)
         List(rows.length()) { index ->
             val row = rows.getJSONObject(index)
+            val email = row.optString("email")
             UserProfileRecord(
                 userId = row.getString("user_id"),
                 username = row.optString("username"),
                 displayName = row.optString("public_name").ifBlank { row.optString("display_name") }.ifBlank { row.optString("username") },
                 status = row.optString("status"),
-                adminRole = row.optString("admin_role"),
-                email = row.optString("email")
+                adminRole = row.optString("admin_role", "USER"),
+                email = email
             )
         }
     }
@@ -652,14 +748,29 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
     ) = withContext(Dispatchers.IO) {
         val session = store.read() ?: throw IllegalStateException("La sesión ya no está disponible.")
         check(!store.isOfflineMode()) { "La edición administrativa requiere conexión." }
-        val body = JSONObject().put("p_user_id", userId).put("p_display_name", displayName.trim())
-            .put("p_birth_date", birthDate?.takeIf { it.isNotBlank() } ?: JSONObject.NULL)
-            .put("p_country_code", countryCode?.takeIf { it.isNotBlank() } ?: JSONObject.NULL)
-            .put("p_phone_number", phoneNumber?.takeIf { it.isNotBlank() } ?: JSONObject.NULL)
-        val result = request("/rest/v1/rpc/admin_update_user_profile", "POST", body, session.accessToken)
-        if (result.code !in 200..299) throw IllegalStateException(result.body.optString("message").ifBlank {
-            result.body.optString("details").ifBlank { "No se pudo actualizar el perfil." }
-        })
+        if (!isOfficialWebAdmin(session.accessToken)) throw IllegalStateException("No autorizado.")
+        val encodedId = URLEncoder.encode(userId, "UTF-8")
+        val current = request(
+            "/rest/v1/user_access?select=username,display_name,public_name,birth_date,country_code,phone_number&user_id=eq.$encodedId",
+            "GET", JSONObject(), session.accessToken
+        )
+        if (current.code !in 200..299) throw IllegalStateException("No se pudo consultar el perfil que se va a editar.")
+        val row = org.json.JSONArray(current.raw).optJSONObject(0)
+            ?: throw IllegalStateException("No se encontró el usuario.")
+        val body = JSONObject()
+            .put("user_id", userId)
+            .put("display_name", displayName.trim())
+            .put("public_name", row.optString("public_name"))
+            .put("username", row.optString("username"))
+            .put("birth_date", birthDate?.takeIf { it.isNotBlank() } ?: row.optString("birth_date"))
+            .put("country_code", countryCode?.takeIf { it.isNotBlank() } ?: row.optString("country_code"))
+            .put("phone_number", phoneNumber?.takeIf { it.isNotBlank() } ?: row.optString("phone_number"))
+        val result = request("/functions/v1/admin-update-user", "POST", body, session.accessToken)
+        if (result.code !in 200..299) {
+            throw IllegalStateException(result.body.optString("error").ifBlank {
+                result.body.optString("message").ifBlank { "No se pudo actualizar el perfil." }
+            })
+        }
     }
 
     suspend fun fetchAdminUserAuditHistory(userId: String): org.json.JSONArray = withContext(Dispatchers.IO) {
@@ -713,21 +824,57 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
     suspend fun fetchPendingSpecialtyRequests(): List<AdminSpecialtyRequestRecord> = withContext(Dispatchers.IO) {
         val session = store.read() ?: throw IllegalStateException("La sesión ya no está disponible.")
         check(!store.isOfflineMode()) { "La revisión de solicitudes requiere conexión." }
-        val result = request("/rest/v1/rpc/list_pending_specialty_requests", "POST", JSONObject(), session.accessToken)
-        if (result.code !in 200..299) {
-            throw IllegalStateException(result.body.optString("message").ifBlank { "No se pudieron cargar las solicitudes pendientes." })
-        }
+        if (fetchPermissionLevel("ACCREDITATIONS") < 1) return@withContext emptyList()
+
+        val result = request(
+            "/rest/v1/specialty_requests?select=id,user_id,specialty_id,status,submitted_at&status=eq.pending&order=submitted_at.desc&limit=500",
+            "GET", JSONObject(), session.accessToken
+        )
+        if (result.code !in 200..299) throw IllegalStateException("No se pudieron cargar las solicitudes pendientes.")
         val rows = org.json.JSONArray(result.raw)
+        if (rows.length() == 0) return@withContext emptyList()
+
+        val userIds = (0 until rows.length()).map { rows.getJSONObject(it).getString("user_id") }.distinct()
+        val specialtyIds = (0 until rows.length()).map { rows.getJSONObject(it).getLong("specialty_id") }.distinct()
+        val usersResult = request(
+            "/rest/v1/user_access?select=user_id,username,public_name,display_name&user_id=in.(${userIds.joinToString(",")})",
+            "GET", JSONObject(), session.accessToken
+        )
+        val specialtiesResult = request(
+            "/rest/v1/specialties?select=id,name,category:specialty_categories(name)&id=in.(${specialtyIds.joinToString(",")})",
+            "GET", JSONObject(), session.accessToken
+        )
+        if (usersResult.code !in 200..299 || specialtiesResult.code !in 200..299) {
+            throw IllegalStateException("No se pudieron cargar los datos de solicitantes y especialidades.")
+        }
+        val users = org.json.JSONArray(usersResult.raw)
+        val usersById = (0 until users.length()).associate { index ->
+            val row = users.getJSONObject(index)
+            row.getString("user_id") to (
+                row.optString("username") to row.optString("public_name")
+                    .ifBlank { row.optString("display_name") }
+                    .ifBlank { row.optString("username") }
+            )
+        }
+        val specialties = org.json.JSONArray(specialtiesResult.raw)
+        val specialtiesById = (0 until specialties.length()).associate { index ->
+            val row = specialties.getJSONObject(index)
+            val category = row.optJSONObject("category")?.optString("name").orEmpty()
+            row.getLong("id") to (row.optString("name") to category)
+        }
         List(rows.length()) { index ->
             val row = rows.getJSONObject(index)
+            val userId = row.getString("user_id")
+            val specialtyId = row.getLong("specialty_id")
+            val specialty = specialtiesById[specialtyId]
             AdminSpecialtyRequestRecord(
-                requestId = row.getLong("request_id"),
-                userId = row.getString("user_id"),
-                username = row.optString("username"),
-                displayName = row.optString("display_name"),
-                specialtyId = row.getLong("specialty_id"),
-                specialtyName = row.optString("specialty_name"),
-                categoryName = row.optString("category_name"),
+                requestId = row.getLong("id"),
+                userId = userId,
+                username = usersById[userId]?.first.orEmpty(),
+                displayName = usersById[userId]?.second.orEmpty(),
+                specialtyId = specialtyId,
+                specialtyName = specialty?.first.orEmpty(),
+                categoryName = specialty?.second.orEmpty(),
                 submittedAt = row.optString("submitted_at")
             )
         }
@@ -736,7 +883,6 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
     suspend fun reviewSpecialtyRequest(requestId: Long, status: String, reviewNote: String? = null) =
         withContext(Dispatchers.IO) {
             require(status == "approved" || status == "rejected") { "Estado de revisión no válido." }
-            if (status == "rejected") require(!reviewNote.isNullOrBlank()) { "Debes indicar el motivo del rechazo." }
             val session = store.read() ?: throw IllegalStateException("La sesión ya no está disponible.")
             check(!store.isOfflineMode()) { "La revisión de solicitudes requiere conexión." }
             val body = JSONObject().put("p_request_id", requestId).put("p_status", status).put("p_review_note", reviewNote)
@@ -755,53 +901,17 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
             "COMMUNICATIONS", "NOTIFICATIONS", "SESSIONS", "REPORTS", "RESOURCES", "AUDIT", "FEEDBACK")
         require(area in allowedAreas) { "Área administrativa no válida." }
         val session = store.read() ?: throw IllegalStateException("La sesión ya no está disponible.")
+        requireActiveDeviceSession(session)
         check(!store.isOfflineMode()) { "El panel administrativo requiere conexión." }
-        val access = request(
-            "/rest/v1/user_access?select=admin_role,status&user_id=eq.${session.userId}",
-            "GET", JSONObject(), session.accessToken
+        val result = request(
+            "/rest/v1/rpc/get_my_admin_permission_level",
+            "POST",
+            JSONObject().put("p_area", area),
+            session.accessToken
         )
-        if (access.code !in 200..299) throw IllegalStateException("No se pudo verificar el rol administrativo.")
-        val accessRow = org.json.JSONArray(access.raw).optJSONObject(0) ?: return@withContext 0
-        if (accessRow.optString("status") != "approved") return@withContext 0
-        val role = accessRow.optString("admin_role", "USER")
-        if (role == "USER" || role.isBlank()) return@withContext 0
-        val primary = request(
-            "/rest/v1/user_access?select=user_id&status=eq.approved&admin_role=eq.PRIMARY_ADMIN&limit=1",
-            "GET", JSONObject(), session.accessToken
-        )
-        if (primary.code !in 200..299) throw IllegalStateException("No se pudo verificar al administrador principal.")
-        val primaryAdminId = org.json.JSONArray(primary.raw).optJSONObject(0)?.optString("user_id")
-        if ((role == "PRIMARY_ADMIN" && primaryAdminId != session.userId) ||
-            (role != "PRIMARY_ADMIN" && primaryAdminId == session.userId)) return@withContext 0
-        val encodedArea = URLEncoder.encode(area, "UTF-8")
-        val definitions = request(
-            "/rest/v1/admin_role_permissions?select=permission_level&role=eq.${URLEncoder.encode(role, "UTF-8")}&area=eq.$encodedArea",
-            "GET", JSONObject(), session.accessToken
-        )
-        if (definitions.code !in 200..299) throw IllegalStateException("No se pudieron consultar los permisos administrativos.")
-        val base = when (org.json.JSONArray(definitions.raw).optJSONObject(0)?.optString("permission_level")) {
-            "VIEW" -> 1
-            "MANAGE" -> 2
-            "ADMINISTER" -> 3
-            else -> 0
-        }
-        if (base == 0) return@withContext 0
-        val overrides = request(
-            "/rest/v1/admin_permission_overrides?select=mode,maximum_level&user_id=eq.${session.userId}&area=eq.$encodedArea",
-            "GET", JSONObject(), session.accessToken
-        )
-        if (overrides.code !in 200..299) throw IllegalStateException("No se pudieron verificar las restricciones administrativas.")
-        val override = org.json.JSONArray(overrides.raw).optJSONObject(0) ?: return@withContext base
-        when (override.optString("mode")) {
-            "DENY" -> 0
-            "LIMIT" -> minOf(base, when (override.optString("maximum_level")) {
-                "VIEW" -> 1
-                "MANAGE" -> 2
-                "ADMINISTER" -> 3
-                else -> 0
-            })
-            else -> base
-        }
+        if (result.code !in 200..299) throw IllegalStateException("No se pudieron verificar los permisos administrativos.")
+        result.raw.trim().toIntOrNull()
+            ?: runCatching { org.json.JSONArray(result.raw).optInt(0, 0) }.getOrDefault(0)
     }
 
     suspend fun fetchPendingRegistrations(): List<AdminRegistrationRecord> = withContext(Dispatchers.IO) {
@@ -960,32 +1070,55 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
             username = row.optString("username"),
             displayName = row.optString("public_name").ifBlank { row.optString("display_name") }.ifBlank { row.optString("username") },
             status = row.optString("status"),
-            adminRole = row.optString("admin_role")
+            adminRole = row.optString("admin_role", "USER")
         )
     }
 
 
-    suspend fun downloadProfilePhoto(targetUserId: String): ByteArray? = withContext(Dispatchers.IO) {
-        val session = store.read() ?: throw IllegalStateException("La sesión ya no está disponible.")
+    private fun encodedStoragePath(path: String): String =
+        path.split("/").joinToString("/") { URLEncoder.encode(it, "UTF-8").replace("+", "%20") }
+
+    private fun currentProfilePhotoObjectKey(targetUserId: String, accessToken: String): String? {
         val encodedId = URLEncoder.encode(targetUserId, "UTF-8")
-        val connection = (URL("$baseUrl/functions/v1/profile-photo?user_id=$encodedId").openConnection() as HttpURLConnection).apply {
+        val result = request(
+            "/rest/v1/profile_photo_assets?select=object_key&user_id=eq.$encodedId",
+            "GET",
+            JSONObject(),
+            accessToken
+        )
+        if (result.code !in 200..299) {
+            throw IllegalStateException("No se pudo consultar la fotografía de perfil.")
+        }
+        return org.json.JSONArray(result.raw).optJSONObject(0)
+            ?.optString("object_key")?.takeIf { it.isNotBlank() && it != "null" }
+    }
+
+    suspend fun downloadProfilePhoto(targetUserId: String): ByteArray? = withContext(Dispatchers.IO) {
+        UUID.fromString(targetUserId)
+        val session = store.read() ?: throw IllegalStateException("La sesión ya no está disponible.")
+        requireActiveDeviceSession(session)
+        val objectKey = currentProfilePhotoObjectKey(targetUserId, session.accessToken)
+            ?: return@withContext null
+        val connection = (URL(
+            "$baseUrl/storage/v1/object/authenticated/profile-photos/${encodedStoragePath(objectKey)}"
+        ).openConnection() as HttpURLConnection).apply {
             requestMethod = "GET"
-            connectTimeout = 15000
-            readTimeout = 25000
+            connectTimeout = 15_000
+            readTimeout = 25_000
             setRequestProperty("apikey", anonKey)
             setRequestProperty("Authorization", "Bearer ${session.accessToken}")
         }
         try {
             when (connection.responseCode) {
-                200 -> connection.inputStream.use { it.readBytes() }
-                404 -> null
-                else -> {
-                    val detail = connection.errorStream?.bufferedReader()?.use { it.readText() }.orEmpty()
-                    throw IllegalStateException(
-                        runCatching { JSONObject(detail).optString("error") }.getOrNull()
-                            .orEmpty().ifBlank { "No se pudo cargar la foto de perfil." }
-                    )
+                200 -> connection.inputStream.use { input ->
+                    val bytes = input.readBytes()
+                    require(bytes.size in 1..SupabaseWebContract.Storage.PROFILE_PHOTO_MAX_BYTES) {
+                        "La fotografía almacenada supera el límite permitido."
+                    }
+                    bytes
                 }
+                404 -> null
+                else -> throw IllegalStateException("No se pudo descargar la foto de perfil (HTTP ${connection.responseCode}).")
             }
         } finally {
             connection.disconnect()
@@ -994,19 +1127,35 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
 
     suspend fun uploadProfilePhoto(targetUserId: String, bytes: ByteArray, mimeType: String): String =
         withContext(Dispatchers.IO) {
-            require(bytes.isNotEmpty() && bytes.size <= 5 * 1024 * 1024) { "La foto debe pesar como máximo 5 MB." }
-            require(mimeType in setOf("image/jpeg", "image/png", "image/webp")) { "Formato de imagen no compatible." }
+            require(bytes.isNotEmpty() && bytes.size <= SupabaseWebContract.Storage.PROFILE_PHOTO_MAX_BYTES) {
+                "La foto debe pesar como máximo 5 MiB."
+            }
+            require(mimeType in setOf("image/jpeg", "image/png", "image/webp")) {
+                "Formato de imagen no compatible."
+            }
+            val userUuid = UUID.fromString(targetUserId)
             val session = store.read() ?: throw IllegalStateException("La sesión ya no está disponible.")
+            requireActiveDeviceSession(session)
             check(!store.isOfflineMode()) { "Necesitas conexión para actualizar tu foto." }
-            val encodedId = URLEncoder.encode(targetUserId, "UTF-8")
-            val connection = (URL("$baseUrl/functions/v1/profile-photo?user_id=$encodedId").openConnection() as HttpURLConnection).apply {
+            val previousKey = currentProfilePhotoObjectKey(targetUserId, session.accessToken)
+            val extension = when (mimeType) {
+                "image/jpeg" -> "jpg"
+                "image/png" -> "png"
+                else -> "webp"
+            }
+            val newKey = "$userUuid/${UUID.randomUUID()}.$extension"
+            val connection = (URL(
+                "$baseUrl/storage/v1/object/profile-photos/${encodedStoragePath(newKey)}"
+            ).openConnection() as HttpURLConnection).apply {
                 requestMethod = "POST"
-                connectTimeout = 15000
-                readTimeout = 30000
+                connectTimeout = 15_000
+                readTimeout = 30_000
                 doOutput = true
                 setRequestProperty("apikey", anonKey)
                 setRequestProperty("Authorization", "Bearer ${session.accessToken}")
                 setRequestProperty("Content-Type", mimeType)
+                setRequestProperty("x-upsert", "false")
+                setRequestProperty("cache-control", "3600")
             }
             try {
                 connection.outputStream.use { it.write(bytes) }
@@ -1014,28 +1163,52 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
                 val response = (if (code in 200..299) connection.inputStream else connection.errorStream)
                     ?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
                 if (code !in 200..299) {
+                    val detail = runCatching { JSONObject(response).optString("message") }.getOrNull().orEmpty()
                     val serverCode = runCatching { JSONObject(response).optString("error") }.getOrNull().orEmpty()
-                    val message = when (serverCode) {
-                        "PHOTO_CHANGE_COOLDOWN" -> "Solo puedes cambiar tu foto una vez cada 30 días."
-                        "IMAGE_TOO_LARGE" -> "La foto supera el límite de 5 MB."
-                        "UNSUPPORTED_IMAGE_TYPE" -> "El servidor no reconoce el formato de la imagen. La aplicación ahora convierte las fotos seleccionadas a JPG."
-                        "EMPTY_IMAGE" -> "El archivo seleccionado llegó vacío. Prueba con otra imagen."
-                        "PHOTO_UPLOAD_FAILED" -> "El almacenamiento rechazó la imagen. Intenta con un archivo JPG o PNG más pequeño."
-                        "PHOTO_NOT_AUTHORIZED" -> "El servidor no autorizó cambiar esta fotografía. Comprueba la sesión y los permisos."
-                        "PHOTO_SERVICE_UNAVAILABLE" -> "El servicio de fotografías no está disponible en este momento."
-                        "PHOTO_UPDATED_BUT_OLD_FILE_CLEANUP_FAILED" -> "La foto se actualizó, pero el servidor no pudo limpiar el archivo anterior. Vuelve a cargar tu perfil."
+                    val message = when {
+                        response.contains("PROFILE_PHOTO_COOLDOWN") || detail.contains("PROFILE_PHOTO_COOLDOWN") ->
+                            "Solo puedes cambiar tu foto una vez cada 30 días."
+                        code == 413 || response.contains("size") ->
+                            "La foto supera el límite de 5 MiB."
+                        code == 401 || code == 403 ->
+                            "El servidor no autorizó cambiar esta fotografía. Comprueba la sesión y los permisos."
                         else -> "No se pudo actualizar la foto de perfil (HTTP $code; $serverCode)."
                     }
                     throw IllegalStateException(message)
                 }
-                if (JSONObject(response).optBoolean("unchanged")) "UNCHANGED" else "UPDATED"
             } finally {
                 connection.disconnect()
             }
+
+            // Once the database trigger points to the new object, the old object
+            // is superseded and its Storage DELETE policy permits cleanup.
+            if (!previousKey.isNullOrBlank() && previousKey != newKey) {
+                val delete = (URL("$baseUrl/storage/v1/object/profile-photos").openConnection() as HttpURLConnection).apply {
+                    requestMethod = "DELETE"
+                    connectTimeout = 15_000
+                    readTimeout = 20_000
+                    doOutput = true
+                    setRequestProperty("apikey", anonKey)
+                    setRequestProperty("Authorization", "Bearer ${session.accessToken}")
+                    setRequestProperty("Content-Type", "application/json")
+                }
+                try {
+                    delete.outputStream.use {
+                        it.write(JSONObject().put("prefixes", org.json.JSONArray().put(previousKey))
+                            .toString().toByteArray(Charsets.UTF_8))
+                    }
+                    // Best-effort cleanup after the database trigger points to the new object.
+                    delete.responseCode
+                } finally {
+                    delete.disconnect()
+                }
+            }
+            "UPDATED"
         }
 
     suspend fun removeProfilePhoto(targetUserId: String) = withContext(Dispatchers.IO) {
         val session = store.read() ?: throw IllegalStateException("La sesión ya no está disponible.")
+        requireActiveDeviceSession(session)
         check(!store.isOfflineMode()) { "Necesitas conexión para eliminar la foto." }
         val encodedId = URLEncoder.encode(targetUserId, "UTF-8")
         val connection = (URL("$baseUrl/functions/v1/profile-photo?user_id=$encodedId").openConnection() as HttpURLConnection).apply {
@@ -1087,7 +1260,12 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
 
     suspend fun revokeAdminAccreditation(accreditationId: String, reason: String) = withContext(Dispatchers.IO) {
         require(reason.trim().length >= 3) { "Indica un motivo de al menos 3 caracteres." }
-        adminMutation("admin_revoke_accreditation", JSONObject().put("p_accreditation_id", accreditationId).put("p_reason", reason.trim()))
+        val requestId = accreditationId.toLongOrNull()
+            ?: throw IllegalArgumentException("Identificador de acreditación no válido.")
+        adminMutation(
+            "admin_revoke_specialty_accreditation",
+            JSONObject().put("p_request_id", requestId).put("p_reason", reason.trim())
+        )
     }
 
     suspend fun revokeAdminDeviceSession(sessionId: String, reason: String) = withContext(Dispatchers.IO) {
@@ -1124,8 +1302,10 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
         result.raw.trim().trim('"')
     }
 
+
+
     private suspend fun adminMutation(name: String, body: JSONObject) {
-        val allowed = setOf("admin_revoke_accreditation", "admin_revoke_device_session", "admin_update_feedback")
+        val allowed = setOf("admin_revoke_specialty_accreditation", "admin_revoke_device_session", "admin_update_feedback")
         require(name in allowed) { "Operación administrativa no válida." }
         val session = store.read() ?: throw IllegalStateException("La sesión ya no está disponible.")
         check(!store.isOfflineMode()) { "Esta operación requiere conexión." }
@@ -1136,6 +1316,20 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
     }
 
     private data class HttpResult(val code: Int, val body: JSONObject, val raw: String)
+
+    suspend fun fetchPublicProfileName(username: String): String? = withContext(Dispatchers.IO) {
+        val normalized = username.trim().lowercase()
+        if (!normalized.matches(Regex("[a-z0-9_]{3,20}"))) return@withContext null
+        val result = request(
+            "/rest/v1/rpc/get_public_profile_name",
+            "POST",
+            JSONObject().put("p_username", normalized),
+            null
+        )
+        if (result.code !in 200..299) return@withContext null
+        runCatching { org.json.JSONTokener(result.raw).nextValue() as? String }.getOrNull()
+            ?.trim()?.takeIf { it.isNotEmpty() }
+    }
 
     private fun request(path: String, method: String, body: JSONObject, bearer: String?): HttpResult {
         val connection = (URL(baseUrl + path).openConnection() as HttpURLConnection).apply {
