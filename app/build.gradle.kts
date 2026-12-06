@@ -154,3 +154,9 @@ dependencies {
 ksp {
     arg("room.schemaLocation", "$projectDir/schemas")
 }
+
+// Room exports one schema file shared by all backend flavors. Serialize KSP
+// variants so they cannot read/write that JSON at the same time.
+tasks.matching { it.name.startsWith("kspProduction") }.configureEach {
+    mustRunAfter("kspDevelopmentDebugKotlin", "kspDevelopmentReleaseKotlin")
+}
