@@ -53,7 +53,7 @@ internal object SupabaseWebContract {
 
     object Storage {
         const val PROFILE_PHOTOS_BUCKET = "profile-photos"
-        const val PROFILE_PHOTO_MAX_BYTES = 3 * 1024 * 1024
+        const val PROFILE_PHOTO_MAX_BYTES = 5 * 1024 * 1024
         const val PROFILE_PHOTO_COOLDOWN_DAYS = 30
     }
 
