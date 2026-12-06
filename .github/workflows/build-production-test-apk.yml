@@ -107,6 +107,8 @@ jobs:
           BADGING="$("$AAPT" dump badging "$APK")"
           grep -F "name='com.superate.app'" <<< "$BADGING"
           grep -F "versionName='2.0.0.700.05'" <<< "$BADGING"
+          grep -F "versionCode='200070005'" <<< "$BADGING"
+          grep -F "sdkVersion:'28'" <<< "$BADGING"
           unzip -l "$APK" | grep -q "lib/armeabi-v7a/"
           unzip -l "$APK" | grep -q "lib/arm64-v8a/"
           SIGNATURE="$("$APKSIGNER" verify --verbose --print-certs "$APK" 2>&1)"
