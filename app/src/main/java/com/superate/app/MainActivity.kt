@@ -2,6 +2,9 @@ package com.superate.app
 
 import android.content.Intent
 import android.graphics.BitmapFactory
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -28,6 +31,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -50,7 +54,6 @@ import com.superate.app.ui.theme.SuperateTheme
 import com.superate.app.data.remote.PasswordUpdatedButGlobalRevocationFailedException
 import com.superate.app.data.remote.DeviceSessionRecord
 import com.superate.app.data.repository.RoomSupabaseSessionRepository
-import com.superate.app.domain.model.SpecialtyAccreditation
 import com.superate.app.domain.model.AccountState
 import com.superate.app.domain.repository.SessionSnapshot
 import io.github.jan.supabase.auth.handleDeeplinks
@@ -204,6 +207,7 @@ private fun AccountSessionScreen(
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val application = context.applicationContext as SuperateApplication
+    var networkAvailable by remember { mutableStateOf(false) }
     val photoRepository = application.profilePhotoRepository
     val accreditedSpecialties by application.accreditationCache.observeAccreditations(snapshot.userId)
         .collectAsState(initial = emptyList())
@@ -219,10 +223,39 @@ private fun AccountSessionScreen(
         photoBitmap = bytes?.let { BitmapFactory.decodeByteArray(it, 0, it.size)?.asImageBitmap() }
     }
 
-    LaunchedEffect(snapshot.userId, snapshot.isOffline, application) {
-        if (!snapshot.isOffline) {
-            // A failed refresh never clears the last server-confirmed local snapshot.
-            application.synchronizeAccreditations(snapshot.userId)
+    DisposableEffect(context) {
+        val connectivity = context.getSystemService(android.content.Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+        fun hasValidatedInternet(): Boolean {
+            val network = connectivity.activeNetwork ?: return false
+            val capabilities = connectivity.getNetworkCapabilities(network) ?: return false
+            return capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+                capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+        }
+        networkAvailable = hasValidatedInternet()
+        val callback = object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) {
+                networkAvailable = hasValidatedInternet()
+            }
+            override fun onLost(network: Network) {
+                networkAvailable = hasValidatedInternet()
+            }
+            override fun onUnavailable() {
+                networkAvailable = false
+            }
+        }
+        connectivity.registerDefaultNetworkCallback(callback)
+        onDispose { connectivity.unregisterNetworkCallback(callback) }
+    }
+
+    LaunchedEffect(snapshot.userId, snapshot.isOffline, networkAvailable, sessionRepository) {
+        if (networkAvailable) {
+            val refreshed = sessionRepository?.refreshSession()?.getOrNull()
+            val currentSnapshot = refreshed ?: snapshot
+            if (refreshed != null) onUpdated(refreshed)
+            if (!currentSnapshot.isOffline) {
+                // Keep the last confirmed cache intact if the network refresh fails.
+                application.synchronizeAccreditations(snapshot.userId)
+            }
         }
     }
 
