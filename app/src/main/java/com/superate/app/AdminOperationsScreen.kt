@@ -48,7 +48,9 @@ private val adminModules = listOf(
     AdminModule("communications", "Comunicaciones", "COMMUNICATIONS"),
     AdminModule("chat", "Moderación del chat", "CHAT"),
     AdminModule("audit", "Auditoría", "AUDIT"),
-    AdminModule("reports", "Estadísticas", "REPORTS")
+    AdminModule("reports", "Estadísticas", "REPORTS"),
+    AdminModule("registration-history", "Historial de registros", "REGISTRATIONS"),
+    AdminModule("resources", "Recursos e insignias", "RESOURCES")
 )
 
 @Composable
@@ -115,13 +117,15 @@ fun AdminOperationsScreen(
                 "accreditations" -> records = authService.fetchAdminOperationList("admin_list_accreditations", 300)
                 "users" -> {
                     users = authService.fetchManagedUsers()
-                    permissionGroups = authService.fetchAdminPermissionGroups()
+                    permissionGroups = if ((permissions["USERS"] ?: 0) >= 3) authService.fetchAdminPermissionGroups() else JSONArray()
                 }
                 "sessions" -> records = authService.fetchAdminOperationList("admin_list_device_sessions", 300)
                 "feedback" -> records = authService.fetchAdminOperationList("admin_list_feedback", 300)
                 "chat" -> records = authService.fetchAdminOperationList("admin_list_chat_messages", 200)
                 "audit" -> records = authService.fetchAdminOperationList("admin_list_audit_events", 200)
                 "reports" -> summary = authService.fetchAdminReportSummary()
+                "registration-history" -> records = authService.fetchAdminOperationList("admin_list_registration_history", 200)
+                "resources" -> records = authService.fetchAdminOperationList("admin_list_badge_resources", 600)
             }
         } catch (error: Exception) {
             message = error.message ?: "No se pudo cargar este módulo."
@@ -170,6 +174,10 @@ fun AdminOperationsScreen(
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(onClick = { scope.launch { loadModule("audit") } }, enabled = !loading && (permissions["AUDIT"] ?: 0) > 0) { Text("Auditoría") }
             Button(onClick = { scope.launch { loadModule("reports") } }, enabled = !loading && (permissions["REPORTS"] ?: 0) > 0) { Text("Estadísticas") }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(onClick = { scope.launch { loadModule("registration-history") } }, enabled = !loading && (permissions["REGISTRATIONS"] ?: 0) > 0) { Text("Historial registros") }
+            Button(onClick = { scope.launch { loadModule("resources") } }, enabled = !loading && (permissions["RESOURCES"] ?: 0) > 0) { Text("Recursos") }
         }
         if (loading) Text("Actualizando información…")
         message?.let { Text(it, color = MaterialTheme.colorScheme.error) }
@@ -346,6 +354,8 @@ fun AdminOperationsScreen(
                         Text(row.optString("body"))
                         Button(onClick = { scope.launch { runCatching { authService.updateAdminFeedback(row.optString("id"), "in_progress", "En revisión desde Android"); loadModule("feedback") }.onFailure { message = it.message } } }, enabled = !loading && (permissions["FEEDBACK"] ?: 0) >= 2) { Text("Marcar en revisión") }
                         Button(onClick = { scope.launch { runCatching { authService.updateAdminFeedback(row.optString("id"), "resolved", "Resuelto desde Android"); loadModule("feedback") }.onFailure { message = it.message } } }, enabled = !loading && (permissions["FEEDBACK"] ?: 0) >= 2) { Text("Resolver") }
+                        Button(onClick = { scope.launch { runCatching { authService.updateAdminFeedback(row.optString("id"), "open", "Reabierto desde Android"); loadModule("feedback") }.onFailure { message = it.message } } }, enabled = !loading && (permissions["FEEDBACK"] ?: 0) >= 2) { Text("Reabrir") }
+                        Button(onClick = { scope.launch { runCatching { authService.updateAdminFeedback(row.optString("id"), "closed", "Cerrado desde Android"); loadModule("feedback") }.onFailure { message = it.message } } }, enabled = !loading && (permissions["FEEDBACK"] ?: 0) >= 2) { Text("Cerrar") }
                     }
                 }
             }
@@ -354,14 +364,27 @@ fun AdminOperationsScreen(
                 OutlinedTextField(value = announcement, onValueChange = { announcement = it.take(4000) }, label = { Text("Mensaje para el chat comunitario") }, modifier = Modifier.fillMaxWidth(), minLines = 3)
                 Button(onClick = { scope.launch { runCatching { authService.publishAdminAnnouncement(announcement); announcement = ""; message = "Comunicado publicado y compartido con la Web."; loadModule("communications") }.onFailure { message = it.message } } }, enabled = !loading && announcement.isNotBlank() && (permissions["COMMUNICATIONS"] ?: 0) >= 2 && (permissions["CHAT"] ?: 0) >= 2) { Text("Publicar comunicado") }
             }
-            "chat", "audit" -> {
-                Text(if (selected == "chat") "Mensajes recientes" else "Eventos administrativos", style = MaterialTheme.typography.titleMedium)
+            "chat", "audit", "registration-history", "resources" -> {
+                val title = when (selected) {
+                    "chat" -> "Mensajes recientes"
+                    "audit" -> "Eventos administrativos"
+                    "registration-history" -> "Historial de registros"
+                    else -> "Recursos del catálogo"
+                }
+                Text(title, style = MaterialTheme.typography.titleMedium)
                 repeat(records.length()) { index ->
                     val row = records.optJSONObject(index) ?: JSONObject()
                     Column(modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
-                        Text(row.optString("author_username").ifBlank { row.optString("event_type") }, fontWeight = FontWeight.SemiBold)
-                        Text(row.optString("body").ifBlank { row.toString() })
-                        Text(row.optString("created_at"))
+                        Text(
+                            row.optString("author_username")
+                                .ifBlank { row.optString("username") }
+                                .ifBlank { row.optString("specialty_name") }
+                                .ifBlank { row.optString("event_type") }
+                                .ifBlank { row.optString("specialty_code") },
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Text(row.optString("body").ifBlank { row.optString("event_type").ifBlank { row.toString() } })
+                        Text(row.optString("created_at").ifBlank { row.optString("updated_at") })
                     }
                 }
             }
