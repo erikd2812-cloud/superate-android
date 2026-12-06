@@ -40,20 +40,39 @@ class SupabaseSpecialtyProgressRemoteDataSource(
     }
 
     suspend fun fetchAccreditations(userId: String): List<SpecialtyAccreditation> {
-        val rows = supabase.from("specialty_accreditations")
+        // Production Web stores accreditations as approved, non-revoked specialty_requests.
+        // There is no separate specialty_accreditations table in the shared schema.
+        val rows = supabase.from("specialty_requests")
             .select(
                 Columns.raw(
-                    "id,user_id,accredited_at,origin,approved_by,revoked_at,specialties(code)"
+                    "id,user_id,status,submitted_at,reviewed_at,reviewed_by,review_note,revoked_at,specialties(code)"
                 )
             ) {
-                filter { eq("user_id", userId) }
-                order("accredited_at", Order.DESCENDING)
+                filter {
+                    eq("user_id", userId)
+                    eq("status", "approved")
+                    isNull("revoked_at")
+                }
+                order("reviewed_at", Order.DESCENDING)
             }
-            .decodeList<SpecialtyAccreditationRow>()
+            .decodeList<SpecialtyRequestRow>()
 
-        return rows
-            .filter { it.revokedAt == null }
-            .map { it.toDomain() }
+        return rows.map { row ->
+            val directAccreditation = row.reviewNote
+                ?.trim()
+                ?.equals("Acreditación directa por administración", ignoreCase = true) == true
+            SpecialtyAccreditation(
+                accreditationId = row.id.toString(),
+                userId = row.userId,
+                specialtyCode = row.specialties?.code
+                    ?: error("La acreditación ${row.id} no tiene una especialidad asociada."),
+                accreditedAtEpochMillis = OffsetDateTime.parse(row.reviewedAt ?: row.submittedAt)
+                    .toInstant().toEpochMilli(),
+                origin = if (directAccreditation) AccreditationOrigin.ADMIN_DIRECT
+                    else AccreditationOrigin.APPROVED_REQUEST,
+                approvedByUserId = row.reviewedBy
+            )
+        }
     }
 
     suspend fun getRequest(requestId: String): SpecialtyRequest? {
@@ -135,7 +154,7 @@ class SupabaseSpecialtyProgressRemoteDataSource(
         val parameters = buildJsonObject {
             put("p_user_id", accreditation.userId)
             put("p_specialty_id", specialtyId)
-            put("p_accredited_at", Instant.ofEpochMilli(accreditation.accreditedAtEpochMillis).toString())
+            put("p_accredited_at", accreditation.accreditedAtEpochMillis)
         }
         supabase.postgrest.rpc("admin_accredit_specialty", parameters)
     }
@@ -209,16 +228,6 @@ class SupabaseSpecialtyProgressRemoteDataSource(
         val specialties: SpecialtyRelation? = null
     )
 
-    @Serializable
-    private data class SpecialtyAccreditationRow(
-        val id: String,
-        @SerialName("user_id") val userId: String,
-        @SerialName("accredited_at") val accreditedAt: String,
-        val origin: String,
-        @SerialName("approved_by") val approvedBy: String? = null,
-        @SerialName("revoked_at") val revokedAt: String? = null,
-        val specialties: SpecialtyRelation? = null
-    )
 
     private companion object {
         const val MAX_BATCH_SIZE = 20
