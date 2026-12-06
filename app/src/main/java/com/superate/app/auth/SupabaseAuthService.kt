@@ -63,10 +63,6 @@ data class AdminRegistrationRecord(
     val phone: String
 )
 
-class DeviceSessionLimitException(
-    val activeSessions: List<DeviceSessionInfo>
-) : IllegalStateException("Has alcanzado el límite de dispositivos. Elige cuál desconectar para continuar.")
-
 class SupabaseAuthService(private val store: SecureAuthStore) {
     private val baseUrl = BuildConfig.SUPABASE_URL.trimEnd('/')
     private val anonKey = BuildConfig.SUPABASE_ANON_KEY
@@ -273,12 +269,6 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
         if (disconnectSessionId != null) registerBody.put("p_disconnect_session_id", disconnectSessionId)
         val registration = request("/rest/v1/rpc/register_device_session", "POST", registerBody, accessToken)
         if (registration.code !in 200..299) {
-            val serverMessage = registration.body.optString("message")
-            if (serverMessage.contains("DEVICE_SESSION_LIMIT_REACHED", ignoreCase = true) && disconnectSessionId == null) {
-                val activeSessions = listDeviceSessions(accessToken)
-                request("/auth/v1/logout", "POST", JSONObject(), accessToken)
-                throw DeviceSessionLimitException(activeSessions)
-            }
             request("/auth/v1/logout", "POST", JSONObject(), accessToken)
             throw IllegalStateException(deviceSessionError(registration.body))
         }
@@ -1206,8 +1196,6 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
     private fun deviceSessionError(body: JSONObject): String {
         val message = body.optString("message", body.optString("details", ""))
         return when {
-            message.contains("DEVICE_SESSION_LIMIT_REACHED", true) ->
-                "Has alcanzado el límite de dispositivos autorizados. Primero debes elegir uno para desconectarlo."
             message.contains("approved", true) || message.contains("autorización", true) ->
                 "La cuenta todavía no está aprobada o no tiene permiso para iniciar sesión."
             else -> "La autenticación fue correcta, pero el servidor no pudo autorizar este dispositivo. No se guardó la sesión."

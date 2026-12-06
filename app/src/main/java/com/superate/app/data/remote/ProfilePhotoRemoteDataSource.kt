@@ -28,8 +28,8 @@ class ProfilePhotoRemoteDataSource(context: Context) {
     private val json = Json { ignoreUnknownKeys = true }
 
     suspend fun upload(targetUserId: String, bytes: ByteArray, mimeType: String): ProfilePhotoUpdate {
-        require(BuildConfig.SUPABASE_URL == DEVELOPMENT_PROJECT_URL) {
-            "Las fotografías están limitadas al backend aislado de desarrollo."
+        require(BuildConfig.SUPABASE_URL == PRODUCTION_PROJECT_URL) {
+            "Las fotografías deben utilizar el backend oficial compartido."
         }
         require(bytes.isNotEmpty() && bytes.size <= MAX_PHOTO_BYTES) {
             "La fotografía debe pesar como máximo 5 MB."
@@ -37,7 +37,7 @@ class ProfilePhotoRemoteDataSource(context: Context) {
         require(mimeType in ALLOWED_MIME_TYPES) { "Formato de imagen no admitido." }
 
         val bearer = authorizationHeader()
-        val response = httpClient.post("$DEVELOPMENT_PROJECT_URL/functions/v1/profile-photo") {
+        val response = httpClient.post("${BuildConfig.SUPABASE_URL.trimEnd('/')}/functions/v1/profile-photo") {
             header("apikey", BuildConfig.SUPABASE_PUBLISHABLE_KEY)
             header(HttpHeaders.Authorization, bearer)
             header(HttpHeaders.CacheControl, "no-store")
@@ -56,7 +56,7 @@ class ProfilePhotoRemoteDataSource(context: Context) {
 
     suspend fun download(targetUserId: String): ByteArray {
         val bearer = authorizationHeader()
-        val response = httpClient.get("$DEVELOPMENT_PROJECT_URL/functions/v1/profile-photo?user_id=$targetUserId") {
+        val response = httpClient.get("${BuildConfig.SUPABASE_URL.trimEnd('/')}/functions/v1/profile-photo?user_id=$targetUserId") {
             header("apikey", BuildConfig.SUPABASE_PUBLISHABLE_KEY)
             header(HttpHeaders.Authorization, bearer)
             header(HttpHeaders.CacheControl, "no-store")
@@ -70,7 +70,7 @@ class ProfilePhotoRemoteDataSource(context: Context) {
 
     suspend fun delete(targetUserId: String): ProfilePhotoUpdate {
         val bearer = authorizationHeader()
-        val response = httpClient.delete("$DEVELOPMENT_PROJECT_URL/functions/v1/profile-photo") {
+        val response = httpClient.delete("${BuildConfig.SUPABASE_URL.trimEnd('/')}/functions/v1/profile-photo") {
             header("apikey", BuildConfig.SUPABASE_PUBLISHABLE_KEY)
             header(HttpHeaders.Authorization, bearer)
             header(HttpHeaders.CacheControl, "no-store")
@@ -112,7 +112,7 @@ class ProfilePhotoRemoteDataSource(context: Context) {
     )
 
     private companion object {
-        const val DEVELOPMENT_PROJECT_URL = "https://fhmnovnowavuzcieulkq.supabase.co"
+        const val PRODUCTION_PROJECT_URL = "https://stzziwphennkzqhsenlo.supabase.co"
         const val MAX_PHOTO_BYTES = 5 * 1024 * 1024
         val ALLOWED_MIME_TYPES = setOf("image/jpeg", "image/png", "image/webp")
     }

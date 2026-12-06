@@ -46,12 +46,12 @@ class UsernameAuthRemoteDataSource(
             "El nombre de usuario no tiene un formato válido."
         }
         require(password.isNotEmpty()) { "Introduce tu contraseña." }
-        require(BuildConfig.SUPABASE_URL == DEVELOPMENT_PROJECT_URL) {
-            "El inicio de sesión está limitado al backend aislado de desarrollo."
+        require(BuildConfig.SUPABASE_URL == PRODUCTION_PROJECT_URL) {
+            "El inicio de sesión está limitado al backend oficial compartido."
         }
 
         val response = try {
-            httpClient.post("$DEVELOPMENT_PROJECT_URL/functions/v1/username-login") {
+            httpClient.post("${BuildConfig.SUPABASE_URL.trimEnd('/')}/functions/v1/username-login") {
                 header("apikey", BuildConfig.SUPABASE_PUBLISHABLE_KEY)
                 header(HttpHeaders.CacheControl, "no-store")
                 contentType(ContentType.Application.Json)
@@ -102,8 +102,8 @@ class UsernameAuthRemoteDataSource(
         }
         require(fullName.trim().length >= 2) { "Introduce tu nombre completo." }
         require(email.isNotBlank() && password.isNotEmpty()) { "Completa los datos requeridos." }
-        require(BuildConfig.SUPABASE_URL == DEVELOPMENT_PROJECT_URL) {
-            "El registro está limitado al backend aislado de desarrollo."
+        require(BuildConfig.SUPABASE_URL == PRODUCTION_PROJECT_URL) {
+            "El registro está limitado al backend oficial compartido."
         }
 
         supabase.auth.signUpWith(Email) {
@@ -124,12 +124,12 @@ class UsernameAuthRemoteDataSource(
             normalized.matches(Regex("^[a-z0-9_]{3,20}$")) ||
                 normalized.matches(Regex("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$"))
         ) { "Introduce un nombre de usuario o correo válido." }
-        require(BuildConfig.SUPABASE_URL == DEVELOPMENT_PROJECT_URL) {
-            "La recuperación está limitada al backend aislado de desarrollo."
+        require(BuildConfig.SUPABASE_URL == PRODUCTION_PROJECT_URL) {
+            "La recuperación está limitada al backend oficial compartido."
         }
 
         val response = try {
-            httpClient.post("$DEVELOPMENT_PROJECT_URL/functions/v1/username-recovery") {
+            httpClient.post("${BuildConfig.SUPABASE_URL.trimEnd('/')}/functions/v1/username-recovery") {
                 header("apikey", BuildConfig.SUPABASE_PUBLISHABLE_KEY)
                 header(HttpHeaders.CacheControl, "no-store")
                 contentType(ContentType.Application.Json)
@@ -192,6 +192,6 @@ class UsernameAuthRemoteDataSource(
 
     private companion object {
         val USERNAME_PATTERN = Regex("^[a-z0-9_]{3,20}$")
-        const val DEVELOPMENT_PROJECT_URL = "https://fhmnovnowavuzcieulkq.supabase.co"
+        const val PRODUCTION_PROJECT_URL = "https://stzziwphennkzqhsenlo.supabase.co"
     }
 }

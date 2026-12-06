@@ -20,16 +20,16 @@ android {
         versionName = "2.0.0.700.03"
 
         // Supabase publishable keys are public client identifiers; RLS is the security boundary.
-        // The default is the isolated development project. A Gradle override may only target that same URL.
+        // Public client configuration for the shared production backend. No service-role key is embedded.
         val supabaseUrl = providers.gradleProperty("SUPABASE_URL")
-            .orElse("https://fhmnovnowavuzcieulkq.supabase.co").get()
+            .orElse("https://stzziwphennkzqhsenlo.supabase.co").get()
         val supabasePublishableKey = providers.gradleProperty("SUPABASE_PUBLISHABLE_KEY")
-            .orElse("sb_publishable_SWbSu8YbHONXRCU09lgPtg_LsDGvdtK").get()
+            .orElse("sb_publishable_SHjo5AYa0UfYNpLzjNhgkg_OvQsTG_6").get()
         buildConfigField("String", "SUPABASE_URL", "\"$supabaseUrl\"")
         buildConfigField("String", "SUPABASE_PUBLISHABLE_KEY", "\"$supabasePublishableKey\"")
         // Legacy anon JWT is a public client key required by the verify_jwt catalog Edge Function.
         val supabaseAnonKey = providers.gradleProperty("SUPABASE_ANON_KEY")
-            .orElse("eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZobW5vdm5vd2F2dXpjaWV1bGtxIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU5OTc2MjgsImV4cCI6MjExMTU3MzYyOH0.49dS3lOdD_GoVR7KiKDhKdORSMVMfoQ12goOZk0AxAI").get()
+            .orElse("eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InN0enppd3BoZW5ua3pxaHNlbmxvIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU0NzY5NzYsImV4cCI6MjExMTA1Mjk3Nn0.TgOy7pJ2nk7YHouQWB2xSLsPUXx6Odq9U4OGy1yWbDA").get()
         buildConfigField("String", "SUPABASE_ANON_KEY", "\"$supabaseAnonKey\"")
 
         ndk {

@@ -11,7 +11,7 @@ import java.net.URL
 import java.util.Base64
 
 /**
- * Read-only Supabase DEV transport. It intentionally has no write methods and never
+ * Read-only Supabase production transport. It intentionally has no write methods and never
  * contains a service-role credential.
  */
 class SupabaseCatalogRemoteDataSource : CatalogRemoteDataSource {
