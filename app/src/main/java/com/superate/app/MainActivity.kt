@@ -2,6 +2,8 @@ package com.superate.app
 
 import android.Manifest
 import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
@@ -194,6 +196,13 @@ private fun AuthenticationFlow(
     }
 }
 
+
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
+}
+
 @Composable
 private fun AccountSessionScreen(
     snapshot: SessionSnapshot,
@@ -202,7 +211,7 @@ private fun AccountSessionScreen(
     onSignedOut: () -> Unit
 ) {
     val context = LocalContext.current
-    val launchIntent = (context as? Activity)?.intent
+    val launchIntent = context.findActivity()?.intent
     val openChatFromPush = launchIntent?.getBooleanExtra("superate_open_chat", false) == true
     val openNotificationsFromPush = launchIntent?.hasExtra("superate_notification_id") == true && !openChatFromPush
     var showGroupChat by rememberSaveable { mutableStateOf(openChatFromPush) }
