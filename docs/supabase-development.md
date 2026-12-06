@@ -19,7 +19,7 @@ The Android client embeds only the public publishable and legacy anon API keys. 
 - The canonical catalog, prerequisites, and accreditation data are shared with Supérate Web.
 - The Android app packages the 519 official badge assets for offline availability.
 - The signed badge manifest is verified locally before remote catalog assets are trusted.
-- Catalog signing private keys remain in Supabase Edge Function secrets; only public verification keys may be embedded in Android.
+- Catalog and offline-lease private keys are generated on the server and stored encrypted in Supabase Vault. Only service-role-restricted RPCs expose them to Edge Functions; Android embeds only pinned public verification keys.
 
 ## Profile photos
 
