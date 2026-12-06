@@ -17,7 +17,7 @@ class SupabaseProfileRemoteDataSource(
         val rows = supabase.from("user_access")
             .select(
                 Columns.raw(
-                    "user_id,username,email,display_name,public_name,status,admin_role,authorization_version,profile_photo_key,profile_photo_updated_at"
+                    "user_id,username,email,display_name,public_name,status,admin_role,authorization_version"
                 )
             ) {
                 filter { eq("user_id", userId) }
@@ -25,8 +25,22 @@ class SupabaseProfileRemoteDataSource(
             }
             .decodeList<RemoteAccountProfile>()
 
-        return rows.singleOrNull()
+        val profile = rows.singleOrNull()
             ?: throw IllegalStateException("No se encontró el perfil asociado a la sesión.")
+
+        // Photo metadata is stored in its own owner-scoped table, not in user_access.
+        val photoRows = supabase.from("profile_photo_metadata")
+            .select(Columns.raw("object_key,changed_at")) {
+                filter { eq("user_id", userId) }
+                limit(1)
+            }
+            .decodeList<ProfilePhotoMetadataRow>()
+        val photo = photoRows.singleOrNull()
+
+        return profile.copy(
+            profilePhotoKey = photo?.objectKey,
+            profilePhotoUpdatedAt = photo?.changedAt
+        )
     }
 
     suspend fun updateUsername(username: String) {
@@ -50,6 +64,12 @@ class SupabaseProfileRemoteDataSource(
             buildJsonObject { put("p_public_name", normalized) }
         )
     }
+
+    @Serializable
+    private data class ProfilePhotoMetadataRow(
+        @SerialName("object_key") val objectKey: String,
+        @SerialName("changed_at") val changedAt: String? = null
+    )
 
     @Serializable
     data class RemoteAccountProfile(
