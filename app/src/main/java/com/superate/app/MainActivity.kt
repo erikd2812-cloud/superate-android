@@ -209,7 +209,6 @@ private fun AccountSessionScreen(
     val currentDeviceId = sessionRepository?.currentDeviceId()
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
-    val application = context.applicationContext as SuperateApplication
     var networkAvailable by remember { mutableStateOf(false) }
     val photoRepository = application.profilePhotoRepository
     val accreditedSpecialties by application.accreditationCache.observeAccreditations(snapshot.userId)
