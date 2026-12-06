@@ -7,6 +7,7 @@ import android.os.Build
 import com.google.firebase.FirebaseApp
 import com.google.firebase.FirebaseOptions
 import com.superate.app.BuildConfig
+import com.superate.app.data.local.AccreditationCacheRepository
 import com.superate.app.data.local.BadgeAssetStore
 import com.superate.app.data.local.BundledBrandingAssetStore
 import com.superate.app.data.local.CatalogSeedLoader
@@ -27,6 +28,10 @@ class SuperateApplication : Application() {
 
     val database: SuperateDatabase by lazy {
         SuperateDatabase.getInstance(this)
+    }
+
+    val accreditationCache: AccreditationCacheRepository by lazy {
+        AccreditationCacheRepository(database)
     }
 
     val specialtyRepository: RoomSpecialtyRepository by lazy {
