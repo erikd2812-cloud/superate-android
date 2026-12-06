@@ -96,7 +96,7 @@ jobs:
           unzip -l "$APK" | grep -q "lib/armeabi-v7a/"
           unzip -l "$APK" | grep -q "lib/arm64-v8a/"
           SIGNATURE="$("$APKSIGNER" verify --verbose --print-certs "$APK" 2>&1)"
-          grep -F "Verified using v2 scheme: true" <<< "$SIGNATURE"
+          grep -F "Verified using v2 scheme (APK Signature Scheme v2): true" <<< "$SIGNATURE"
           CERT_DIGEST="$(grep -F "certificate SHA-256 digest:" <<< "$SIGNATURE" | head -n 1 | awk '{print $NF}')"
           if [[ "$CERT_DIGEST" != "59d2ce4ba92dcaae144aa53d0ac76c2dcf0ac290bae36017a4dfb5bc7d750c41" ]]; then
             echo "Release certificate does not match the established Supérate signing identity."
