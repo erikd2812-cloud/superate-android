@@ -23,8 +23,8 @@ Base técnica en desarrollo. La compilación de desarrollo y las pruebas automat
 
 ## Versionado
 
-- Versión inicial visible de producción: `2.0.0.700.03`.
-- En las actualizaciones ordinarias solo aumenta el último bloque: `2.0.0.700.02`, `2.0.0.700.03`, etc.
+- Versión integrada actual: `2.0.0.700.05`.
+- En las actualizaciones ordinarias solo aumenta el último bloque: la siguiente revisión será `2.0.0.700.06`.
 - Android exige que `versionCode` sea un entero. La revisión actual `2.0.0.700.05` se codifica como `200070005`; la siguiente revisión ordinaria será `200070006`.
 - Las compilaciones debug añaden el sufijo `-debug` y usan un identificador de aplicación separado.
 
@@ -45,7 +45,7 @@ Este identificador se verificó contra el APK de pruebas `2.0.0.700.04`. Debe co
 - La variante `production` apunta al proyecto Supabase oficial compartido con Web y usa únicamente una clave anon/publicable; nunca contiene la service-role key. La variante `development` permanece separada para pruebas.
 - Los manifiestos y las sesiones offline se validan con claves públicas fijadas en Android; las claves privadas de firma permanecen en secretos de Supabase y nunca se guardan en Git ni en la APK.
 - CI comprueba las claves públicas de producción y su correspondencia con los servicios oficiales.
-- No se conectará ni modificará el proyecto Supabase de producción durante el bootstrap.
+- Los cambios del esquema oficial se aplican mediante migraciones revisadas y versionadas; no se hacen modificaciones directas no registradas en producción.
 - Las copias de seguridad seguirán siendo exclusivamente manuales.
 
 ## Presupuesto
