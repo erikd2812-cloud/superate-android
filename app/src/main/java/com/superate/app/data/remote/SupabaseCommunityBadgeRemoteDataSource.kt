@@ -36,6 +36,14 @@ data class ApprovedCommunityUser(
 }
 
 @Serializable
+private data class ApprovedCommunityUserRow(
+    @SerialName("user_id") val userId: String,
+    val username: String? = null,
+    @SerialName("public_name") val publicName: String? = null,
+    @SerialName("display_name") val displayName: String? = null
+)
+
+@Serializable
 private data class BadgeAssignmentRow(
     @SerialName("badge_id") val badgeId: Long,
     @SerialName("assigned_at") val assignedAt: String,
@@ -93,7 +101,12 @@ class SupabaseCommunityBadgeRemoteDataSource(
                 filter { eq("status", "approved") }
                 order("username")
             }
-            .decodeList()
+            .decodeList<ApprovedCommunityUserRow>()
+            .mapNotNull { row ->
+                row.username?.takeIf(String::isNotBlank)?.let { username ->
+                    ApprovedCommunityUser(row.userId, username, row.publicName, row.displayName)
+                }
+            }
 
     suspend fun createBadge(name: String, color: String): CommunityBadge {
         validate(name, color)
