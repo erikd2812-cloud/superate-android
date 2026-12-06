@@ -9,6 +9,7 @@ import com.superate.app.auth.SupabaseAuthService
 import com.superate.app.core.security.DeviceSessionIdentityStore
 import com.superate.app.data.local.RoomOutboxRepository
 import com.superate.app.data.local.RoomSpecialtyRepository
+import com.superate.app.data.local.RoomSpecialtyAccreditationCache
 import com.superate.app.data.local.SuperateDatabase
 import com.superate.app.domain.catalog.BadgeManifestVerifier
 import com.superate.app.domain.catalog.CatalogSyncCoordinator
@@ -39,6 +40,10 @@ class SuperateApplication : Application() {
         RoomSpecialtyRepository(database)
     }
 
+    val specialtyAccreditationCache: RoomSpecialtyAccreditationCache by lazy {
+        RoomSpecialtyAccreditationCache(database)
+    }
+
     val outboxRepository: RoomOutboxRepository by lazy {
         RoomOutboxRepository(database.outboxDao())
     }
@@ -65,6 +70,14 @@ class SuperateApplication : Application() {
 
     val specialtyProgressRemote: SupabaseSpecialtyProgressRemoteDataSource? by lazy {
         supabaseClient?.let(::SupabaseSpecialtyProgressRemoteDataSource)
+    }
+
+    /** Refreshes from the authoritative backend; a failure never erases the last offline snapshot. */
+    suspend fun synchronizeAccreditations(userId: String) {
+        val remote = specialtyProgressRemote
+            ?: throw IllegalStateException("El servicio de acreditaciones no está configurado.")
+        val latest = remote.fetchAccreditations(userId)
+        specialtyAccreditationCache.replaceForUser(userId, latest)
     }
 
     val usernameAuthRemote: UsernameAuthRemoteDataSource? by lazy {
