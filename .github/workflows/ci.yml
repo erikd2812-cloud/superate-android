@@ -117,9 +117,7 @@ jobs:
 
       - name: Clean stale Gradle, KSP, and Room schema outputs
         shell: bash
-        run: |
-          gradle --no-daemon clean
-          rm -rf app/schemas
+        run: rm -rf .gradle build app/build app/schemas
 
       - name: Run development unit tests without assembling APKs
         run: gradle --no-daemon --no-build-cache --stacktrace -Pksp.incremental=false testDevelopmentDebugUnitTest
