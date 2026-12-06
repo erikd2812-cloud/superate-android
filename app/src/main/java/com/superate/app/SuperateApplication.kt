@@ -1,7 +1,11 @@
 package com.superate.app
 
 import android.app.Application
+import android.app.NotificationChannel
+import android.app.NotificationManager
 import android.os.Build
+import com.google.firebase.FirebaseApp
+import com.google.firebase.FirebaseOptions
 import com.superate.app.data.local.BadgeAssetStore
 import com.superate.app.data.local.CatalogSeedLoader
 import com.superate.app.auth.SecureAuthStore
@@ -145,6 +149,8 @@ class SuperateApplication : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        initializeFirebaseMessaging()
+        createNotificationChannel()
         applicationScope.launch {
             runCatching {
                 CatalogSeedLoader(this@SuperateApplication, specialtyRepository, badgeAssetStore).seedIfEmpty()
@@ -152,4 +158,38 @@ class SuperateApplication : Application() {
             catalogSyncCoordinator.synchronize()
         }
     }
+    private fun initializeFirebaseMessaging() {
+        val apiKey = BuildConfig.FIREBASE_API_KEY.trim()
+        val appId = BuildConfig.FIREBASE_APP_ID.trim()
+        val projectId = BuildConfig.FIREBASE_PROJECT_ID.trim()
+        val senderId = BuildConfig.FIREBASE_MESSAGING_SENDER_ID.trim()
+        if (apiKey.isBlank() || appId.isBlank() || projectId != "superate-apk" || senderId != "986729417348") return
+        if (FirebaseApp.getApps(this).isNotEmpty()) return
+        runCatching {
+            val options = FirebaseOptions.Builder()
+                .setApiKey(apiKey)
+                .setApplicationId(appId)
+                .setProjectId(projectId)
+                .setGcmSenderId(senderId)
+                .build()
+            FirebaseApp.initializeApp(this, options)
+        }
+    }
+
+    private fun createNotificationChannel() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        val channel = NotificationChannel(
+            PUSH_CHANNEL_ID,
+            "Notificaciones de Supérate",
+            NotificationManager.IMPORTANCE_DEFAULT
+        ).apply {
+            description = "Avisos de cuenta, solicitudes y actividad de Supérate"
+        }
+        getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
+    }
+
+    companion object {
+        const val PUSH_CHANNEL_ID = "superate_updates"
+    }
+
 }
