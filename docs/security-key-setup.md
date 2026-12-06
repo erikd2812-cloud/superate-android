@@ -1,40 +1,39 @@
 # Claves de seguridad — Supérate APK
 
-El material adjunto contiene dos pares de claves independientes, generados fuera del repositorio:
+## Entornos y claves de backend
 
-1. **RSA offline lease**: la clave privada se configura únicamente como secreto de Supabase DEV `OFFLINE_LEASE_PRIVATE_KEY`; la clave pública DER Base64 se fija en Android y en la Edge Function.
-2. **Android Release**: el keystore JKS se conserva como secreto `ANDROID_KEYSTORE_BASE64` en GitHub Actions y se utiliza para firmar las versiones Release.
+La variante Android `production` utiliza el proyecto Supabase oficial compartido con Supérate Web: `stzziwphennkzqhsenlo`. Las claves privadas de servidor permanecen exclusivamente en **Project Settings → Edge Functions → Secrets** de ese proyecto.
 
-No se reutiliza la clave del manifiesto de insignias. Nunca pegues claves privadas, keystore, contraseñas ni Base64 del keystore en el chat, issues, commits o archivos del repositorio.
+| Secreto | Uso | Estado de validación |
+|---|---|---|
+| `APK_CATALOG_PRIVATE_KEY` | Firma RSA del manifiesto de insignias | La comprobación CI del manifiesto de producción pasa. |
+| `OFFLINE_LEASE_PRIVATE_KEY` | Firma RSA de autorizaciones offline | La comprobación CI de la clave pública de producción pasa. |
+| `FCM_SERVICE_ACCOUNT_JSON` | Credencial de servidor para Firebase Cloud Messaging del proyecto `superate-apk` | Pendiente de configuración/validación; bloquea la distribución con push operativo. |
 
-## Generar el material
+No copies estos valores a GitHub, SQL, archivos del repositorio, APK ni a esta conversación. Nunca compartas una clave privada o el JSON de una cuenta de servicio en el chat.
 
-El material de claves se entrega como archivo privado adjunto a esta conversación. Descárgalo y extrae sus archivos en tu teléfono. El ZIP contiene la clave privada offline, la clave pública, el keystore JKS, su Base64 y los valores necesarios para crear los secretos. No compartas el ZIP.
+La variante `development` conserva su proyecto DEV separado. No debe usarse como backend de una compilación distribuible.
 
-## Clave del lease offline — Supabase DEV
+## Firma Android Release
 
-1. Abre `offline-lease-private-key.pem` dentro del artefacto.
-2. En el proyecto Supabase DEV de la APK, abre **Project Settings → Edge Functions → Secrets**.
-3. Crea el secreto `OFFLINE_LEASE_PRIVATE_KEY` y pega el PEM completo, incluidas las líneas BEGIN/END.
-4. La clave pública dedicada ya está fijada en el verificador Android y en la Edge Function. No tienes que enviarla ni modificar código.
-
-No subas la clave privada a GitHub ni a SQL. No la pegues en esta conversación.
-
-## Firma Release — GitHub Actions
-
-En el repositorio `erikd2812-cloud/superate-android`, abre **Settings → Secrets and variables → Actions** y crea estos cuatro Repository secrets:
+El keystore JKS se conserva como secreto en GitHub Actions del repositorio `erikd2812-cloud/superate-android`. Se requieren estos cuatro Repository secrets:
 
 | Nombre | Contenido |
 |---|---|
-| `ANDROID_KEYSTORE_BASE64` | Contenido completo de `ANDROID_KEYSTORE_BASE64.txt` |
-| `ANDROID_KEYSTORE_PASSWORD` | Valor de `ANDROID_KEYSTORE_PASSWORD` en `github-actions-secrets.txt` |
-| `ANDROID_KEY_ALIAS` | Valor de `ANDROID_KEY_ALIAS` |
-| `ANDROID_KEY_PASSWORD` | Valor de `ANDROID_KEY_PASSWORD` |
+| `ANDROID_KEYSTORE_BASE64` | Contenido Base64 del keystore JKS |
+| `ANDROID_KEYSTORE_PASSWORD` | Contraseña del keystore |
+| `ANDROID_KEY_ALIAS` | Alias de la clave de firma |
+| `ANDROID_KEY_PASSWORD` | Contraseña de la clave |
 
-Conserva una copia segura del archivo `superate-release.jks` y de sus contraseñas fuera del repositorio. **Perder el keystore o sus contraseñas puede impedir actualizar las instalaciones ya firmadas con esa clave.**
+Conserva una copia segura del archivo `superate-release.jks` y de sus contraseñas fuera del repositorio. **Perder o reemplazar el keystore puede impedir actualizar las instalaciones firmadas con esa identidad.** No regeneres ni sustituyas el keystore para una compilación de distribución.
 
-## Verificación
+## Verificación obligatoria antes de publicar
 
-Después de configurar el secreto Supabase, se despliega `issue-offline-lease` con `verify_jwt=true` y se comprueba una emisión firmada. Después de configurar los cuatro secretos de GitHub, CI debe construir el APK Release y validar su firma mediante `apksigner`.
+1. La variante production debe compilar apuntando al proyecto Supabase oficial.
+2. CI debe validar el manifiesto de catálogo y las claves públicas RSA de producción.
+3. La compilación Release debe estar firmada con el keystore de distribución establecido.
+4. `apksigner` debe verificar la firma y el certificado SHA-256 debe coincidir con la identidad de distribución aprobada.
+5. El paquete debe ser `com.superate.app` y la versión/código deben ser los aprobados.
+6. La comprobación FCM debe autenticar la cuenta de servicio del proyecto `superate-apk` mediante `validate_only`, sin enviar mensajes.
 
-El artefacto Release no se considera firmado ni distribuible hasta que esa verificación pase.
+El artefacto Release no se considera distribuible hasta que todas estas comprobaciones pasen. No se deben pegar secretos en el chat para resolver fallos de configuración; los secretos se cargan directamente en el panel de Supabase o GitHub indicado.
