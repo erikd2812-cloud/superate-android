@@ -24,6 +24,7 @@ import com.superate.app.data.remote.SupabaseDeviceSessionRemoteDataSource
 import com.superate.app.data.remote.ProfilePhotoRemoteDataSource
 import com.superate.app.data.remote.SupabaseProfileRemoteDataSource
 import com.superate.app.data.remote.SupabaseSpecialtyProgressRemoteDataSource
+import com.superate.app.data.remote.SupabaseCommunityBadgeRemoteDataSource
 import com.superate.app.data.remote.UsernameAuthRemoteDataSource
 import com.superate.app.data.repository.ProfilePhotoRepository
 import com.superate.app.data.repository.RoomSupabaseSessionRepository
@@ -70,6 +71,10 @@ class SuperateApplication : Application() {
 
     val specialtyProgressRemote: SupabaseSpecialtyProgressRemoteDataSource? by lazy {
         supabaseClient?.let(::SupabaseSpecialtyProgressRemoteDataSource)
+    }
+
+    val communityBadgeRemote: SupabaseCommunityBadgeRemoteDataSource? by lazy {
+        supabaseClient?.let(::SupabaseCommunityBadgeRemoteDataSource)
     }
 
     /** Refreshes from the authoritative backend; a failure never erases the last offline snapshot. */
