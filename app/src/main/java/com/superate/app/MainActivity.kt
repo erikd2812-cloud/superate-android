@@ -58,6 +58,7 @@ import com.superate.app.auth.SupabaseAuthService
 import com.superate.app.auth.DeviceSessionInfo
 import com.superate.app.ui.theme.SuperateTheme
 import com.superate.app.ui.theme.SuperateColorTheme
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 private enum class AuthScreen {
@@ -157,9 +158,13 @@ private fun AuthenticationFlow(
         if (screen != AuthScreen.AUTHENTICATED || authService.isOfflineSession()) return@LaunchedEffect
         val userId = authService.currentUserId().orEmpty()
         if (userId.isBlank()) return@LaunchedEffect
-        runCatching {
+        try {
             val confirmedIds = authService.fetchAccreditedSpecialtyIds()
             application.accreditationCache.replaceFromServer(userId, confirmedIds)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            // Keep the last confirmed local snapshot when the server is temporarily unavailable.
         }
     }
 
