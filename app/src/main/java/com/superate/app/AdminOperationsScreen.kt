@@ -52,6 +52,11 @@ internal fun AdminOperationsScreen(
     var rows by remember { mutableStateOf<JSONArray?>(null) }
     var summary by remember { mutableStateOf<JSONObject?>(null) }
     var busy by remember { mutableStateOf(false) }
+    var isPrimaryAdmin by remember { mutableStateOf(false) }
+
+    LaunchedEffect(authService) {
+        isPrimaryAdmin = runCatching { authService.isPrimaryAdmin() }.getOrDefault(false)
+    }
     var error by remember { mutableStateOf<String?>(null) }
     var notice by remember { mutableStateOf<String?>(null) }
     var announcementText by remember { mutableStateOf("") }
@@ -168,7 +173,7 @@ internal fun AdminOperationsScreen(
                                 } else {
                                     Text(item.toString(), style = MaterialTheme.typography.bodySmall)
                                 }
-                                if (isAccreditation && item.isNull("revoked_at") && (permissionLevels["ACCREDITATIONS"] ?: 0) >= 2) {
+                                if (isAccreditation && isPrimaryAdmin && item.isNull("revoked_at") && (permissionLevels["ACCREDITATIONS"] ?: 0) >= 2) {
                                     OutlinedButton(onClick = { actionRow = item; actionReason = "" }, enabled = !busy) { Text("Revocar acreditación") }
                                 }
                                 if (isSession && item.isNull("revoked_at") && (permissionLevels["SESSIONS"] ?: 0) >= 2) {
