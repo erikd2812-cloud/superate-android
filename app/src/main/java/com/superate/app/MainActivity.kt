@@ -238,6 +238,10 @@ private fun AccountSessionScreen(
             override fun onAvailable(network: Network) {
                 networkAvailable = hasValidatedInternet()
             }
+            override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) {
+                networkAvailable = capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+                    capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+            }
             override fun onLost(network: Network) {
                 networkAvailable = hasValidatedInternet()
             }
