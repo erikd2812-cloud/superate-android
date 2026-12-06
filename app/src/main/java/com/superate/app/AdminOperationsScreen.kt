@@ -67,6 +67,7 @@ fun AdminOperationsScreen(
     var loading by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
     var reason by remember { mutableStateOf("") }
+    var registrationPrivateNote by remember { mutableStateOf("") }
     var announcement by remember { mutableStateOf("") }
     var roleValue by remember { mutableStateOf("USER") }
     var userStatusReason by remember { mutableStateOf("") }
@@ -211,12 +212,13 @@ fun AdminOperationsScreen(
                         Text("Nacimiento: ${item.birthDate} · Teléfono: ${item.phone}")
                         Text("Enviado: ${item.submittedAt}")
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Button(onClick = { scope.launch { runCatching { authService.reviewRegistration(item.userId, "approved"); loadModule("registrations") }.onFailure { message = it.message } } }, enabled = !loading && (permissions["REGISTRATIONS"] ?: 0) >= 2) { Text("Aprobar") }
-                            Button(onClick = { scope.launch { if (reason.trim().length < 3) message = "Indica un motivo de rechazo de al menos 3 caracteres." else runCatching { authService.reviewRegistration(item.userId, "rejected", reason); reason = ""; loadModule("registrations") }.onFailure { message = it.message } } }, enabled = !loading && (permissions["REGISTRATIONS"] ?: 0) >= 2) { Text("Rechazar") }
+                            Button(onClick = { scope.launch { runCatching { authService.reviewRegistration(item.userId, "approved", null, registrationPrivateNote); loadModule("registrations") }.onFailure { message = it.message } } }, enabled = !loading && (permissions["REGISTRATIONS"] ?: 0) >= 2) { Text("Aprobar") }
+                            Button(onClick = { scope.launch { if (reason.trim().length < 3) message = "Indica un motivo de rechazo de al menos 3 caracteres." else runCatching { authService.reviewRegistration(item.userId, "rejected", reason, registrationPrivateNote); reason = ""; loadModule("registrations") }.onFailure { message = it.message } } }, enabled = !loading && (permissions["REGISTRATIONS"] ?: 0) >= 2) { Text("Rechazar") }
                         }
                     }
                 }
                 OutlinedTextField(value = reason, onValueChange = { reason = it }, label = { Text("Motivo de rechazo") }, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = registrationPrivateNote, onValueChange = { registrationPrivateNote = it.take(2000) }, label = { Text("Nota privada para administración") }, modifier = Modifier.fillMaxWidth())
             }
             "requests" -> {
                 Text("Solicitudes de especialidades pendientes", style = MaterialTheme.typography.titleMedium)
