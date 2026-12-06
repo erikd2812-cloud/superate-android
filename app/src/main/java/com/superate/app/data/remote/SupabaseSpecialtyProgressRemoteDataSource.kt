@@ -51,13 +51,12 @@ class SupabaseSpecialtyProgressRemoteDataSource(
                 filter {
                     eq("user_id", userId)
                     eq("status", "approved")
-                    isNull("revoked_at")
                 }
                 order("reviewed_at", Order.DESCENDING)
             }
             .decodeList<SpecialtyRequestRow>()
 
-        return rows.map { row ->
+        return rows.filter { it.revokedAt == null }.map { row ->
             val directAccreditation = row.reviewNote
                 ?.trim()
                 ?.equals("Acreditación directa por administración", ignoreCase = true) == true
@@ -191,19 +190,6 @@ class SupabaseSpecialtyProgressRemoteDataSource(
         )
     }
 
-    private fun SpecialtyAccreditationRow.toDomain() = SpecialtyAccreditation(
-        accreditationId = id,
-        userId = userId,
-        specialtyCode = specialties?.code
-            ?: error("La acreditación $id no tiene una especialidad asociada."),
-        accreditedAtEpochMillis = OffsetDateTime.parse(accreditedAt).toInstant().toEpochMilli(),
-        origin = when (origin.lowercase()) {
-            "approved_request" -> AccreditationOrigin.APPROVED_REQUEST
-            "admin_direct" -> AccreditationOrigin.ADMIN_DIRECT
-            else -> error("Origen de acreditación desconocido: $origin")
-        },
-        approvedByUserId = approvedBy
-    )
 
     @Serializable
     private data class SpecialtyIdRow(
@@ -225,6 +211,7 @@ class SupabaseSpecialtyProgressRemoteDataSource(
         @SerialName("reviewed_at") val reviewedAt: String? = null,
         @SerialName("reviewed_by") val reviewedBy: String? = null,
         @SerialName("review_note") val reviewNote: String? = null,
+        @SerialName("revoked_at") val revokedAt: String? = null,
         val specialties: SpecialtyRelation? = null
     )
 
