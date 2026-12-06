@@ -12,6 +12,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -435,11 +436,39 @@ private fun AccountSessionScreen(
             )
         } else {
             accreditedSpecialties.forEach { specialty ->
-                Column(modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
-                    Text(specialty.name, fontWeight = FontWeight.Medium)
-                    Text(specialty.code, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                val badgeBitmap = remember(specialty.code, accreditedSpecialtiesState?.value) {
+                    application?.badgeAssetStore?.readBadge(specialty.code)?.let { bytes ->
+                        BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (badgeBitmap != null) {
+                        Image(
+                            bitmap = badgeBitmap,
+                            contentDescription = "Insignia ${specialty.name}",
+                            modifier = Modifier.size(44.dp).padding(end = 8.dp),
+                            contentScale = ContentScale.Fit
+                        )
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(specialty.name, fontWeight = FontWeight.Medium)
+                        Text(specialty.code, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                 }
             }
+        }
+        if (application != null) {
+            Spacer(modifier = Modifier.height(18.dp))
+            CommunityBadgesSection(
+                application = application,
+                userId = snapshot.userId,
+                isPrimaryAdmin = snapshot.role == "PRIMARY_ADMIN",
+                canManage = !readOnly && snapshot.role == "PRIMARY_ADMIN",
+                isOnline = !snapshot.isOffline
+            )
         }
         Spacer(modifier = Modifier.height(12.dp))
         Text("Estado de cuenta: ${snapshot.accountState.name}")
