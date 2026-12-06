@@ -17,7 +17,6 @@ on:
       - feat/phase-4-5-visual-identity
       - fix/phase-4-5-authenticated-home-navigation
       - integration/block-11-phase-2-web-contract
-      - integration/shared-database-full-feature-preservation
   pull_request:
     branches:
       - main
@@ -40,8 +39,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: android-ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: false
+  group: android-ci-${{ github.workflow }}-${{ github.event.pull_request.head.ref || github.ref_name }}
+  cancel-in-progress: true
 
 jobs:
   debug-build:
@@ -116,6 +115,9 @@ jobs:
       - name: Verify production catalog manifest and RSA signing keys
         run: python3 scripts/verify_production_catalog_manifest.py
 
+      - name: Clean stale Gradle and KSP outputs
+        run: gradle --no-daemon clean
+
       - name: Run unit tests without assembling APKs
-        run: gradle --no-daemon --no-build-cache --stacktrace testDevelopmentDebugUnitTest testProductionDebugUnitTest
+        run: gradle --no-daemon --no-build-cache --stacktrace -Pksp.incremental=false testDevelopmentDebugUnitTest testProductionDebugUnitTest
 
