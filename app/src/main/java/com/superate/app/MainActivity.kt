@@ -337,6 +337,34 @@ private fun AccountSessionScreen(
         Text("Supérate", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
         Text("Sesión autenticada y perfil sincronizado", modifier = Modifier.padding(top = 6.dp, bottom = 20.dp))
         Button(
+            onClick = {
+                scope.launch {
+                    loading = true
+                    message = null
+                    try {
+                        val updated = sessionRepository?.refreshSession()?.getOrThrow()
+                            ?: throw IllegalStateException("No se pudo actualizar la sesión.")
+                        onUpdated(updated)
+                        application?.synchronizeAccreditations(snapshot.userId)
+                        application?.synchronizeCatalog()
+                        messageIsError = false
+                        message = "Perfil, acreditaciones y catálogo actualizados desde Supabase."
+                    } catch (error: Exception) {
+                        messageIsError = true
+                        message = error.message ?: "No se pudieron actualizar los datos."
+                    } finally {
+                        loading = false
+                    }
+                }
+            },
+            enabled = !loading && !snapshot.isOffline && sessionRepository != null && application != null,
+            modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp)
+        ) { Text(if (loading) "Actualizando datos…" else "Actualizar datos desde Supérate Web") }
+        message?.let {
+            Text(it, color = if (messageIsError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                modifier = Modifier.padding(bottom = 12.dp))
+        }
+        Button(
             onClick = { showGroupChat = true },
             enabled = !snapshot.isOffline && snapshot.accountState == AccountState.APPROVED,
             modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp)
