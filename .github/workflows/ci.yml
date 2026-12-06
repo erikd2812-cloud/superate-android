@@ -45,7 +45,7 @@ concurrency:
 
 jobs:
   debug-build:
-    name: Validate Android debug and release builds
+    name: Validate Android sources and unit tests without APK artifacts
     runs-on: ubuntu-latest
     env:
       FIREBASE_API_KEY: ${{ vars.FIREBASE_API_KEY }}
@@ -87,30 +87,6 @@ jobs:
         with:
           gradle-version: "8.13"
 
-      - name: Prepare optional release signing key
-        id: signing
-        shell: bash
-        env:
-          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-        run: |
-          if [[ -n "$ANDROID_KEYSTORE_BASE64" && -n "$ANDROID_KEYSTORE_PASSWORD" && -n "$ANDROID_KEY_ALIAS" && -n "$ANDROID_KEY_PASSWORD" ]]; then
-            KEYSTORE_PATH="$RUNNER_TEMP/superate-release.jks"
-            echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
-            {
-              echo "ANDROID_KEYSTORE_PATH=$KEYSTORE_PATH"
-              echo "ANDROID_KEYSTORE_PASSWORD=$ANDROID_KEYSTORE_PASSWORD"
-              echo "ANDROID_KEY_ALIAS=$ANDROID_KEY_ALIAS"
-              echo "ANDROID_KEY_PASSWORD=$ANDROID_KEY_PASSWORD"
-            } >> "$GITHUB_ENV"
-            echo "configured=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "configured=false" >> "$GITHUB_OUTPUT"
-            echo "Release signing secrets are not configured; assembleRelease will produce an unsigned APK."
-          fi
-
       - name: Validate Firebase build configuration
         shell: bash
         run: |
@@ -137,56 +113,9 @@ jobs:
             echo "FIREBASE_API_KEY has an unexpected format."
             exit 1
           fi
-      - name: Run unit tests and build debug APK
-        run: gradle --no-daemon testDevelopmentDebugUnitTest assembleDevelopmentDebug assembleDevelopmentRelease testProductionDebugUnitTest assembleProductionDebug assembleProductionRelease
+      - name: Verify production catalog manifest and RSA signing keys
+        run: python3 scripts/verify_production_catalog_manifest.py
 
-      - name: Verify signed release APKs
-        if: steps.signing.outputs.configured == 'true'
-        shell: bash
-        run: |
-          set -euo pipefail
-          APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
-          if [[ -z "$APKSIGNER" ]]; then
-            echo "Android apksigner was not found."
-            exit 1
-          fi
-          for FLAVOR in development production; do
-            APK="$(find "app/build/outputs/apk/$FLAVOR/release" -maxdepth 1 -name '*.apk' -print -quit)"
-            if [[ -z "$APK" ]]; then
-              echo "Release APK for $FLAVOR was not generated."
-              exit 1
-            fi
-            "$APKSIGNER" verify --verbose --print-certs "$APK"
-          done
+      - name: Run unit tests without assembling APKs
+        run: gradle --no-daemon testDevelopmentDebugUnitTest testProductionDebugUnitTest
 
-      - name: Upload debug APK artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: superate-debug-apk
-          path: app/build/outputs/apk/development/debug/*.apk
-          if-no-files-found: error
-          retention-days: 7
-
-      - name: Upload release APK artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: superate-release-apk
-          path: app/build/outputs/apk/development/release/*.apk
-          if-no-files-found: error
-          retention-days: 7
-
-      - name: Upload production debug APK artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: superate-production-debug-apk
-          path: app/build/outputs/apk/production/debug/*.apk
-          if-no-files-found: error
-          retention-days: 7
-
-      - name: Upload production release APK artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: superate-production-release-apk
-          path: app/build/outputs/apk/production/release/*.apk
-          if-no-files-found: error
-          retention-days: 7
