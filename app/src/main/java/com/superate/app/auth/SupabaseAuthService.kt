@@ -737,13 +737,14 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
     suspend fun fetchPendingSpecialtyRequests(): List<AdminSpecialtyRequestRecord> = withContext(Dispatchers.IO) {
         val session = store.read() ?: throw IllegalStateException("La sesión ya no está disponible.")
         check(!store.isOfflineMode()) { "La revisión de solicitudes requiere conexión." }
-        val result = request("/rest/v1/rpc/list_pending_specialty_requests", "POST", JSONObject(), session.accessToken)
+        val result = request("/rest/v1/rpc/admin_list_specialty_requests", "POST", JSONObject().put("p_limit", 500), session.accessToken)
         if (result.code !in 200..299) {
             throw IllegalStateException(result.body.optString("message").ifBlank { "No se pudieron cargar las solicitudes pendientes." })
         }
-        val rows = org.json.JSONArray(result.raw)
-        List(rows.length()) { index ->
-            val row = rows.getJSONObject(index)
+        val allRows = org.json.JSONArray(result.raw)
+        val rows = (0 until allRows.length()).map { allRows.getJSONObject(it) }
+            .filter { it.optString("status") == "pending" }
+        rows.map { row ->
             AdminSpecialtyRequestRecord(
                 requestId = row.getLong("request_id"),
                 userId = row.getString("user_id"),
@@ -1106,7 +1107,9 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
 
     suspend fun revokeAdminAccreditation(accreditationId: String, reason: String) = withContext(Dispatchers.IO) {
         require(reason.trim().length >= 3) { "Indica un motivo de al menos 3 caracteres." }
-        adminMutation("admin_revoke_accreditation", JSONObject().put("p_accreditation_id", accreditationId).put("p_reason", reason.trim()))
+        val requestId = accreditationId.toLongOrNull()
+            ?: throw IllegalArgumentException("Identificador de acreditación no válido.")
+        adminMutation("admin_revoke_specialty_accreditation", JSONObject().put("p_request_id", requestId).put("p_reason", reason.trim()))
     }
 
     suspend fun revokeAdminDeviceSession(sessionId: String, reason: String) = withContext(Dispatchers.IO) {
@@ -1131,6 +1134,45 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
         result.raw.trim().toLongOrNull() ?: throw IllegalStateException("El servidor no devolvió el identificador del comunicado.")
     }
 
+    suspend fun fetchMyNotifications(limit: Int = 50): org.json.JSONArray = withContext(Dispatchers.IO) {
+        val session = store.read() ?: throw IllegalStateException("La sesión ya no está disponible.")
+        check(!store.isOfflineMode()) { "Las notificaciones requieren conexión." }
+        val result = request(
+            "/rest/v1/rpc/list_my_notifications",
+            "POST",
+            JSONObject().put("p_limit", limit.coerceIn(1, 100)),
+            session.accessToken
+        )
+        if (result.code !in 200..299) throw IllegalStateException(result.body.optString("message").ifBlank {
+            result.body.optString("details").ifBlank { "No se pudieron cargar las notificaciones." }
+        })
+        org.json.JSONArray(result.raw)
+    }
+
+    suspend fun markMyNotificationRead(notificationId: String) = withContext(Dispatchers.IO) {
+        require(notificationId.matches(Regex("^[0-9a-fA-F-]{36}$")))
+        val session = store.read() ?: throw IllegalStateException("La sesión ya no está disponible.")
+        check(!store.isOfflineMode()) { "Las notificaciones requieren conexión." }
+        val result = request(
+            "/rest/v1/rpc/mark_notification_read",
+            "POST",
+            JSONObject().put("p_notification_id", notificationId),
+            session.accessToken
+        )
+        if (result.code !in 200..299) throw IllegalStateException(result.body.optString("message").ifBlank {
+            "No se pudo marcar la notificación como leída."
+        })
+    }
+
+    suspend fun markAllMyNotificationsRead() = withContext(Dispatchers.IO) {
+        val session = store.read() ?: throw IllegalStateException("La sesión ya no está disponible.")
+        check(!store.isOfflineMode()) { "Las notificaciones requieren conexión." }
+        val result = request("/rest/v1/rpc/mark_all_notifications_read", "POST", JSONObject(), session.accessToken)
+        if (result.code !in 200..299) throw IllegalStateException(result.body.optString("message").ifBlank {
+            "No se pudieron marcar las notificaciones."
+        })
+    }
+
     suspend fun submitAppFeedback(category: String, subject: String, body: String): String = withContext(Dispatchers.IO) {
         val session = store.read() ?: throw IllegalStateException("La sesión ya no está disponible.")
         check(!store.isOfflineMode()) { "Enviar sugerencias requiere conexión." }
@@ -1144,7 +1186,7 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
     }
 
     private suspend fun adminMutation(name: String, body: JSONObject) {
-        val allowed = setOf("admin_revoke_accreditation", "admin_revoke_device_session", "admin_update_feedback")
+        val allowed = setOf("admin_revoke_specialty_accreditation", "admin_revoke_device_session", "admin_update_feedback")
         require(name in allowed) { "Operación administrativa no válida." }
         val session = store.read() ?: throw IllegalStateException("La sesión ya no está disponible.")
         check(!store.isOfflineMode()) { "Esta operación requiere conexión." }
