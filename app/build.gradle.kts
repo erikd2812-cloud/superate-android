@@ -32,10 +32,10 @@ android {
         applicationId = "com.superate.app"
         minSdk = 28
         targetSdk = 36
-        // Android requires an integer versionCode; this encodes 2.0.0.700.01 as 200070001.
+        // Android requires an integer versionCode; this encodes 2.0.0.700.05 as 200070005.
         // Only the final two-digit revision increments for ordinary updates.
-        versionCode = 200070004
-        versionName = "2.0.0.700.04"
+        versionCode = 200070005
+        versionName = "2.0.0.700.05"
 
         buildConfigField("String", "FIREBASE_API_KEY", buildConfigString(firebaseApiKey))
         buildConfigField("String", "FIREBASE_APP_ID", buildConfigString(firebaseAppId))
