@@ -80,8 +80,17 @@ jobs:
       - name: Verify production catalog, offline signing keys, and FCM readiness
         run: python3 scripts/verify_production_catalog_manifest.py
 
-      - name: Test production variant and assemble only production release APK
-        run: gradle --no-daemon testProductionDebugUnitTest assembleProductionRelease
+      - name: Clean stale Gradle and Room schema outputs
+        shell: bash
+        run: |
+          gradle --no-daemon clean
+          rm -rf app/schemas
+
+      - name: Test production debug variant
+        run: gradle --no-daemon --no-build-cache -Pksp.incremental=false testProductionDebugUnitTest
+
+      - name: Assemble only production release APK
+        run: gradle --no-daemon --no-build-cache -Pksp.incremental=false assembleProductionRelease
 
       - name: Verify APK package, version, ABIs, and release signature
         shell: bash
