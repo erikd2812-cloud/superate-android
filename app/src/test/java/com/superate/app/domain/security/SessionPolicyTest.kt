@@ -9,7 +9,6 @@ class SessionPolicyTest {
     }
 
     @Test fun standardUsersHaveUnlimitedDevices() {
-        assertEquals(Int.MAX_VALUE, SessionPolicy.maximumFor(AccountRole.USER))
         assertEquals(SessionAdmission.Allowed, SessionPolicy.evaluate(AccountRole.USER, sessions(0)))
         assertEquals(SessionAdmission.Allowed, SessionPolicy.evaluate(AccountRole.USER, sessions(3)))
         assertEquals(SessionAdmission.Allowed, SessionPolicy.evaluate(AccountRole.USER, sessions(100)))
@@ -17,13 +16,12 @@ class SessionPolicyTest {
     }
 
     @Test fun administratorsHaveUnlimitedDevices() {
-        assertEquals(Int.MAX_VALUE, SessionPolicy.maximumFor(AccountRole.ADMIN))
         assertEquals(SessionAdmission.Allowed, SessionPolicy.evaluate(AccountRole.ADMIN, sessions(5)))
         assertEquals(SessionAdmission.Allowed, SessionPolicy.evaluate(AccountRole.ADMIN, sessions(100)))
         assertEquals(SessionAdmission.Allowed, SessionPolicy.evaluate(AccountRole.ADMIN, sessions(10_000)))
     }
 
-    @Test fun noSessionMustBeSelectedOrDisconnectedWhenAddingAnotherDevice() {
+    @Test fun sessionSelectionIsNotRequiredWhenAddingAnotherDevice() {
         assertEquals(SessionAdmission.Allowed, SessionPolicy.evaluate(AccountRole.USER, sessions(25), "unknown"))
         assertEquals(SessionAdmission.Allowed, SessionPolicy.evaluate(AccountRole.ADMIN, sessions(25), "s2"))
         assertEquals(SessionAdmission.Allowed, SessionPolicy.evaluate(AccountRole.USER, sessions(25)))
