@@ -70,6 +70,14 @@ jobs:
           KEYSTORE_PATH="$RUNNER_TEMP/superate-release.jks"
           echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
           test -s "$KEYSTORE_PATH"
+          CERT_SHA256="$(keytool -list -v -keystore "$KEYSTORE_PATH" -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS" | awk -F': ' '/SHA256:/{print $2; exit}' | tr -d ':')"
+          EXPECTED_CERT_SHA256="59d2ce4ba92dcaae144aa53d0ac76c2dcf0ac290bae36017a4dfb5bc7d750c41"
+          if [[ "${CERT_SHA256,,}" != "$EXPECTED_CERT_SHA256" ]]; then
+            echo "Configured Android keystore certificate does not match the approved distribution identity."
+            echo "Expected: $EXPECTED_CERT_SHA256"
+            echo "Found:    ${CERT_SHA256,,}"
+            exit 1
+          fi
           {
             echo "ANDROID_KEYSTORE_PATH=$KEYSTORE_PATH"
             echo "ANDROID_KEYSTORE_PASSWORD=$ANDROID_KEYSTORE_PASSWORD"
