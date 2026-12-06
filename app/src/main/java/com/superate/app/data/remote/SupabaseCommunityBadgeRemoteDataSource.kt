@@ -4,6 +4,7 @@ import io.github.jan.supabase.SupabaseClient
 import io.github.jan.supabase.postgrest.from
 import io.github.jan.supabase.postgrest.postgrest
 import io.github.jan.supabase.postgrest.query.Columns
+import io.github.jan.supabase.postgrest.query.Order
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.buildJsonObject
@@ -74,7 +75,7 @@ class SupabaseCommunityBadgeRemoteDataSource(
                 Columns.raw("badge_id,assigned_at,community_badges(id,name,color)")
             ) {
                 filter { eq("user_id", userId) }
-                order("assigned_at")
+                order("assigned_at", Order.ASCENDING)
             }
             .decodeList<BadgeAssignmentRow>()
             .map {
@@ -91,7 +92,7 @@ class SupabaseCommunityBadgeRemoteDataSource(
     suspend fun fetchAllBadges(): List<CommunityBadge> =
         supabase.from("community_badges")
             .select(Columns.raw("id,name,color,created_at,updated_at")) {
-                order("name")
+                order("name", Order.ASCENDING)
             }
             .decodeList()
 
@@ -99,7 +100,7 @@ class SupabaseCommunityBadgeRemoteDataSource(
         supabase.from("user_access")
             .select(Columns.raw("user_id,username,public_name,display_name")) {
                 filter { eq("status", "approved") }
-                order("username")
+                order("username", Order.ASCENDING)
             }
             .decodeList<ApprovedCommunityUserRow>()
             .mapNotNull { row ->
