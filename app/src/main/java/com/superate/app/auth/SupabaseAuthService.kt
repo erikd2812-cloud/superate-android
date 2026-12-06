@@ -1134,6 +1134,21 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
         result.raw.trim().toLongOrNull() ?: throw IllegalStateException("El servidor no devolvió el identificador del comunicado.")
     }
 
+    suspend fun fetchMyFeedback(limit: Int = 50): org.json.JSONArray = withContext(Dispatchers.IO) {
+        val session = store.read() ?: throw IllegalStateException("La sesión ya no está disponible.")
+        check(!store.isOfflineMode()) { "El historial de comentarios requiere conexión." }
+        val result = request(
+            "/rest/v1/admin_feedback?select=id,category,subject,body,status,admin_note,created_at&user_id=eq.${session.userId}&order=created_at.desc&limit=${limit.coerceIn(1, 100)}",
+            "GET",
+            JSONObject(),
+            session.accessToken
+        )
+        if (result.code !in 200..299) throw IllegalStateException(result.body.optString("message").ifBlank {
+            "No se pudo cargar el historial de comentarios."
+        })
+        org.json.JSONArray(result.raw)
+    }
+
     suspend fun fetchMyNotifications(limit: Int = 50): org.json.JSONArray = withContext(Dispatchers.IO) {
         val session = store.read() ?: throw IllegalStateException("La sesión ya no está disponible.")
         check(!store.isOfflineMode()) { "Las notificaciones requieren conexión." }

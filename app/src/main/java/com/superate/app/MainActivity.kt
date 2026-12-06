@@ -198,6 +198,7 @@ private fun AccountSessionScreen(
     var showAdminOperations by rememberSaveable { mutableStateOf(false) }
     var showNotifications by rememberSaveable { mutableStateOf(false) }
     var showSpecialtyRequests by rememberSaveable { mutableStateOf(false) }
+    var showFeedback by rememberSaveable { mutableStateOf(false) }
     var username by remember(snapshot.username) { mutableStateOf(snapshot.username) }
     var publicName by remember(snapshot.displayName) { mutableStateOf(snapshot.displayName) }
     var message by remember { mutableStateOf<String?>(null) }
@@ -241,6 +242,14 @@ private fun AccountSessionScreen(
             userId = snapshot.userId,
             isOffline = snapshot.isOffline,
             onBack = { showSpecialtyRequests = false }
+        )
+        return
+    }
+
+    if (showFeedback && application != null) {
+        FeedbackScreen(
+            authService = application.authService,
+            onBack = { showFeedback = false }
         )
         return
     }
@@ -343,6 +352,11 @@ private fun AccountSessionScreen(
             enabled = !snapshot.isOffline && snapshot.accountState == AccountState.APPROVED && application != null,
             modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp)
         ) { Text("Solicitar especialidades") }
+        Button(
+            onClick = { showFeedback = true },
+            enabled = !snapshot.isOffline && snapshot.accountState == AccountState.APPROVED && application != null,
+            modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp)
+        ) { Text("Comentarios y sugerencias") }
         if (snapshot.role.isNotBlank() && snapshot.role != "USER") {
             Button(
                 onClick = { showAdminOperations = true },
