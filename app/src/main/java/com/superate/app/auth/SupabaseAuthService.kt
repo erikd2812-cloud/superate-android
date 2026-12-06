@@ -800,7 +800,6 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
     suspend fun reviewSpecialtyRequest(requestId: Long, status: String, reviewNote: String? = null) =
         withContext(Dispatchers.IO) {
             require(status == "approved" || status == "rejected") { "Estado de revisión no válido." }
-            if (status == "rejected") require(!reviewNote.isNullOrBlank()) { "Debes indicar el motivo del rechazo." }
             val session = store.read() ?: throw IllegalStateException("La sesión ya no está disponible.")
             check(!store.isOfflineMode()) { "La revisión de solicitudes requiere conexión." }
             val body = JSONObject().put("p_request_id", requestId).put("p_status", status).put("p_review_note", reviewNote)

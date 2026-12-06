@@ -149,7 +149,38 @@ fun SpecialtyRequestsScreen(
         Spacer(modifier = Modifier.height(8.dp))
         Text("Historial", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
         history.take(8).forEach { request ->
-            Text("${request.specialtyCode} · ${request.status.name.lowercase()}", style = MaterialTheme.typography.bodySmall)
+            val specialty = catalog.firstOrNull { it.code == request.specialtyCode }
+            val badge = remember(request.specialtyCode) {
+                application.badgeAssetStore.readBadge(request.specialtyCode)?.let { bytes ->
+                    BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
+                }
+            }
+            Row(modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (badge != null) Image(
+                    bitmap = badge,
+                    contentDescription = "Insignia ${specialty?.name ?: request.specialtyCode}",
+                    modifier = Modifier.size(40.dp),
+                    contentScale = ContentScale.Fit
+                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(specialty?.name ?: request.specialtyCode, fontWeight = FontWeight.Medium)
+                    Text(
+                        when (request.status) {
+                            SpecialtyRequestStatus.PENDING -> "Pendiente"
+                            SpecialtyRequestStatus.APPROVED -> "Aprobada"
+                            SpecialtyRequestStatus.REJECTED -> "Rechazada"
+                            SpecialtyRequestStatus.CANCELLED -> "Cancelada"
+                        },
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    request.reviewedAtEpochMillis?.let {
+                        Text("Revisada: ${java.time.Instant.ofEpochMilli(it)}", style = MaterialTheme.typography.bodySmall)
+                    }
+                    request.rejectionReason?.let {
+                        Text("Observación: $it", style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            }
         }
     }
 }
