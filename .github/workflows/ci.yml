@@ -41,16 +41,18 @@ jobs:
           set -o pipefail
           "$SDKMANAGER" --install "platforms;android-36" "build-tools;36.0.0"
 
-      - name: Verify bundled catalog and all official badge assets
-        run: python3 scripts/verify_badge_bundles.py
-
-      - name: Verify production catalog manifest and RSA signature
-        run: python3 scripts/verify_production_catalog_manifest.py
-
+      # Kotlin/Android validation must run independently of production service
+      # health. A missing FCM credential must not skip compilation or unit tests.
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.13"
 
-      - name: Run unit tests without assembling an APK
+      - name: Compile and run unit tests without assembling an APK
         run: gradle --no-daemon testDebugUnitTest
+
+      - name: Verify bundled catalog and all official badge assets
+        run: python3 scripts/verify_badge_bundles.py
+
+      - name: Verify production catalog, offline signing key, and FCM health
+        run: python3 scripts/verify_production_catalog_manifest.py
