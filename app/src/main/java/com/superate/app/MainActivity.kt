@@ -195,6 +195,8 @@ private fun AccountSessionScreen(
     onSignedOut: () -> Unit
 ) {
     var showGroupChat by rememberSaveable { mutableStateOf(false) }
+    var showAdminOperations by rememberSaveable { mutableStateOf(false) }
+    var showNotifications by rememberSaveable { mutableStateOf(false) }
     var username by remember(snapshot.username) { mutableStateOf(snapshot.username) }
     var publicName by remember(snapshot.displayName) { mutableStateOf(snapshot.displayName) }
     var message by remember { mutableStateOf<String?>(null) }
@@ -215,6 +217,22 @@ private fun AccountSessionScreen(
     var accreditationSyncMessage by remember { mutableStateOf<String?>(null) }
     val photoRepository = (context.applicationContext as? SuperateApplication)?.profilePhotoRepository
     val readOnly = snapshot.isOffline || snapshot.accountState != AccountState.APPROVED
+
+    if (showAdminOperations && application != null) {
+        AdminOperationsScreen(
+            authService = application.authService,
+            onBack = { showAdminOperations = false }
+        )
+        return
+    }
+
+    if (showNotifications && application != null) {
+        NotificationsScreen(
+            authService = application.authService,
+            onBack = { showNotifications = false }
+        )
+        return
+    }
 
     if (showGroupChat) {
         val chatApplication = application
@@ -303,6 +321,19 @@ private fun AccountSessionScreen(
             enabled = !snapshot.isOffline && snapshot.accountState == AccountState.APPROVED,
             modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp)
         ) { Text("Chat comunitario") }
+
+        Button(
+            onClick = { showNotifications = true },
+            enabled = !snapshot.isOffline && snapshot.accountState == AccountState.APPROVED && application != null,
+            modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp)
+        ) { Text("Notificaciones") }
+        if (snapshot.role.isNotBlank() && snapshot.role != "USER") {
+            Button(
+                onClick = { showAdminOperations = true },
+                enabled = !snapshot.isOffline && snapshot.accountState == AccountState.APPROVED && application != null,
+                modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp)
+            ) { Text("Centro de operaciones administrativas") }
+        }
         if (snapshot.isOffline) {
             Text(
                 "MODO SIN CONEXIÓN · Acceso local de solo lectura. La licencia dura como máximo 7 días y se invalida al reiniciar el dispositivo. No cierres sesión sin conexión.",
