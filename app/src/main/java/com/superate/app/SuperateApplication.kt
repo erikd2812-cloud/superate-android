@@ -2,6 +2,7 @@ package com.superate.app
 
 import android.app.Application
 import android.os.Build
+import com.superate.app.data.local.AccreditationCacheRepository
 import com.superate.app.data.local.BadgeAssetStore
 import com.superate.app.data.local.CatalogSeedLoader
 import com.superate.app.auth.SecureAuthStore
@@ -39,6 +40,10 @@ class SuperateApplication : Application() {
         RoomSpecialtyRepository(database)
     }
 
+    val accreditationCache: AccreditationCacheRepository by lazy {
+        AccreditationCacheRepository(database)
+    }
+
     val outboxRepository: RoomOutboxRepository by lazy {
         RoomOutboxRepository(database.outboxDao())
     }
@@ -57,6 +62,15 @@ class SuperateApplication : Application() {
     }
 
     suspend fun synchronizeCatalog() = catalogSyncCoordinator.synchronize()
+
+    /** Refreshes the authoritative server snapshot; on failure the encrypted Room cache remains intact. */
+    suspend fun synchronizeAccreditations(userId: String): Result<Unit> = runCatching {
+        require(userId.isNotBlank()) { "No se pudo identificar la cuenta para sincronizar sus acreditaciones." }
+        val remote = specialtyProgressRemote
+            ?: throw IllegalStateException("El servicio de acreditaciones no está disponible.")
+        val confirmed = remote.fetchAccreditations(userId)
+        accreditationCache.replaceFromServer(userId, confirmed)
+    }
 
     /** Null until the isolated development URL and publishable key are supplied at build time. */
     val supabaseClient: SupabaseClient? by lazy {
