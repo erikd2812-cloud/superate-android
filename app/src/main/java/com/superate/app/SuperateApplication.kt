@@ -3,6 +3,7 @@ package com.superate.app
 import android.app.Application
 import android.os.Build
 import com.superate.app.data.local.AccreditationCacheRepository
+import com.superate.app.data.local.AccreditationCacheRepository
 import com.superate.app.data.local.BadgeAssetStore
 import com.superate.app.data.local.CatalogSeedLoader
 import com.superate.app.auth.SecureAuthStore
@@ -19,6 +20,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import com.superate.app.data.remote.SupabaseClientFactory
 import com.superate.app.data.remote.SupabaseDeviceSessionRemoteDataSource
 import com.superate.app.data.remote.ProfilePhotoRemoteDataSource
@@ -34,6 +37,21 @@ class SuperateApplication : Application() {
 
     val database: SuperateDatabase by lazy {
         SuperateDatabase.getInstance(this)
+    }
+
+    val accreditationCacheRepository: AccreditationCacheRepository by lazy {
+        AccreditationCacheRepository(database)
+    }
+
+    private val accreditationSyncMutex = Mutex()
+
+    suspend fun synchronizeAccreditations(userId: String) = accreditationSyncMutex.withLock {
+        require(userId.isNotBlank()) { "La cuenta no es válida para sincronizar acreditaciones." }
+        val remote = specialtyProgressRemote
+            ?: throw IllegalStateException("El servicio de acreditaciones no está disponible.")
+        val confirmed = remote.fetchAccreditations(userId)
+        accreditationCacheRepository.replaceFromServer(userId, confirmed)
+        confirmed.size
     }
 
     val specialtyRepository: RoomSpecialtyRepository by lazy {
