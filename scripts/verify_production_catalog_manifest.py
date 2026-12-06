@@ -3,6 +3,7 @@
 
 import base64
 import json
+import os
 import re
 import subprocess
 import tempfile
@@ -106,6 +107,8 @@ try:
 except HTTPError as error:
     body = error.read().decode("utf-8", errors="replace")
     if error.code == 503 and '"reason":"FCM_NOT_CONFIGURED"' in body:
+        if os.environ.get("REQUIRE_FCM", "false").lower() == "true":
+            raise SystemExit("Production FCM_SERVICE_ACCOUNT_JSON is missing; refusing to create a test APK with broken push notifications.")
         fcm_health = {"configuration_valid": False, "reason": "FCM_NOT_CONFIGURED"}
         print("::warning::FCM credentials are not configured in production; push notifications remain a release blocker.")
     else:
