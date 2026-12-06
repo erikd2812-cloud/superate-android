@@ -11,6 +11,7 @@ import com.superate.app.data.local.RoomOutboxRepository
 import com.superate.app.data.local.RoomSpecialtyRepository
 import com.superate.app.data.local.RoomSpecialtyAccreditationCache
 import com.superate.app.data.local.SuperateDatabase
+import com.superate.app.data.local.dao.ChatMessageCacheDao
 import com.superate.app.domain.catalog.BadgeManifestVerifier
 import com.superate.app.domain.catalog.CatalogSyncCoordinator
 import com.superate.app.domain.catalog.RsaBadgeManifestSignatureVerifier
@@ -36,6 +37,8 @@ class SuperateApplication : Application() {
     val database: SuperateDatabase by lazy {
         SuperateDatabase.getInstance(this)
     }
+
+    val chatMessageCacheDao: ChatMessageCacheDao by lazy { database.chatMessageCacheDao() }
 
     val specialtyRepository: RoomSpecialtyRepository by lazy {
         RoomSpecialtyRepository(database)
