@@ -108,7 +108,7 @@ No se considera integrado por el mero hecho de compilar. La finalización requie
 - Pruebas de sincronización bidireccional, concurrencia, reintentos y uso offline.
 
 
-## Estado de implementación — 4 de diciembre de 2026
+## Registro histórico de implementación — 4 de diciembre de 2026
 
 ### Subetapa 1A — Integración técnica
 
@@ -144,12 +144,15 @@ Además de las variables gestionadas por Supabase (`SUPABASE_URL`, `SUPABASE_ANO
 
 Las claves privadas no se almacenan en GitHub ni se incrustan en la APK. El despliegue de migraciones y Edge Functions en Supabase oficial queda reservado para la ventana de cambios productivos autorizada.
 
-### Estado de producción y límites
+### Estado actual de producción — 6 de diciembre de 2026
 
-- Supabase oficial no ha recibido estas migraciones en esta etapa.
-- La Web de producción no se ha desplegado ni modificado.
-- Supabase DEV sigue activo y no se elimina hasta completar la Etapa 2 y demostrar que ninguna aplicación depende de él.
-- La compilación exitosa no sustituye las pruebas funcionales de sincronización bidireccional.
+- Supabase oficial `stzziwphennkzqhsenlo` está activo y contiene las migraciones compartidas aplicadas, incluida la revocación de acreditaciones exclusiva del administrador principal.
+- Supérate Web está desplegada en Cloudflare Workers con el 100% del tráfico en la versión `2.0.0.700`. La UI Web de retirada de acreditaciones oculta esa acción a roles que no sean el administrador principal.
+- La variante Android `production` apunta al mismo proyecto Supabase oficial. CI ya valida el manifiesto oficial, las claves públicas RSA, los recursos de marca y la configuración Firebase de cliente.
+- La caché cifrada de acreditaciones se comparte entre las vistas de progreso y solicitudes; se calienta al iniciar una sesión autenticada y se actualiza al recuperar conectividad. La validación funcional final en dispositivo sigue pendiente.
+- Supabase DEV `fhmnovnowavuzcieulkq` permanece aislado y no se elimina hasta cerrar la integración y confirmar que ninguna tarea depende de él.
+- `FCM_SERVICE_ACCOUNT_JSON` sigue siendo un bloqueo de distribución: debe estar configurado y validado en los secretos de Edge Functions del proyecto oficial.
+- La compilación exitosa no sustituye las pruebas funcionales de sincronización bidireccional ni las pruebas finales en dispositivo. La APK todavía no se ha publicado oficialmente.
 
 
 ### Evidencia de compilación más reciente
