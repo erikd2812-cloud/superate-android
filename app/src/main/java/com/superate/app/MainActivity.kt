@@ -392,8 +392,9 @@ private fun AccountSessionScreen(
                         val updated = sessionRepository?.refreshSession()?.getOrThrow()
                             ?: throw IllegalStateException("No se pudo actualizar la sesión.")
                         onUpdated(updated)
-                        application.synchronizeAccreditations(snapshot.userId)
-                        when (val catalogResult = application.synchronizeCatalog()) {
+                        val app = application ?: throw IllegalStateException("La aplicación no está disponible.")
+                        app.synchronizeAccreditations(snapshot.userId)
+                        when (val catalogResult = app.synchronizeCatalog()) {
                             is com.superate.app.domain.catalog.CatalogSyncResult.Updated -> Unit
                             is com.superate.app.domain.catalog.CatalogSyncResult.Failed ->
                                 throw IllegalStateException(catalogResult.reason)
