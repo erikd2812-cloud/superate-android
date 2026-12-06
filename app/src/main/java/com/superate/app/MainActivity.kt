@@ -800,6 +800,7 @@ private fun AuthenticatedScreen(
 
     if (showAdminOperations) {
         AdminOperationsScreen(
+            application = application,
             authService = authService,
             permissionLevels = adminOperationPermissions,
             onBack = { showAdminOperations = false },
