@@ -1239,6 +1239,22 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
         org.json.JSONArray(result.raw)
     }
 
+    suspend fun fetchMyUnreadNotificationCount(): Int = withContext(Dispatchers.IO) {
+        val session = store.read() ?: throw IllegalStateException("La sesión ya no está disponible.")
+        check(!store.isOfflineMode()) { "El contador de notificaciones requiere conexión." }
+        val result = request(
+            "/rest/v1/rpc/count_my_unread_notifications",
+            "POST",
+            JSONObject(),
+            session.accessToken
+        )
+        if (result.code !in 200..299) throw IllegalStateException(result.body.optString("message").ifBlank {
+            "No se pudo consultar el contador de notificaciones."
+        })
+        result.raw.trim().trim('"').toIntOrNull()
+            ?: throw IllegalStateException("El contador de notificaciones devolvió un formato no válido.")
+    }
+
     suspend fun markMyNotificationRead(notificationId: String) = withContext(Dispatchers.IO) {
         require(notificationId.matches(Regex("^[0-9a-fA-F-]{36}$")))
         val session = store.read() ?: throw IllegalStateException("La sesión ya no está disponible.")

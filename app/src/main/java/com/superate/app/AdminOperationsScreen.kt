@@ -429,13 +429,15 @@ fun NotificationsScreen(
 ) {
     val scope = rememberCoroutineScope()
     var notifications by remember { mutableStateOf(JSONArray()) }
+    var unreadCount by remember { mutableStateOf(0) }
     var loading by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
 
     suspend fun refresh() {
         loading = true
         try {
-            notifications = authService.fetchMyNotifications()
+            notifications = authService.fetchMyNotifications(100)
+            unreadCount = authService.fetchMyUnreadNotificationCount()
             message = null
         } catch (error: Exception) {
             message = error.message ?: "No se pudieron cargar las notificaciones."
@@ -451,6 +453,7 @@ fun NotificationsScreen(
     ) {
         TextButton(onClick = onBack) { Text("← Volver a mi cuenta") }
         Text("Notificaciones", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+        Text("$unreadCount sin leer", style = MaterialTheme.typography.bodyMedium)
         Button(onClick = { scope.launch { refresh() } }, enabled = !loading) { Text("Actualizar") }
         Button(onClick = { scope.launch { runCatching { authService.markAllMyNotificationsRead(); refresh() }.onFailure { message = it.message } } }, enabled = !loading && notifications.length() > 0) { Text("Marcar todas como leídas") }
         if (loading) Text("Cargando…")
