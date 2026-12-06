@@ -173,7 +173,7 @@ internal fun AdminOperationsScreen(
                                 } else {
                                     Text(item.toString(), style = MaterialTheme.typography.bodySmall)
                                 }
-                                if (isAccreditation && isPrimaryAdmin && item.isNull("revoked_at") && (permissionLevels["ACCREDITATIONS"] ?: 0) >= 2) {
+                                if (isAccreditation && isPrimaryAdmin && item.isNull("revoked_at")) {
                                     OutlinedButton(onClick = { actionRow = item; actionReason = "" }, enabled = !busy) { Text("Revocar acreditación") }
                                 }
                                 if (isSession && item.isNull("revoked_at") && (permissionLevels["SESSIONS"] ?: 0) >= 2) {
