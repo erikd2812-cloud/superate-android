@@ -61,7 +61,7 @@ class RoomSupabaseSessionRepository(
         val displayName = (profile.publicName ?: profile.displayName ?: username).trim()
         val existing = accountDao.findById(profile.userId)
         val now = System.currentTimeMillis()
-        val role = if (profile.adminRole == "USER") "USER" else "ADMIN"
+        val role = profile.adminRole.trim().uppercase()
         val authSession = supabase.auth.currentSessionOrNull()
             ?: throw IllegalStateException("Supabase no conservó la sesión autenticada.")
         val storedAuthSession = StoredAuthSession(
