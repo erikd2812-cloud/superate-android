@@ -16,8 +16,8 @@ android {
         targetSdk = 36
         // Android requires an integer versionCode; this encodes 2.0.0.700.03 as 200070003.
         // Only the final two-digit revision increments for ordinary updates.
-        versionCode = 200070003
-        versionName = "2.0.0.700.03"
+        versionCode = 200070004
+        versionName = "2.0.0.700.04"
 
         // Supabase publishable keys are public client identifiers; RLS is the security boundary.
         // Public client configuration for the shared production backend. No service-role key is embedded.
