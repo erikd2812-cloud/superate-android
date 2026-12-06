@@ -28,6 +28,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -202,6 +203,14 @@ private fun AccountSessionScreen(
     val currentDeviceId = sessionRepository?.currentDeviceId()
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
+    val application = context.applicationContext as? SuperateApplication
+    val accreditationCache = application?.specialtyAccreditationCache
+    val accreditedSpecialtiesState = accreditationCache
+        ?.observeForUser(snapshot.userId)
+        ?.collectAsState(initial = emptyList())
+    val accreditedSpecialties = accreditedSpecialtiesState?.value.orEmpty()
+    var accreditationSyncing by remember { mutableStateOf(false) }
+    var accreditationSyncMessage by remember { mutableStateOf<String?>(null) }
     val photoRepository = (context.applicationContext as? SuperateApplication)?.profilePhotoRepository
     val readOnly = snapshot.isOffline || snapshot.accountState != AccountState.APPROVED
 
@@ -210,6 +219,23 @@ private fun AccountSessionScreen(
         val bytes = if (snapshot.profilePhotoRemoteKey == null) null
             else photoRepository?.loadPhoto(snapshot.userId, snapshot.profilePhotoRemoteKey)
         photoBitmap = bytes?.let { BitmapFactory.decodeByteArray(it, 0, it.size)?.asImageBitmap() }
+    }
+
+    LaunchedEffect(snapshot.userId, snapshot.isOffline, application) {
+        if (!snapshot.isOffline && application != null) {
+            accreditationSyncing = true
+            accreditationSyncMessage = null
+            try {
+                application.synchronizeAccreditations(snapshot.userId)
+                accreditationSyncMessage = "Acreditaciones actualizadas desde Supérate."
+            } catch (_: Exception) {
+                accreditationSyncMessage = "No se pudo actualizar. Se conserva la última copia guardada."
+            } finally {
+                accreditationSyncing = false
+            }
+        } else {
+            accreditationSyncMessage = "Modo sin conexión: se muestran las acreditaciones guardadas en este dispositivo."
+        }
     }
 
     LaunchedEffect(snapshot.userId, sessionRepository) {
@@ -366,6 +392,52 @@ private fun AccountSessionScreen(
                             Text("Desconectar dispositivo")
                         }
                     }
+                }
+            }
+        }
+        Spacer(modifier = Modifier.height(20.dp))
+        Text("Especialidades acreditadas", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+        Text(
+            if (snapshot.isOffline) "Copia local disponible sin conexión."
+            else "La información se actualiza desde el servidor y queda guardada en este dispositivo.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Button(
+            enabled = !snapshot.isOffline && !accreditationSyncing && application != null,
+            onClick = {
+                val app = application ?: return@Button
+                accreditationSyncing = true
+                accreditationSyncMessage = null
+                scope.launch {
+                    try {
+                        app.synchronizeAccreditations(snapshot.userId)
+                        accreditationSyncMessage = "Acreditaciones actualizadas."
+                    } catch (_: Exception) {
+                        accreditationSyncMessage = "No se pudo actualizar. Se conserva la última copia guardada."
+                    } finally {
+                        accreditationSyncing = false
+                    }
+                }
+            },
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text(if (accreditationSyncing) "Actualizando…" else "Actualizar acreditaciones")
+        }
+        accreditationSyncMessage?.let {
+            Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        if (accreditedSpecialties.isEmpty()) {
+            Text(
+                "No hay especialidades acreditadas guardadas para esta cuenta.",
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.padding(vertical = 8.dp)
+            )
+        } else {
+            accreditedSpecialties.forEach { specialty ->
+                Column(modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
+                    Text(specialty.name, fontWeight = FontWeight.Medium)
+                    Text(specialty.code, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }
