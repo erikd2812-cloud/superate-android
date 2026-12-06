@@ -96,6 +96,26 @@ with tempfile.TemporaryDirectory(prefix="superate-offline-key-check-") as temp:
         check=True, capture_output=True,
     )
 
+
+fcm_request = Request(
+    f"{SUPABASE_URL}/functions/v1/dispatch-notification-push?health=fcm",
+    headers={"apikey": ANON_KEY, "Authorization": f"Bearer {ANON_KEY}", "Accept": "application/json"},
+)
+try:
+    with urlopen(fcm_request, timeout=30) as response:
+        fcm_health = json.loads(response.read())
+except HTTPError as error:
+    body = error.read().decode("utf-8", errors="replace")
+    raise SystemExit(f"Production FCM health returned HTTP {error.code}: {body}")
+if (
+    fcm_health.get("configuration_valid") is not True
+    or fcm_health.get("oauth_authenticated") is not True
+    or fcm_health.get("fcm_api_authorized") is not True
+    or fcm_health.get("no_message_delivered") is not True
+):
+    raise SystemExit("Production FCM service-account validation failed.")
+
 print(f"Production manifest verified: version={version}, entries={len(entries)}, RSA/SHA-256 signature valid.")
+print("Production FCM service account validated through FCM validate_only; no message delivered.")
 print(f"PRODUCTION_CATALOG_PUBLIC_KEY_DER_BASE64={public_key}")
 print(f"PRODUCTION_OFFLINE_PUBLIC_KEY_DER_BASE64={offline_public_key}")
