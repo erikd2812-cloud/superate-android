@@ -345,8 +345,12 @@ private fun AccountSessionScreen(
                         val updated = sessionRepository?.refreshSession()?.getOrThrow()
                             ?: throw IllegalStateException("No se pudo actualizar la sesión.")
                         onUpdated(updated)
-                        application?.synchronizeAccreditations(snapshot.userId)
-                        application?.synchronizeCatalog()
+                        application.synchronizeAccreditations(snapshot.userId)
+                        when (val catalogResult = application.synchronizeCatalog()) {
+                            is com.superate.app.domain.catalog.CatalogSyncResult.Updated -> Unit
+                            is com.superate.app.domain.catalog.CatalogSyncResult.Failed ->
+                                throw IllegalStateException(catalogResult.reason)
+                        }
                         messageIsError = false
                         message = "Perfil, acreditaciones y catálogo actualizados desde Supabase."
                     } catch (error: Exception) {
@@ -360,10 +364,6 @@ private fun AccountSessionScreen(
             enabled = !loading && !snapshot.isOffline && sessionRepository != null && application != null,
             modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp)
         ) { Text(if (loading) "Actualizando datos…" else "Actualizar datos desde Supérate Web") }
-        message?.let {
-            Text(it, color = if (messageIsError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
-                modifier = Modifier.padding(bottom = 12.dp))
-        }
         Button(
             onClick = { showGroupChat = true },
             enabled = !snapshot.isOffline && snapshot.accountState == AccountState.APPROVED,
