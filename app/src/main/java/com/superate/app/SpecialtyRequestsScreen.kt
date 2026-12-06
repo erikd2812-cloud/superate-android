@@ -155,10 +155,9 @@ fun SpecialtyRequestsScreen(
         Text("Historial", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
         history.take(8).forEach { request ->
             val specialty = catalog.firstOrNull { it.code == request.specialtyCode }
-            val badge = remember(request.specialtyCode) {
-                application.badgeAssetStore.readBadge(request.specialtyCode)?.let { bytes ->
-                    BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
-                }
+            val badgeBytes: ByteArray? = application.badgeAssetStore.readBadge(request.specialtyCode)
+            val badge: androidx.compose.ui.graphics.ImageBitmap? = badgeBytes?.let { bytes: ByteArray ->
+                BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
             }
             Row(modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (badge != null) Image(
