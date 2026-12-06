@@ -32,6 +32,8 @@ import com.superate.app.auth.AdminRegistrationRecord
 import com.superate.app.auth.AdminSpecialtyRequestRecord
 import com.superate.app.auth.SupabaseAuthService
 import com.superate.app.auth.UserProfileRecord
+import com.superate.app.domain.model.AccreditationOrigin
+import com.superate.app.domain.model.SpecialtyAccreditation
 import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
@@ -55,6 +57,7 @@ private val adminModules = listOf(
 
 @Composable
 fun AdminOperationsScreen(
+    application: SuperateApplication,
     authService: SupabaseAuthService,
     onBack: () -> Unit
 ) {
@@ -82,6 +85,7 @@ fun AdminOperationsScreen(
     var editCountryCode by remember { mutableStateOf("+53") }
     var editPhoneNumber by remember { mutableStateOf("") }
     var editPassword by remember { mutableStateOf("") }
+    var directAccreditationCode by remember { mutableStateOf("") }
     var permissionGroups by remember { mutableStateOf(JSONArray()) }
     var selectedGroupId by remember { mutableStateOf("") }
     var overrideArea by remember { mutableStateOf("USERS") }
@@ -326,6 +330,31 @@ fun AdminOperationsScreen(
                             }
                         }
                     }, enabled = !loading && (permissions["USERS"] ?: 0) >= 2) { Text("Eliminar fotografía") }
+                    OutlinedTextField(value = directAccreditationCode, onValueChange = { directAccreditationCode = it.trim().uppercase() }, label = { Text("Código de especialidad para acreditar directamente") }, modifier = Modifier.fillMaxWidth())
+                    Button(onClick = {
+                        scope.launch {
+                            try {
+                                val targetId = selectedUserId ?: throw IllegalStateException("Selecciona una cuenta.")
+                                val remote = application.specialtyProgressRemote ?: throw IllegalStateException("Servicio de especialidades no disponible.")
+                                remote.accreditDirectly(
+                                    SpecialtyAccreditation(
+                                        accreditationId = "0",
+                                        userId = targetId,
+                                        specialtyCode = directAccreditationCode,
+                                        accreditedAtEpochMillis = System.currentTimeMillis(),
+                                        origin = AccreditationOrigin.ADMIN_DIRECT,
+                                        approvedByUserId = authService.currentUserId()
+                                    )
+                                )
+                                directAccreditationCode = ""
+                                profileDetail = authService.fetchAdminUserProfileDetail(targetId)
+                                application.synchronizeAccreditations(targetId)
+                                message = "Especialidad acreditada directamente y sincronizada con la Web."
+                            } catch (error: Exception) {
+                                message = error.message ?: "No se pudo acreditar la especialidad."
+                            }
+                        }
+                    }, enabled = !loading && (permissions["ACCREDITATIONS"] ?: 0) >= 2 && directAccreditationCode.isNotBlank()) { Text("Acreditar directamente") }
                     Text("Solicitudes: ${profileDetail!!.optJSONArray("requests")?.length() ?: 0} · Acreditaciones: ${profileDetail!!.optJSONArray("accreditations")?.length() ?: 0}")
                     TextButton(onClick = { selectedUserId = null; profileDetail = null }) { Text("Cerrar ficha") }
                 }

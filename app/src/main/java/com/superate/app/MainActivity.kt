@@ -222,6 +222,7 @@ private fun AccountSessionScreen(
 
     if (showAdminOperations && application != null) {
         AdminOperationsScreen(
+            application = application,
             authService = application.authService,
             onBack = { showAdminOperations = false }
         )
