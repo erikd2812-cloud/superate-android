@@ -132,8 +132,9 @@ fun SpecialtyRequestsScreen(
                         if (blockedCodes.isNotEmpty()) throw IllegalArgumentException("Hay especialidades seleccionadas con requisitos previos pendientes.")
                         source.submitRequestsAtomically(selectedCodes.toList())
                         selectedCodes = emptySet()
-                        message = "Solicitud enviada. Los cambios ya están guardados en Supabase y se compartirán con la Web."
                         refresh()
+                        message = "Solicitud enviada. Los cambios ya están guardados en Supabase y se compartirán con la Web."
+                        isError = false
                     } catch (error: Exception) {
                         message = error.message ?: "No se pudo enviar la solicitud."
                         isError = true

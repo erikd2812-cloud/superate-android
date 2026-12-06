@@ -67,6 +67,7 @@ fun AdminOperationsScreen(
     var users by remember { mutableStateOf<List<UserProfileRecord>>(emptyList()) }
     var records by remember { mutableStateOf(JSONArray()) }
     var summary by remember { mutableStateOf(JSONObject()) }
+    var isPrimaryAdmin by remember { mutableStateOf(false) }
 
     suspend fun loadModule(id: String) {
         loading = true
@@ -98,6 +99,7 @@ fun AdminOperationsScreen(
             permissions = adminModules.map { it.area }.distinct().associateWith { area ->
                 runCatching { authService.fetchPermissionLevel(area) }.getOrDefault(0)
             }
+            isPrimaryAdmin = runCatching { authService.fetchMyProfile().adminRole == "PRIMARY_ADMIN" }.getOrDefault(false)
             summary = authService.fetchAdminReportSummary()
         } catch (error: Exception) {
             message = error.message ?: "No se pudo verificar el acceso administrativo."
@@ -193,7 +195,7 @@ fun AdminOperationsScreen(
                         Text("@${row.optString("username")} · ${row.optString("display_name")}")
                         Text("Solicitud #${row.optString("id")} · ${row.optString("accredited_at")}")
                         if (row.isNull("revoked_at")) {
-                            Button(onClick = { scope.launch { if (reason.trim().length < 3) message = "Indica un motivo de retirada." else runCatching { authService.revokeAdminAccreditation(row.optString("id"), reason); reason = ""; loadModule("accreditations") }.onFailure { message = it.message } } }, enabled = !loading && permissions["ACCREDITATIONS"] == 2 || permissions["ACCREDITATIONS"] == 3) { Text("Retirar acreditación") }
+                            Button(onClick = { scope.launch { if (reason.trim().length < 3) message = "Indica un motivo de retirada." else runCatching { authService.revokeAdminAccreditation(row.optString("id"), reason); reason = ""; loadModule("accreditations") }.onFailure { message = it.message } } }, enabled = !loading && isPrimaryAdmin && (permissions["ACCREDITATIONS"] ?: 0) >= 2) { Text("Retirar acreditación") }
                         } else Text("Retirada: ${row.optString("revocation_reason")}")
                     }
                 }
@@ -246,7 +248,7 @@ fun AdminOperationsScreen(
             "communications" -> {
                 Text("Publicar comunicado", style = MaterialTheme.typography.titleMedium)
                 OutlinedTextField(value = announcement, onValueChange = { announcement = it.take(4000) }, label = { Text("Mensaje para el chat comunitario") }, modifier = Modifier.fillMaxWidth(), minLines = 3)
-                Button(onClick = { scope.launch { runCatching { authService.publishAdminAnnouncement(announcement); announcement = ""; message = "Comunicado publicado y compartido con la Web."; loadModule("communications") }.onFailure { message = it.message } } }, enabled = !loading && announcement.isNotBlank() && (permissions["COMMUNICATIONS"] ?: 0) >= 2) { Text("Publicar comunicado") }
+                Button(onClick = { scope.launch { runCatching { authService.publishAdminAnnouncement(announcement); announcement = ""; message = "Comunicado publicado y compartido con la Web."; loadModule("communications") }.onFailure { message = it.message } } }, enabled = !loading && announcement.isNotBlank() && (permissions["COMMUNICATIONS"] ?: 0) >= 2 && (permissions["CHAT"] ?: 0) >= 2) { Text("Publicar comunicado") }
             }
             "chat", "audit" -> {
                 Text(if (selected == "chat") "Mensajes recientes" else "Eventos administrativos", style = MaterialTheme.typography.titleMedium)

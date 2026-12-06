@@ -438,7 +438,7 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
         val session = store.read() ?: throw IllegalStateException("La sesión ya no está disponible.")
         check(!store.isOfflineMode()) { "Conéctate para actualizar tus acreditaciones." }
         val result = request(
-            "/rest/v1/specialty_accreditations?select=specialty_id&revoked_at=is.null",
+            "/rest/v1/specialty_requests?select=specialty_id&user_id=eq.${session.userId}&status=eq.approved&revoked_at=is.null",
             "GET", JSONObject(), session.accessToken
         )
         if (result.code !in 200..299) {
@@ -962,7 +962,7 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
             .put("p_user_id", userId)
             .put("p_status", status)
             .put("p_reason", reason.trim())
-            .put("p_suspended_until", suspendedUntil)
+            .put("p_suspended_until", suspendedUntil ?: JSONObject.NULL)
         val result = request("/rest/v1/rpc/set_user_access_status_v2", "POST", body, session.accessToken)
         if (result.code !in 200..299) {
             throw IllegalStateException(result.body.optString("message").ifBlank {
