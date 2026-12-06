@@ -194,6 +194,7 @@ private fun AccountSessionScreen(
     onUpdated: (SessionSnapshot) -> Unit,
     onSignedOut: () -> Unit
 ) {
+    var showGroupChat by rememberSaveable { mutableStateOf(false) }
     var username by remember(snapshot.username) { mutableStateOf(snapshot.username) }
     var publicName by remember(snapshot.displayName) { mutableStateOf(snapshot.displayName) }
     var message by remember { mutableStateOf<String?>(null) }
@@ -214,6 +215,19 @@ private fun AccountSessionScreen(
     var accreditationSyncMessage by remember { mutableStateOf<String?>(null) }
     val photoRepository = (context.applicationContext as? SuperateApplication)?.profilePhotoRepository
     val readOnly = snapshot.isOffline || snapshot.accountState != AccountState.APPROVED
+
+    if (showGroupChat) {
+        val chatApplication = application
+        if (chatApplication != null) {
+            GroupChatScreen(
+                application = chatApplication,
+                authService = chatApplication.authService,
+                isOfflineSession = snapshot.isOffline,
+                onBack = { showGroupChat = false }
+            )
+            return
+        }
+    }
 
     LaunchedEffect(snapshot.userId, snapshot.profilePhotoRemoteKey, photoRepository, snapshot.isOffline) {
         if (snapshot.isOffline) return@LaunchedEffect
@@ -284,6 +298,11 @@ private fun AccountSessionScreen(
     ) {
         Text("Supérate", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
         Text("Sesión autenticada y perfil sincronizado", modifier = Modifier.padding(top = 6.dp, bottom = 20.dp))
+        Button(
+            onClick = { showGroupChat = true },
+            enabled = !snapshot.isOffline && snapshot.accountState == AccountState.APPROVED,
+            modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp)
+        ) { Text("Chat comunitario") }
         if (snapshot.isOffline) {
             Text(
                 "MODO SIN CONEXIÓN · Acceso local de solo lectura. La licencia dura como máximo 7 días y se invalida al reiniciar el dispositivo. No cierres sesión sin conexión.",
