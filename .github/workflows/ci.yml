@@ -121,3 +121,25 @@ jobs:
       - name: Run unit tests without assembling APKs
         run: gradle --no-daemon --no-build-cache --stacktrace -Pksp.incremental=false testDevelopmentDebugUnitTest testProductionDebugUnitTest
 
+      - name: Validate exported Room database schema
+        run: |
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+
+          schema_files = sorted(Path("app/schemas").rglob("*.json"))
+          if not schema_files:
+              raise SystemExit("Room did not export any database schema JSON.")
+          for schema_file in schema_files:
+              json.loads(schema_file.read_text(encoding="utf-8"))
+          print(f"Validated {len(schema_files)} Room schema JSON file(s).")
+          PY
+
+      - name: Upload Room schema export
+        uses: actions/upload-artifact@v4
+        with:
+          name: room-schema-export
+          path: app/schemas/**/*.json
+          if-no-files-found: error
+          retention-days: 7
+
