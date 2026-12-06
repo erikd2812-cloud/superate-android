@@ -64,9 +64,12 @@ internal fun SpecialtyRequestsScreen(
     var query by rememberSaveable { mutableStateOf("") }
     var selectedCategory by rememberSaveable { mutableStateOf<String?>(null) }
     var selectedCodes by remember { mutableStateOf(setOf<String>()) }
-    var accreditedIds by remember { mutableStateOf<Set<String>>(emptySet()) }
-    var requests by remember { mutableStateOf(emptyList<com.superate.app.auth.SpecialtyRequestRecord>()) }
-    var remoteLoaded by remember { mutableStateOf(false) }
+    var serverAccreditedIds by remember(userId) { mutableStateOf<Set<String>>(emptySet()) }
+    var remoteLoaded by remember(userId) { mutableStateOf(false) }
+    val cachedAccreditedIds by application.accreditationCache.observeAccreditedIds(userId)
+        .collectAsState(initial = emptySet())
+    val accreditedIds = if (remoteLoaded && !offline) serverAccreditedIds else cachedAccreditedIds
+    var requests by remember(userId) { mutableStateOf(emptyList<com.superate.app.auth.SpecialtyRequestRecord>()) }
     var remoteError by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
@@ -99,8 +102,13 @@ internal fun SpecialtyRequestsScreen(
     suspend fun refreshRemote() {
         if (authService.isOfflineSession()) return
         try {
-            accreditedIds = authService.fetchAccreditedSpecialtyIds()
-            requests = authService.fetchMySpecialtyRequests()
+            val confirmedIds = authService.fetchAccreditedSpecialtyIds()
+            val latestRequests = authService.fetchMySpecialtyRequests()
+            // Update the encrypted per-user snapshot only after both authoritative reads succeed.
+            // A failed request must never erase or partially replace the last confirmed cache.
+            application.accreditationCache.replaceFromServer(userId, confirmedIds)
+            serverAccreditedIds = confirmedIds
+            requests = latestRequests
             remoteLoaded = true
             remoteError = null
         } catch (cancelled: CancellationException) {
@@ -190,9 +198,13 @@ internal fun SpecialtyRequestsScreen(
         remoteError?.let {
             Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
         }
-        if (offline && accreditedIds.isEmpty()) {
+        if (offline) {
             Text(
-                "El progreso del servidor no está disponible sin conexión. Las especialidades con prerrequisitos quedarán bloqueadas hasta sincronizar.",
+                if (accreditedIds.isEmpty()) {
+                    "Sin conexión: todavía no hay acreditaciones confirmadas guardadas para esta cuenta. Las especialidades con prerrequisitos permanecerán bloqueadas."
+                } else {
+                    "Sin conexión: se muestran las acreditaciones confirmadas guardadas en este dispositivo. Se actualizarán al recuperar conexión."
+                },
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.tertiary
             )
