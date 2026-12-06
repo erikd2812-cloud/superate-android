@@ -686,6 +686,45 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
         })
     }
 
+    suspend fun updateManagedUserProfileComplete(
+        userId: String,
+        displayName: String,
+        publicName: String,
+        birthDate: String,
+        countryCode: String,
+        phoneNumber: String,
+        username: String,
+        newPassword: String? = null
+    ) = withContext(Dispatchers.IO) {
+        val session = store.read() ?: throw IllegalStateException("La sesión ya no está disponible.")
+        check(!store.isOfflineMode()) { "La edición administrativa requiere conexión." }
+        val body = JSONObject()
+            .put("user_id", userId)
+            .put("display_name", displayName.trim())
+            .put("public_name", publicName.trim())
+            .put("birth_date", birthDate)
+            .put("country_code", countryCode.trim())
+            .put("phone_number", phoneNumber.trim())
+            .put("username", username.trim().lowercase())
+        newPassword?.takeIf { it.isNotBlank() }?.let { body.put("new_password", it) }
+        val result = request("/functions/v1/admin-update-user", "POST", body, session.accessToken)
+        if (result.code !in 200..299) {
+            val code = result.body.optString("error").ifBlank { result.body.optString("message") }
+            throw IllegalStateException(when (code) {
+                "USERNAME_TAKEN" -> "Ese nombre de usuario ya está en uso."
+                "INVALID_USERNAME" -> "El nombre de usuario no es válido."
+                "INVALID_NAME" -> "El nombre completo debe incluir al menos nombre y apellido."
+                "INVALID_PUBLIC_NAME" -> "El nombre público no es válido."
+                "INVALID_BIRTH_DATE" -> "La fecha de nacimiento no es válida."
+                "INVALID_PHONE" -> "El código de país o el teléfono no es válido."
+                "INVALID_PASSWORD" -> "La nueva contraseña debe tener al menos 8 caracteres."
+                "PASSWORD_UPDATE_FAILED_PROFILE_SAVED" -> "El perfil se guardó, pero no se pudo actualizar la contraseña."
+                "FORBIDDEN" -> "No tienes permiso para editar este perfil."
+                else -> "No se pudo actualizar el perfil administrativo ($code)."
+            })
+        }
+    }
+
     suspend fun fetchAdminUserAuditHistory(userId: String): org.json.JSONArray = withContext(Dispatchers.IO) {
         val session = store.read() ?: throw IllegalStateException("La sesión ya no está disponible.")
         check(!store.isOfflineMode()) { "El historial requiere conexión." }

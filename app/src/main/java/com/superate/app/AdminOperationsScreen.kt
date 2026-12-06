@@ -1,5 +1,7 @@
 package com.superate.app
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -23,6 +25,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.superate.app.auth.AdminRegistrationRecord
@@ -68,6 +71,37 @@ fun AdminOperationsScreen(
     var records by remember { mutableStateOf(JSONArray()) }
     var summary by remember { mutableStateOf(JSONObject()) }
     var isPrimaryAdmin by remember { mutableStateOf(false) }
+    var selectedUserId by remember { mutableStateOf<String?>(null) }
+    var profileDetail by remember { mutableStateOf<JSONObject?>(null) }
+    var editDisplayName by remember { mutableStateOf("") }
+    var editPublicName by remember { mutableStateOf("") }
+    var editUsername by remember { mutableStateOf("") }
+    var editBirthDate by remember { mutableStateOf("") }
+    var editCountryCode by remember { mutableStateOf("+53") }
+    var editPhoneNumber by remember { mutableStateOf("") }
+    var editPassword by remember { mutableStateOf("") }
+    var permissionGroups by remember { mutableStateOf(JSONArray()) }
+    var selectedGroupId by remember { mutableStateOf("") }
+    var overrideArea by remember { mutableStateOf("USERS") }
+    var overrideMode by remember { mutableStateOf("LIMIT") }
+    var overrideLevel by remember { mutableStateOf("VIEW") }
+    val context = LocalContext.current
+    val profilePhotoPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        val targetId = selectedUserId
+        if (uri != null && targetId != null) {
+            scope.launch {
+                try {
+                    val mime = context.contentResolver.getType(uri) ?: "image/jpeg"
+                    val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                        ?: throw IllegalStateException("No se pudo leer la imagen.")
+                    authService.uploadProfilePhoto(targetId, bytes, mime)
+                    message = "Fotografía administrativa actualizada y compartida con la Web."
+                } catch (error: Exception) {
+                    message = error.message ?: "No se pudo actualizar la fotografía."
+                }
+            }
+        }
+    }
 
     suspend fun loadModule(id: String) {
         loading = true
@@ -79,7 +113,10 @@ fun AdminOperationsScreen(
                 "registrations" -> registrations = authService.fetchPendingRegistrations()
                 "requests" -> requests = authService.fetchPendingSpecialtyRequests()
                 "accreditations" -> records = authService.fetchAdminOperationList("admin_list_accreditations", 300)
-                "users" -> users = authService.fetchManagedUsers()
+                "users" -> {
+                    users = authService.fetchManagedUsers()
+                    permissionGroups = authService.fetchAdminPermissionGroups()
+                }
                 "sessions" -> records = authService.fetchAdminOperationList("admin_list_device_sessions", 300)
                 "feedback" -> records = authService.fetchAdminOperationList("admin_list_feedback", 300)
                 "chat" -> records = authService.fetchAdminOperationList("admin_list_chat_messages", 200)
@@ -162,8 +199,8 @@ fun AdminOperationsScreen(
                         Text("Nacimiento: ${item.birthDate} · Teléfono: ${item.phone}")
                         Text("Enviado: ${item.submittedAt}")
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Button(onClick = { scope.launch { runCatching { authService.reviewRegistration(item.userId, "approved"); loadModule("registrations") }.onFailure { message = it.message } } }, enabled = !loading) { Text("Aprobar") }
-                            Button(onClick = { scope.launch { if (reason.trim().length < 3) message = "Indica un motivo de rechazo de al menos 3 caracteres." else runCatching { authService.reviewRegistration(item.userId, "rejected", reason); reason = ""; loadModule("registrations") }.onFailure { message = it.message } } }, enabled = !loading) { Text("Rechazar") }
+                            Button(onClick = { scope.launch { runCatching { authService.reviewRegistration(item.userId, "approved"); loadModule("registrations") }.onFailure { message = it.message } } }, enabled = !loading && (permissions["REGISTRATIONS"] ?: 0) >= 2) { Text("Aprobar") }
+                            Button(onClick = { scope.launch { if (reason.trim().length < 3) message = "Indica un motivo de rechazo de al menos 3 caracteres." else runCatching { authService.reviewRegistration(item.userId, "rejected", reason); reason = ""; loadModule("registrations") }.onFailure { message = it.message } } }, enabled = !loading && (permissions["REGISTRATIONS"] ?: 0) >= 2) { Text("Rechazar") }
                         }
                     }
                 }
@@ -178,8 +215,8 @@ fun AdminOperationsScreen(
                         Text("@${item.username} · ${item.displayName}")
                         Text("${item.categoryName} · Solicitud #${item.requestId}")
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Button(onClick = { scope.launch { runCatching { authService.reviewSpecialtyRequest(item.requestId, "approved"); loadModule("requests") }.onFailure { message = it.message } } }, enabled = !loading) { Text("Aprobar") }
-                            Button(onClick = { scope.launch { if (reason.trim().length < 3) message = "Indica el motivo del rechazo." else runCatching { authService.reviewSpecialtyRequest(item.requestId, "rejected", reason); reason = ""; loadModule("requests") }.onFailure { message = it.message } } }, enabled = !loading) { Text("Rechazar") }
+                            Button(onClick = { scope.launch { runCatching { authService.reviewSpecialtyRequest(item.requestId, "approved"); loadModule("requests") }.onFailure { message = it.message } } }, enabled = !loading && (permissions["ACCREDITATIONS"] ?: 0) >= 2) { Text("Aprobar") }
+                            Button(onClick = { scope.launch { runCatching { authService.reviewSpecialtyRequest(item.requestId, "rejected", reason.takeIf { it.isNotBlank() }); reason = ""; loadModule("requests") }.onFailure { message = it.message } } }, enabled = !loading && (permissions["ACCREDITATIONS"] ?: 0) >= 2) { Text("Rechazar") }
                         }
                     }
                 }
@@ -205,6 +242,13 @@ fun AdminOperationsScreen(
                 Text("Gestión de cuentas", style = MaterialTheme.typography.titleMedium)
                 OutlinedTextField(value = roleValue, onValueChange = { roleValue = it.trim().uppercase() }, label = { Text("Rol a asignar (USER, VIEWER, MODERATOR, COMMUNICATIONS, SPECIALTY_MANAGER, OPERATIONS_ADMIN)") }, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(value = userStatusReason, onValueChange = { userStatusReason = it }, label = { Text("Motivo para suspender o bloquear") }, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = selectedGroupId, onValueChange = { selectedGroupId = it }, label = { Text("ID del grupo de permisos") }, modifier = Modifier.fillMaxWidth())
+                if (permissionGroups.length() > 0) {
+                    Text("Grupos disponibles: " + (0 until permissionGroups.length()).mapNotNull { permissionGroups.optJSONObject(it)?.let { group -> "${group.optString("display_name")} (${group.optString("id")})" } }.joinToString(" · "))
+                }
+                OutlinedTextField(value = overrideArea, onValueChange = { overrideArea = it.trim().uppercase() }, label = { Text("Área del permiso") }, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = overrideMode, onValueChange = { overrideMode = it.trim().uppercase() }, label = { Text("Modo: DENY o LIMIT") }, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = overrideLevel, onValueChange = { overrideLevel = it.trim().uppercase() }, label = { Text("Nivel máximo: NONE, VIEW, MANAGE o ADMINISTER") }, modifier = Modifier.fillMaxWidth())
                 users.forEach { user ->
                     Column(modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
                         Text("@${user.username} · ${user.displayName}", fontWeight = FontWeight.SemiBold)
@@ -215,7 +259,67 @@ fun AdminOperationsScreen(
                             TextButton(onClick = { scope.launch { if (userStatusReason.trim().length < 3) message = "Indica un motivo." else runCatching { authService.setManagedUserStatus(user.userId, "suspended", userStatusReason); loadModule("users") }.onFailure { message = it.message } } }, enabled = !loading && (permissions["USERS"] ?: 0) >= 2) { Text("Suspender") }
                             TextButton(onClick = { scope.launch { if (userStatusReason.trim().length < 3) message = "Indica un motivo." else runCatching { authService.setManagedUserStatus(user.userId, "blocked", userStatusReason); loadModule("users") }.onFailure { message = it.message } } }, enabled = !loading && (permissions["USERS"] ?: 0) >= 2) { Text("Bloquear") }
                         }
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            TextButton(onClick = { scope.launch { if (!selectedGroupId.matches(Regex("^[0-9a-fA-F-]{36}$"))) message = "Selecciona un ID de grupo válido." else runCatching { authService.assignManagedPermissionGroup(user.userId, selectedGroupId); message = "Grupo asignado." }.onFailure { message = it.message } } }, enabled = !loading && (permissions["USERS"] ?: 0) >= 3) { Text("Asignar grupo") }
+                            TextButton(onClick = { scope.launch { runCatching { authService.setManagedPermissionOverride(user.userId, overrideArea, overrideMode, overrideLevel); message = "Restricción guardada." }.onFailure { message = it.message } } }, enabled = !loading && (permissions["USERS"] ?: 0) >= 3) { Text("Guardar restricción") }
+                            TextButton(onClick = { scope.launch { runCatching { authService.clearManagedPermissionOverride(user.userId, overrideArea); message = "Restricción eliminada." }.onFailure { message = it.message } } }, enabled = !loading && (permissions["USERS"] ?: 0) >= 3) { Text("Quitar restricción") }
+                        }
+                        TextButton(onClick = {
+                            scope.launch {
+                                try {
+                                    val detail = authService.fetchAdminUserProfileDetail(user.userId)
+                                    val target = detail.optJSONObject("user") ?: JSONObject()
+                                    selectedUserId = user.userId
+                                    profileDetail = detail
+                                    editDisplayName = target.optString("display_name").takeUnless { it == "null" }.orEmpty()
+                                    editPublicName = target.optString("public_name").takeUnless { it == "null" }.orEmpty()
+                                    editUsername = target.optString("username").takeUnless { it == "null" }.orEmpty()
+                                    editBirthDate = target.optString("birth_date").takeUnless { it == "null" }.orEmpty()
+                                    editCountryCode = target.optString("country_code").takeUnless { it == "null" }.orEmpty().ifBlank { "+53" }
+                                    editPhoneNumber = target.optString("phone_number").takeUnless { it == "null" }.orEmpty()
+                                    editPassword = ""
+                                } catch (error: Exception) {
+                                    message = error.message ?: "No se pudo abrir la ficha."
+                                }
+                            }
+                        }, enabled = !loading && (permissions["USERS"] ?: 0) >= 1) { Text("Ver ficha completa") }
                     }
+                }
+                if (selectedUserId != null && profileDetail != null) {
+                    Text("Ficha completa", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    OutlinedTextField(value = editDisplayName, onValueChange = { editDisplayName = it }, label = { Text("Nombre completo") }, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = editPublicName, onValueChange = { editPublicName = it }, label = { Text("Nombre público") }, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = editUsername, onValueChange = { editUsername = it.lowercase() }, label = { Text("Nombre de usuario") }, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = editBirthDate, onValueChange = { editBirthDate = it }, label = { Text("Fecha de nacimiento (AAAA-MM-DD)") }, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = editCountryCode, onValueChange = { editCountryCode = it }, label = { Text("Código de país") }, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = editPhoneNumber, onValueChange = { editPhoneNumber = it }, label = { Text("Teléfono") }, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = editPassword, onValueChange = { editPassword = it }, label = { Text("Nueva contraseña (opcional)") }, modifier = Modifier.fillMaxWidth())
+                    Button(onClick = {
+                        scope.launch {
+                            try {
+                                authService.updateManagedUserProfileComplete(selectedUserId!!, editDisplayName, editPublicName,
+                                    editBirthDate, editCountryCode, editPhoneNumber, editUsername, editPassword.takeIf { it.isNotBlank() })
+                                editPassword = ""
+                                profileDetail = authService.fetchAdminUserProfileDetail(selectedUserId!!)
+                                message = "Perfil actualizado y sincronizado con la Web."
+                            } catch (error: Exception) {
+                                message = error.message ?: "No se pudo actualizar el perfil."
+                            }
+                        }
+                    }, enabled = !loading && (permissions["USERS"] ?: 0) >= 2) { Text("Guardar ficha") }
+                    Button(onClick = { selectedUserId?.let { profilePhotoPicker.launch("image/*") } }, enabled = !loading && (permissions["USERS"] ?: 0) >= 2) { Text("Cambiar fotografía") }
+                    TextButton(onClick = {
+                        scope.launch {
+                            try {
+                                selectedUserId?.let { authService.removeProfilePhoto(it) }
+                                message = "Fotografía eliminada."
+                            } catch (error: Exception) {
+                                message = error.message ?: "No se pudo eliminar la fotografía."
+                            }
+                        }
+                    }, enabled = !loading && (permissions["USERS"] ?: 0) >= 2) { Text("Eliminar fotografía") }
+                    Text("Solicitudes: ${profileDetail!!.optJSONArray("requests")?.length() ?: 0} · Acreditaciones: ${profileDetail!!.optJSONArray("accreditations")?.length() ?: 0}")
+                    TextButton(onClick = { selectedUserId = null; profileDetail = null }) { Text("Cerrar ficha") }
                 }
             }
             "sessions" -> {
