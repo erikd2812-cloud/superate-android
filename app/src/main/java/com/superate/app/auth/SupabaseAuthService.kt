@@ -550,6 +550,27 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
     }
 
 
+    suspend fun isPrimaryAdmin(): Boolean = withContext(Dispatchers.IO) {
+        val session = store.read() ?: return@withContext false
+        if (store.isOfflineMode()) return@withContext false
+        val access = request(
+            "/rest/v1/user_access?select=admin_role,status,user_id&user_id=eq.${session.userId}",
+            "GET", JSONObject(), session.accessToken
+        )
+        if (access.code !in 200..299) return@withContext false
+        val row = org.json.JSONArray(access.raw).optJSONObject(0) ?: return@withContext false
+        if (row.optString("status") != "approved" || row.optString("admin_role") != "PRIMARY_ADMIN") {
+            return@withContext false
+        }
+        val primary = request(
+            "/rest/v1/user_access?select=user_id&status=eq.approved&admin_role=eq.PRIMARY_ADMIN&limit=1",
+            "GET", JSONObject(), session.accessToken
+        )
+        if (primary.code !in 200..299) return@withContext false
+        val primaryId = org.json.JSONArray(primary.raw).optJSONObject(0)?.optString("user_id")
+        primaryId == session.userId && isOfficialWebAdmin(session.accessToken)
+    }
+
     suspend fun fetchAccreditationPermissionLevel(): Int = withContext(Dispatchers.IO) {
         val session = store.read() ?: throw IllegalStateException("La sesión ya no está disponible.")
         check(!store.isOfflineMode()) { "La gestión de solicitudes requiere conexión." }
