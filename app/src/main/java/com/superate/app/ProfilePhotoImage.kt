@@ -64,10 +64,10 @@ internal fun readProfilePhotoBytes(contentResolver: ContentResolver, uri: androi
             }
 
         val normalized = encodeJpeg(86).let { first ->
-            if (first.size <= 3 * 1024 * 1024) first else encodeJpeg(70)
+            if (first.size <= 5 * 1024 * 1024) first else encodeJpeg(70)
         }
-        if (normalized.size > 3 * 1024 * 1024) {
-            throw IllegalStateException("La imagen no pudo reducirse a menos de 3 MiB. Elige otra fotografía.")
+        if (normalized.size > 5 * 1024 * 1024) {
+            throw IllegalStateException("La imagen no pudo reducirse a menos de 5 MiB. Elige otra fotografía.")
         }
         normalized
     } finally {
