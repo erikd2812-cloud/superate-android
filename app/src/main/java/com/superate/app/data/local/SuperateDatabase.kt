@@ -7,10 +7,12 @@ import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import com.superate.app.core.security.DatabaseKeyProvider
+import com.superate.app.data.local.dao.AccreditedSpecialtyCacheDao
 import com.superate.app.data.local.dao.CachedMessageDao
 import com.superate.app.data.local.dao.ChatMessageCacheDao
 import com.superate.app.data.local.dao.OutboxDao
 import com.superate.app.data.local.dao.SpecialtyDao
+import com.superate.app.data.local.entity.AccreditedSpecialtyCacheEntity
 import com.superate.app.data.local.entity.CachedMessageEntity
 import com.superate.app.data.local.entity.ChatMessageCacheEntity
 import com.superate.app.data.local.entity.AccountEntity
@@ -26,9 +28,10 @@ import net.sqlcipher.database.SupportFactory
         CachedMessageEntity::class,
         AccountEntity::class,
         DeviceSessionEntity::class,
-        ChatMessageCacheEntity::class
+        ChatMessageCacheEntity::class,
+        AccreditedSpecialtyCacheEntity::class
     ],
-    version = 3,
+    version = 4,
     exportSchema = true
 )
 abstract class SuperateDatabase : RoomDatabase() {
@@ -36,6 +39,7 @@ abstract class SuperateDatabase : RoomDatabase() {
     abstract fun outboxDao(): OutboxDao
     abstract fun cachedMessageDao(): CachedMessageDao
     abstract fun chatMessageCacheDao(): ChatMessageCacheDao
+    abstract fun accreditedSpecialtyCacheDao(): AccreditedSpecialtyCacheDao
 
     companion object {
         private const val DATABASE_NAME = "superate_local.db"
@@ -60,6 +64,21 @@ abstract class SuperateDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                database.execSQL(
+                    "CREATE TABLE IF NOT EXISTS cached_accredited_specialties (" +
+                        "userId TEXT NOT NULL, " +
+                        "specialtyId TEXT NOT NULL, " +
+                        "PRIMARY KEY(userId, specialtyId))"
+                )
+                database.execSQL(
+                    "CREATE INDEX IF NOT EXISTS index_cached_accredited_specialties_userId " +
+                        "ON cached_accredited_specialties(userId)"
+                )
+            }
+        }
+
         @Volatile
         private var instance: SuperateDatabase? = null
 
@@ -77,7 +96,7 @@ abstract class SuperateDatabase : RoomDatabase() {
                 DATABASE_NAME
             )
                 .openHelperFactory(factory)
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
                 .build()
         }
     }
