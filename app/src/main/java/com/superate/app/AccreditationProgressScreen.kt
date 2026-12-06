@@ -55,7 +55,7 @@ internal fun AccreditationProgressScreen(
             }
 
             override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) {
-                networkAvailable =
+                networkAvailable = connectivity.activeNetwork == network &&
                     capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
                     capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
             }
