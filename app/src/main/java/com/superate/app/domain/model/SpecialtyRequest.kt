@@ -15,7 +15,9 @@ data class SpecialtyRequest(
     val status: SpecialtyRequestStatus = SpecialtyRequestStatus.PENDING,
     val reviewedAtEpochMillis: Long? = null,
     val reviewedByUserId: String? = null,
-    val rejectionReason: String? = null
+    val rejectionReason: String? = null,
+    val revokedAtEpochMillis: Long? = null,
+    val revocationReason: String? = null
 )
 
 enum class AccreditationOrigin {

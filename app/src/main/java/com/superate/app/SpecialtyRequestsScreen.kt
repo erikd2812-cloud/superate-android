@@ -165,7 +165,7 @@ fun SpecialtyRequestsScreen(
                 Column(modifier = Modifier.weight(1f)) {
                     Text(specialty?.name ?: request.specialtyCode, fontWeight = FontWeight.Medium)
                     Text(
-                        when (request.status) {
+                        if (request.revokedAtEpochMillis != null) "Acreditación retirada" else when (request.status) {
                             SpecialtyRequestStatus.PENDING -> "Pendiente"
                             SpecialtyRequestStatus.APPROVED -> "Aprobada"
                             SpecialtyRequestStatus.REJECTED -> "Rechazada"
@@ -178,6 +178,9 @@ fun SpecialtyRequestsScreen(
                     }
                     request.rejectionReason?.let {
                         Text("Observación: $it", style = MaterialTheme.typography.bodySmall)
+                    }
+                    request.revocationReason?.let {
+                        Text("Motivo de retirada: $it", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                     }
                 }
             }

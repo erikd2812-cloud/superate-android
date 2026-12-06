@@ -28,7 +28,7 @@ class SupabaseSpecialtyProgressRemoteDataSource(
         val rows = supabase.from("specialty_requests")
             .select(
                 Columns.raw(
-                    "id,user_id,status,submitted_at,reviewed_at,reviewed_by,review_note,specialties(code)"
+                    "id,user_id,status,submitted_at,reviewed_at,reviewed_by,review_note,revoked_at,revocation_reason,specialties(code)"
                 )
             ) {
                 filter { eq("user_id", userId) }
@@ -186,7 +186,9 @@ class SupabaseSpecialtyProgressRemoteDataSource(
             status = mappedStatus,
             reviewedAtEpochMillis = reviewedAt?.let { OffsetDateTime.parse(it).toInstant().toEpochMilli() },
             reviewedByUserId = reviewedBy,
-            rejectionReason = if (mappedStatus == SpecialtyRequestStatus.REJECTED) reviewNote else null
+            rejectionReason = if (mappedStatus == SpecialtyRequestStatus.REJECTED) reviewNote else null,
+            revokedAtEpochMillis = revokedAt?.let { OffsetDateTime.parse(it).toInstant().toEpochMilli() },
+            revocationReason = revocationReason
         )
     }
 
@@ -212,6 +214,7 @@ class SupabaseSpecialtyProgressRemoteDataSource(
         @SerialName("reviewed_by") val reviewedBy: String? = null,
         @SerialName("review_note") val reviewNote: String? = null,
         @SerialName("revoked_at") val revokedAt: String? = null,
+        @SerialName("revocation_reason") val revocationReason: String? = null,
         val specialties: SpecialtyRelation? = null
     )
 
