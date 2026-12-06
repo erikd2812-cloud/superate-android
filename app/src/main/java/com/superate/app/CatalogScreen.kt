@@ -194,9 +194,6 @@ internal fun CatalogScreen(
                                 Text(specialty.name, fontWeight = FontWeight.SemiBold)
                                 Text(specialty.code, style = MaterialTheme.typography.labelSmall)
                                 Text(specialty.category, style = MaterialTheme.typography.bodySmall)
-                                specialty.level?.let {
-                                    Text("Nivel $it", style = MaterialTheme.typography.bodySmall)
-                                }
                                 if (specialty.prerequisiteCodes.isNotEmpty()) {
                                     Text(
                                         "Requiere: ${specialty.prerequisiteCodes.joinToString()}",
