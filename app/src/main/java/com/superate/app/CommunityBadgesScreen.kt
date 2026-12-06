@@ -41,7 +41,8 @@ internal fun CommunityBadgesSection(
     application: SuperateApplication,
     userId: String,
     isPrimaryAdmin: Boolean,
-    canManage: Boolean
+    canManage: Boolean,
+    isOnline: Boolean
 ) {
     val remote = application.communityBadgeRemote
     val scope = rememberCoroutineScope()
@@ -73,8 +74,8 @@ internal fun CommunityBadgesSection(
         selectedUser?.let { selectedAssignments = remote.fetchAssignments(it.userId) }
     }
 
-    LaunchedEffect(userId, remote) {
-        if (remote != null) runCatching { refreshOwn() }
+    LaunchedEffect(userId, remote, isOnline) {
+        if (isOnline && remote != null) runCatching { refreshOwn() }
             .onFailure { showResult("No se pudieron cargar tus distintivos.", true) }
     }
 
@@ -252,23 +253,25 @@ internal fun CommunityBadgesSection(
                         }
                     },
                     onAssign = {
-                        val target = selectedUser ?: return@AdminCommunityBadgeRow
-                        loading = true
-                        scope.launch {
-                            try {
-                                remote?.assignBadge(target.userId, badge.id)
-                                selectedAssignments = remote?.fetchAssignments(target.userId).orEmpty()
-                                refreshOwn()
-                                showResult("Distintivo asignado a @${target.username}.")
-                            } catch (error: Exception) {
-                                showResult(error.message ?: "No se pudo asignar el distintivo.", true)
-                            } finally { loading = false }
+                        val target = selectedUser
+                        if (target != null) {
+                            loading = true
+                            scope.launch {
+                                try {
+                                    remote?.assignBadge(target.userId, badge.id)
+                                    selectedAssignments = remote?.fetchAssignments(target.userId).orEmpty()
+                                    refreshOwn()
+                                    showResult("Distintivo asignado a @${target.username}.")
+                                } catch (error: Exception) {
+                                    showResult(error.message ?: "No se pudo asignar el distintivo.", true)
+                                } finally { loading = false }
+                            }
                         }
                     }
                 )
             }
-            LaunchedEffect(isPrimaryAdmin, canManage) {
-                if (isPrimaryAdmin && remote != null) {
+            LaunchedEffect(isPrimaryAdmin, canManage, isOnline) {
+                if (isPrimaryAdmin && isOnline && remote != null) {
                     runCatching { refreshAdmin() }
                         .onFailure { showResult(it.message ?: "No se pudo cargar la administración de distintivos.", true) }
                 }
