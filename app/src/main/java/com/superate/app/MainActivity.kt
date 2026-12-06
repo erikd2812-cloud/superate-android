@@ -2,6 +2,9 @@ package com.superate.app
 
 import android.content.Intent
 import android.graphics.BitmapFactory
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -28,6 +31,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -128,6 +133,7 @@ private fun AuthenticationFlow(
         AccountSessionScreen(
             snapshot = session!!,
             sessionRepository = sessionRepository,
+            application = application,
             onUpdated = { session = it },
             onSignedOut = {
                 session = null
@@ -189,6 +195,7 @@ private fun AuthenticationFlow(
 private fun AccountSessionScreen(
     snapshot: SessionSnapshot,
     sessionRepository: RoomSupabaseSessionRepository?,
+    application: SuperateApplication,
     onUpdated: (SessionSnapshot) -> Unit,
     onSignedOut: () -> Unit
 ) {
@@ -202,7 +209,13 @@ private fun AccountSessionScreen(
     val currentDeviceId = sessionRepository?.currentDeviceId()
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
-    val photoRepository = (context.applicationContext as? SuperateApplication)?.profilePhotoRepository
+    var networkAvailable by remember { mutableStateOf(false) }
+    val photoRepository = application.profilePhotoRepository
+    val accreditedSpecialties by application.accreditationCache.observeAccreditations(snapshot.userId)
+        .collectAsState(initial = emptyList())
+    val catalogSpecialties by application.specialtyRepository.observeCatalog("", null, null)
+        .collectAsState(initial = emptyList())
+    val specialtyByCode = remember(catalogSpecialties) { catalogSpecialties.associateBy { it.code } }
     val readOnly = snapshot.isOffline || snapshot.accountState != AccountState.APPROVED
 
     LaunchedEffect(snapshot.userId, snapshot.profilePhotoRemoteKey, photoRepository, snapshot.isOffline) {
@@ -210,6 +223,42 @@ private fun AccountSessionScreen(
         val bytes = if (snapshot.profilePhotoRemoteKey == null) null
             else photoRepository?.loadPhoto(snapshot.userId, snapshot.profilePhotoRemoteKey)
         photoBitmap = bytes?.let { BitmapFactory.decodeByteArray(it, 0, it.size)?.asImageBitmap() }
+    }
+
+    DisposableEffect(context) {
+        val connectivity = context.getSystemService(android.content.Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+        fun hasValidatedInternet(): Boolean {
+            val network = connectivity.activeNetwork ?: return false
+            val capabilities = connectivity.getNetworkCapabilities(network) ?: return false
+            return capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+                capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+        }
+        networkAvailable = hasValidatedInternet()
+        val callback = object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) {
+                networkAvailable = hasValidatedInternet()
+            }
+            override fun onLost(network: Network) {
+                networkAvailable = hasValidatedInternet()
+            }
+            override fun onUnavailable() {
+                networkAvailable = false
+            }
+        }
+        connectivity.registerDefaultNetworkCallback(callback)
+        onDispose { connectivity.unregisterNetworkCallback(callback) }
+    }
+
+    LaunchedEffect(snapshot.userId, snapshot.isOffline, networkAvailable, sessionRepository) {
+        if (networkAvailable) {
+            val refreshed = sessionRepository?.refreshSession()?.getOrNull()
+            val currentSnapshot = refreshed ?: snapshot
+            if (refreshed != null) onUpdated(refreshed)
+            if (!currentSnapshot.isOffline) {
+                // Keep the last confirmed cache intact if the network refresh fails.
+                application.synchronizeAccreditations(snapshot.userId)
+            }
+        }
     }
 
     LaunchedEffect(snapshot.userId, sessionRepository) {
@@ -271,6 +320,43 @@ private fun AccountSessionScreen(
                 style = MaterialTheme.typography.bodyMedium,
                 modifier = Modifier.padding(bottom = 16.dp)
             )
+        }
+        Text("Especialidades acreditadas", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+        if (snapshot.isOffline) {
+            Text(
+                "Mostrando las acreditaciones confirmadas y guardadas en este dispositivo.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.primary
+            )
+        } else {
+            Text(
+                "La lista se actualiza desde Supérate Web cuando hay conexión.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        if (accreditedSpecialties.isEmpty()) {
+            Text(
+                "No hay especialidades acreditadas guardadas para esta cuenta.",
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.padding(vertical = 8.dp)
+            )
+        } else {
+            accreditedSpecialties.forEach { accreditation ->
+                val specialty = specialtyByCode[accreditation.specialtyCode]
+                Column(modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
+                    Text(
+                        specialty?.name ?: accreditation.specialtyCode,
+                        fontWeight = FontWeight.Medium
+                    )
+                    Text(
+                        "Código: ${accreditation.specialtyCode} · Acreditada: " +
+                            java.time.Instant.ofEpochMilli(accreditation.accreditedAtEpochMillis),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
         }
         Text("Fotografía de perfil")
         if (photoBitmap != null) {
