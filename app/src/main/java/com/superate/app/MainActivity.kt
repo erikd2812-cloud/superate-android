@@ -151,6 +151,18 @@ private fun AuthenticationFlow(
         }
     }
 
+    // Warm the encrypted per-user accreditation snapshot after every successful online login
+    // or restored session, so offline views work even if the user has not opened Progress yet.
+    LaunchedEffect(authService, screen) {
+        if (screen != AuthScreen.AUTHENTICATED || authService.isOfflineSession()) return@LaunchedEffect
+        val userId = authService.currentUserId().orEmpty()
+        if (userId.isBlank()) return@LaunchedEffect
+        runCatching {
+            val confirmedIds = authService.fetchAccreditedSpecialtyIds()
+            application.accreditationCache.replaceFromServer(userId, confirmedIds)
+        }
+    }
+
     BackHandler(enabled = screen != AuthScreen.WELCOME) {
         if (screen == AuthScreen.AUTHENTICATED) return@BackHandler
         screen = when (screen) {
