@@ -43,9 +43,9 @@ El identificador de paquete debe confirmarse antes de distribuir la primera APK;
 
 - No guardar claves service-role, contraseñas, tokens privados ni secretos de firma en el repositorio.
 - La APK apunta al proyecto Supabase oficial y usa exclusivamente claves públicas anon/publicable; nunca contiene la service-role key.
-- La función DEV `catalog-badge-manifest` firma el manifiesto usando `APK_CATALOG_PRIVATE_KEY`, secreto de Edge Functions que nunca se guarda en Git ni en la APK.
-- Las claves públicas de verificación de los manifiestos y licencias deben corresponder a las claves privadas guardadas únicamente en los secretos de Edge Functions de producción.
-- No se conectará ni modificará el proyecto Supabase de producción durante el bootstrap.
+- Las claves privadas RSA de producción se generan y guardan cifradas en Supabase Vault; solo las Edge Functions, mediante RPC restringidas a `service_role`, pueden leerlas. Nunca se guardan en Git ni en la APK.
+- Las claves públicas de verificación de manifiestos y licencias están fijadas en Android y corresponden a pares privados independientes de producción guardados en Supabase Vault.
+- La APK integrada utiliza el proyecto Supabase oficial compartido con Supérate Web.
 - Las copias de seguridad seguirán siendo exclusivamente manuales.
 
 ## Presupuesto
