@@ -2,6 +2,11 @@ name: Build single production test APK
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - integration/shared-database-full-feature-preservation
+    paths:
+      - ".github/build-production-apk.trigger"
 
 permissions:
   contents: read
