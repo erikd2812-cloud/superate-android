@@ -104,9 +104,10 @@ async function current(request:Request,env:Env):Promise<{session:WebSession;user
   if(!identity.ok) return null;
   const user=await identity.json() as any;
   if(user.id!==session.userId) return null;
+  try{await rpc(env,"touch_device_session",{p_session_id:session.sessionId},session);}
+  catch(error){const detail=error instanceof Error?error.message:"";if(/DEVICE_SESSION_REVOKED|revoked|no está aprobada|no está autorizado/i.test(detail))return null;throw error;}
   const accessRows=await sbJson(env,`/rest/v1/user_access?select=status,admin_role,authorization_version,username,display_name,public_name,email&user_id=eq.${encodeURIComponent(user.id)}&limit=1`,{},session.accessToken);
   const access=accessRows?.[0]; if(!access||access.status!=="approved") return null;
-  await rpc(env,"touch_device_session",{p_session_id:session.sessionId},session);
   const sessions=await rpc(env,"list_device_sessions",{},session);
   const active=Array.isArray(sessions)&&sessions.some((row:any)=>row.session_id===session!.sessionId&&row.device_id===session!.deviceId&&!row.revoked_at&&Number(row.authorization_version)===Number(access.authorization_version));
   if(!active) return null;
