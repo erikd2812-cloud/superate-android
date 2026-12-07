@@ -46,8 +46,12 @@ function unb64(value: string): Uint8Array {
   return Uint8Array.from(raw,c=>c.charCodeAt(0));
 }
 async function cryptoKey(env: Env): Promise<CryptoKey> {
-  const raw=unb64(env.SESSION_ENCRYPTION_KEY);
-  if(raw.length!==32) throw new Error("SESSION_ENCRYPTION_KEY must decode to 32 bytes");
+  const configured=env.SESSION_ENCRYPTION_KEY.trim();
+  // Accept the documented 64-character hexadecimal key; retain base64url support for older deployments.
+  const raw=/^[0-9a-fA-F]{64}$/.test(configured)
+    ? Uint8Array.from(configured.match(/.{2}/g)!,byte=>parseInt(byte,16))
+    : unb64(configured);
+  if(raw.length!==32) throw new Error("SESSION_ENCRYPTION_KEY must be 32 bytes (64 hex characters or base64url)");
   return crypto.subtle.importKey("raw",raw,{name:"AES-GCM"},false,["encrypt","decrypt"]);
 }
 async function seal(value: WebSession, env: Env): Promise<string> {
