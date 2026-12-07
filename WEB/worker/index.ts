@@ -134,6 +134,8 @@ async function login(request:Request,env:Env):Promise<Response>{
     const access=await sbJson(env,`/rest/v1/user_access?select=status&user_id=eq.${encodeURIComponent(user.id)}&limit=1`,{},accessToken);
     if(access?.[0]?.status!=="approved") throw new Error("La cuenta todavía no está aprobada.");
   } catch(error) {
+    try{await rpc(env,"revoke_device_session",{p_session_id:session.sessionId},session);}catch{}
+    try{await sb(env,"/auth/v1/logout",{method:"POST"},accessToken);}catch{}
     return fail("unauthenticated",error instanceof Error?error.message:"No se pudo autorizar el navegador.",403);
   }
   return json({authenticated:true},200,{"set-cookie":await seal(session,env)});
