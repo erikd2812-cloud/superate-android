@@ -14,7 +14,7 @@ export type SessionResponse =
   | { authenticated: false }
   | { authenticated: true; user: SessionUser };
 export type ApiErrorCode =
-  | "unauthenticated" | "invalid_request" | "not_found"
+  | "unauthenticated" | "rate_limited" | "invalid_request" | "not_found"
   | "method_not_allowed" | "not_implemented" | "internal_error";
 export interface ApiErrorResponse { error: ApiErrorCode; message: string; }
 export interface ApiErrorEnvelope { error: ApiErrorResponse; }
