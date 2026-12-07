@@ -121,7 +121,7 @@ async function login(request:Request,env:Env):Promise<Response>{
   const clientIp=request.headers.get("cf-connecting-ip")??request.headers.get("x-forwarded-for")??"";
   const response=await sb(env,"/functions/v1/username-login",{method:"POST",body:JSON.stringify({username:String(payload.username??""),password:String(payload.password??"")}),headers:{"x-forwarded-for":clientIp}});
   const result=await response.json().catch(()=>({}));
-  if(!response.ok) return json(result,response.status);
+  if(!response.ok){if(response.status===429)return fail("rate_limited","Demasiados intentos. Espera un minuto antes de volver a intentarlo.",429);if(response.status===401)return fail("unauthenticated","Usuario, contraseña o autorización incorrectos. Si acabas de registrarte, espera la aprobación.",401);return fail("internal_error","El servicio de autenticación no está disponible temporalmente.",response.status);}
   const accessToken=String(result.access_token??""); const refreshToken=String(result.refresh_token??"");
   if(!accessToken||!refreshToken) return fail("internal_error","El servicio de acceso devolvió una sesión incompleta.",502);
   const identity=await sb(env,"/auth/v1/user",{},accessToken);
