@@ -209,7 +209,7 @@ async function handle(request:Request,env:Env):Promise<Response>{
       sbJson(env,"/rest/v1/specialties?select=id,code,name,category_id,badge_path&order=name.asc",{},session.accessToken),
       sbJson(env,"/rest/v1/specialty_categories?select=id,name,sort_order&order=sort_order.asc",{},session.accessToken),
       sbJson(env,"/rest/v1/specialty_prerequisites?select=specialty_id,prerequisite_specialty_id",{},session.accessToken),
-      sbJson(env,"/rest/v1/specialty_accreditations?select=specialty_id&revoked_at=is.null",{},session.accessToken)
+      sbJson(env,`/rest/v1/specialty_accreditations?select=specialty_id&user_id=eq.${encodeURIComponent(user.id)}&revoked_at=is.null`,{},session.accessToken)
     ]);
     const manifestResponse=await sb(env,"/functions/v1/catalog-badge-manifest",{},undefined,true);
     if(!manifestResponse.ok) throw new Error("No se pudo obtener el manifiesto oficial de insignias.");
@@ -235,10 +235,10 @@ async function handle(request:Request,env:Env):Promise<Response>{
     return await withSession(json(rows?.[0]??null),session,env);
   }
   if(path==="/api/requests"&&request.method==="GET"){
-    return await withSession(json(await sbJson(env,`/rest/v1/specialty_requests?select=id,specialty_id,status,submitted_at,reviewed_at,review_note&order=submitted_at.desc`,{},session.accessToken)),session,env);
+    return await withSession(json(await sbJson(env,`/rest/v1/specialty_requests?select=id,specialty_id,status,submitted_at,reviewed_at,review_note&user_id=eq.${encodeURIComponent(user.id)}&order=submitted_at.desc`,{},session.accessToken)),session,env);
   }
   if(path==="/api/accreditations"&&request.method==="GET"){
-    return await withSession(json(await sbJson(env,`/rest/v1/specialty_accreditations?select=id,specialty_id,accredited_at,revoked_at,revocation_reason&order=accredited_at.desc`,{},session.accessToken)),session,env);
+    return await withSession(json(await sbJson(env,`/rest/v1/specialty_accreditations?select=id,specialty_id,accredited_at,revoked_at,revocation_reason&user_id=eq.${encodeURIComponent(user.id)}&order=accredited_at.desc`,{},session.accessToken)),session,env);
   }
   if(path==="/api/rpc"&&request.method==="POST"){
     const p=await request.json() as any; const name=String(p.name??""); const args=p.args&&typeof p.args==="object"?p.args:{};
