@@ -66,7 +66,9 @@ export default function App(){
    if(section==="Notificaciones")setNotifications(await callRpc<any[]>("list_my_notifications",{p_limit:100,p_before:null}));
    if(session.isAdmin){
     const maps:Record<string,[string,Record<string,unknown>]>={"Registros":["admin_list_registration_history",{p_limit:250}],"Solicitudes":["admin_list_specialty_requests",{p_limit:250}],"Acreditaciones":["admin_list_accreditations",{p_limit:500}],"Sesiones":["admin_list_device_sessions",{p_limit:500}],"Informes":["admin_report_summary",{}],"Auditoría":["admin_list_audit_events",{p_limit:500}],"Reportes":["admin_list_feedback",{p_limit:250}],"Usuarios":["admin_list_registration_history",{p_limit:250}]};
-    if(section==="Registros")setAdminData(await getAdminUsers("pending"));\n    else if(section==="Usuarios")setAdminData(await getAdminUsers());\n    else if(maps[section]&&section!=="Registros"&&section!=="Usuarios")setAdminData(await callRpc(maps[section][0],maps[section][1]));
+    if(section==="Registros")setAdminData(await getAdminUsers("pending"));
+    else if(section==="Usuarios")setAdminData(await getAdminUsers());
+    else if(maps[section]&&section!=="Registros"&&section!=="Usuarios")setAdminData(await callRpc(maps[section][0],maps[section][1]));
    }
   }catch(e){flash("error",err(e));}finally{setBusy(false);}
  },[session,section]);
