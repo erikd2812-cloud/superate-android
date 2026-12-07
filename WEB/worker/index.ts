@@ -171,7 +171,10 @@ async function handle(request:Request,env:Env):Promise<Response>{
       sbJson(env,"/rest/v1/specialty_prerequisites?select=specialty_id,prerequisite_specialty_id",{},session.accessToken),
       sbJson(env,"/rest/v1/specialty_accreditations?select=specialty_id&revoked_at=is.null",{},session.accessToken)
     ]);
-    return json({specialties,categories,prerequisites,accreditedIds:accreditations.map((x:any)=>x.specialty_id),badgeBaseUrl:env.SUPABASE_URL.replace(/\/$/,"")+"/storage/v1/object/public/specialty-badges/"});
+    const manifestResponse=await sb(env,"/functions/v1/catalog-badge-manifest",{},undefined,true);
+    if(!manifestResponse.ok) throw new Error("No se pudo obtener el manifiesto oficial de insignias.");
+    const manifest=await manifestResponse.json();
+    return json({specialties,categories,prerequisites,accreditedIds:accreditations.map((x:any)=>x.specialty_id),badgeBaseUrl:env.SUPABASE_URL.replace(/\/$/,"")+"/storage/v1/object/public/specialty-badges/",manifest});
   }
   if(path==="/api/profile/photo"&&["GET","POST","DELETE"].includes(request.method)){
     const response=await fetch(env.SUPABASE_URL.replace(/\/$/,"")+"/functions/v1/profile-photo"+url.search,{
