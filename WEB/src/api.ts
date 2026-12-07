@@ -33,3 +33,14 @@ export async function uploadProfilePhoto(file:File):Promise<unknown>{
   return data;
 }
 export function deleteProfilePhoto():Promise<unknown>{return request("/api/profile/photo",json("DELETE"));}
+
+export function getAccount():Promise<any>{return request("/api/account");}
+export function getMyRequests():Promise<any[]>{return request("/api/requests");}
+export function getMyAccreditations():Promise<any[]>{return request("/api/accreditations");}
+export async function getProfilePhoto():Promise<Blob>{
+  const response=await fetch("/api/profile/photo",{credentials:"same-origin",cache:"no-store"});
+  if(!response.ok)throw new ApiError(response.status,{error:"not_found",message:"No se pudo cargar la fotografía."});
+  return response.blob();
+}
+export function confirmEmail(token_hash:string):Promise<any>{return request("/api/auth/confirm",json("POST",{token_hash}));}
+export function updatePassword(access_token:string,password:string):Promise<any>{return request("/api/auth/password",json("POST",{access_token,password}));}
