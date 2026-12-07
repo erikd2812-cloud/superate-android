@@ -1,7 +1,7 @@
 import { useState } from "react";
 import {
   Award, Bell, BookOpen, ChevronDown, CircleHelp, ClipboardList,
-  Home, LogOut, Menu, Moon, Search, Settings, ShieldCheck,
+  Home, Menu, Moon, Search, Settings, ShieldCheck,
   Sun, Users, X
 } from "lucide-react";
 
