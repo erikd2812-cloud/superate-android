@@ -16,6 +16,8 @@ on:
       - feat/phase-4-4-admin-operations
       - feat/phase-4-5-visual-identity
       - fix/phase-4-5-authenticated-home-navigation
+    paths-ignore:
+      - 'WEB/**'
   pull_request:
     branches:
       - main
@@ -32,6 +34,8 @@ on:
       - feat/phase-4-5-visual-identity
       - fix/phase-4-5-authenticated-home-navigation
       - fix/unlimited-sessions-launcher-icon
+    paths-ignore:
+      - 'WEB/**'
   workflow_dispatch:
 
 permissions:
