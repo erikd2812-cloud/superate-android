@@ -130,7 +130,7 @@ async function login(request:Request,env:Env):Promise<Response>{
   } catch(error) {
     return fail("unauthenticated",error instanceof Error?error.message:"No se pudo autorizar el navegador.",403);
   }
-  return json({authenticated:true},{ } as any,{"set-cookie":await seal(session,env)} as any);
+  return json({authenticated:true},200,{"set-cookie":await seal(session,env)});
 }
 async function handle(request:Request,env:Env):Promise<Response>{
   const url=new URL(request.url); const path=url.pathname;
@@ -158,7 +158,7 @@ async function handle(request:Request,env:Env):Promise<Response>{
   if(path==="/api/auth/logout"&&request.method==="POST"){
     const raw=cookieValue(request); const session=raw?await unseal(raw,env):null;
     if(session){try{await rpc(env,"revoke_device_session",{p_session_id:session.sessionId},session);}catch{} await sb(env,"/auth/v1/logout",{method:"POST"},session.accessToken);}
-    return json({ok:true},{ } as any,{"set-cookie":clearCookie} as any);
+    return json({ok:true},200,{"set-cookie":clearCookie});
   }
   const auth=await current(request,env);
   if(!auth) return fail("unauthenticated","Inicia sesión para continuar.",401);
