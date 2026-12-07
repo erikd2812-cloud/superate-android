@@ -17,7 +17,7 @@ const ADMIN_RPCS = new Set([
   "admin_list_chat_messages","admin_list_device_sessions","admin_list_feedback",
   "admin_list_registration_history","admin_list_specialty_requests","admin_publish_announcement",
   "admin_report_summary","admin_revoke_accreditation","admin_revoke_device_session",
-  "admin_update_feedback","admin_update_user_profile","review_specialty_request",
+  "admin_update_feedback","admin_update_user_profile","review_specialty_request",\n  "review_user_access","review_user_access_v2","set_user_access_status","set_user_access_status_v2",
   "list_pending_specialty_requests","revoke_device_session"
 ]);
 const USER_RPCS = new Set([
@@ -135,7 +135,7 @@ async function login(request:Request,env:Env):Promise<Response>{
 async function handle(request:Request,env:Env):Promise<Response>{
   const url=new URL(request.url); const path=url.pathname;
   if(path==="/api/health"&&request.method==="GET"){
-    const h:ApiHealthResponse={service:"superate-web-api",status:"ready",phase:"2-B"}; return json(h);
+    const h:ApiHealthResponse={service:"superate-web-api",status:env.SUPABASE_URL&&env.SUPABASE_ANON_KEY&&env.SUPABASE_SERVICE_ROLE_KEY&&env.SESSION_ENCRYPTION_KEY?"ready":"needs_configuration",phase:"2-B"}; return json(h);
   }
   if(!path.startsWith("/api/")) return new Response("Not found",{status:404});
   if(!requireSameOrigin(request)) return fail("unauthenticated","Origen no permitido.",403);
