@@ -26,12 +26,9 @@ const USER_RPCS = new Set([
   "chat_edit_message","chat_delete_message","chat_toggle_reaction","chat_mark_read",
   "chat_unread_count","list_my_notifications","count_my_unread_notifications",
   "mark_notification_read","mark_all_notifications_read","submit_app_feedback",
-  "touch_device_session","revoke_current_device_session"
+  "touch_device_session","revoke_current_device_session","set_my_public_name","set_my_username"
 ]);
-const READ_TABLES = new Set([
-  "specialties","specialty_categories","specialty_prerequisites","specialty_accreditations",
-  "specialty_requests","user_access"
-]);
+
 const headers = { "content-type":"application/json; charset=utf-8", "cache-control":"no-store, max-age=0", "x-content-type-options":"nosniff", "referrer-policy":"no-referrer" };
 function json(body: unknown, status=200, extra: Record<string,string>={}): Response {
   return Response.json(body,{status,headers:{...headers,...extra}});
