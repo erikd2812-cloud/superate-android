@@ -204,6 +204,13 @@ async function handle(request:Request,env:Env):Promise<Response>{
     return new Response(null,{status:101,webSocket:client,headers:{"set-cookie":`${COOKIE}=${cookie}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=2592000`}} as any);
   }
 
+  if(path.startsWith("/api/badges/")&&request.method==="GET"){
+    const filename=decodeURIComponent(path.slice("/api/badges/".length));
+    if(!/^[A-Z]{2}[0-9]{3}\\.jpg$/.test(filename))return fail("not_found","Insignia no encontrada.",404);
+    const badge=await fetch(env.SUPABASE_URL.replace(/\\/$/,"")+"/storage/v1/object/public/specialty-badges/"+filename);
+    if(!badge.ok)return fail("not_found","Insignia no encontrada.",404);
+    return await withSession(new Response(badge.body,{status:200,headers:{"content-type":"image/jpeg","cache-control":"private, max-age=3600","x-content-type-options":"nosniff"}}),session,env);
+  }
   if(path==="/api/catalog"&&request.method==="GET"){
     const [specialties,categories,prerequisites,accreditations]=await Promise.all([
       sbJson(env,"/rest/v1/specialties?select=id,code,name,category_id,badge_path&order=name.asc",{},session.accessToken),
