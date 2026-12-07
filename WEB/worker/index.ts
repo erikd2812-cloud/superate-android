@@ -118,7 +118,8 @@ function requireSameOrigin(request:Request):boolean {
 }
 async function login(request:Request,env:Env):Promise<Response>{
   const payload=await request.json() as any;
-  const response=await sb(env,"/functions/v1/username-login",{method:"POST",body:JSON.stringify({username:String(payload.username??""),password:String(payload.password??"")})});
+  const clientIp=request.headers.get("cf-connecting-ip")??request.headers.get("x-forwarded-for")??"";
+  const response=await sb(env,"/functions/v1/username-login",{method:"POST",body:JSON.stringify({username:String(payload.username??""),password:String(payload.password??"")}),headers:{"x-forwarded-for":clientIp}});
   const result=await response.json().catch(()=>({}));
   if(!response.ok) return json(result,response.status);
   const accessToken=String(result.access_token??""); const refreshToken=String(result.refresh_token??"");
