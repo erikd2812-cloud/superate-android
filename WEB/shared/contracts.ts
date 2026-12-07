@@ -1,6 +1,6 @@
 export interface ApiHealthResponse {
   service: "superate-web-api";
-  status: "ready";
+  status: "ready" | "needs_configuration";
   phase: "2-B";
 }
 export interface SessionUser {
