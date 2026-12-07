@@ -171,6 +171,41 @@ async function handle(request:Request,env:Env):Promise<Response>{
   const auth=await current(request,env);
   if(!auth) return fail("unauthenticated","Inicia sesión para continuar.",401);
   const {session,user}=auth;
+  if(path==="/api/realtime"&&request.headers.get("upgrade")?.toLowerCase()==="websocket"){
+    const upstreamUrl=new URL(env.SUPABASE_URL);
+    upstreamUrl.protocol=upstreamUrl.protocol==="https:"?"wss:":"ws:";
+    upstreamUrl.pathname=upstreamUrl.pathname.replace(/\/$/,"")+"/realtime/v1/websocket";
+    upstreamUrl.searchParams.set("apikey",env.SUPABASE_ANON_KEY);
+    upstreamUrl.searchParams.set("vsn","1.0.0");
+    const upstreamResponse=await fetch(new Request(upstreamUrl.toString(),{headers:{upgrade:"websocket"}}));
+    const upstream=(upstreamResponse as any).webSocket as WebSocket|null;
+    if(!upstream)return fail("internal_error","No se pudo abrir el canal en tiempo real.",502);
+    const pair=new WebSocketPair();const client=pair[0];const server=pair[1];
+    server.accept();upstream.accept();
+    server.addEventListener("message",(event:MessageEvent)=>{
+      try{
+        if(typeof event.data==="string"){
+          const frame=JSON.parse(event.data);
+          if(Array.isArray(frame)&&frame.length===5&&frame[3]==="phx_join"){
+            const payload=frame[4]&&typeof frame[4]==="object"?frame[4]:{};
+            payload.access_token=session.accessToken;
+            frame[4]=payload;
+            upstream.send(JSON.stringify(frame));
+            return;
+          }
+        }
+        upstream.send(event.data);
+      }catch(error){console.error("Realtime client frame failed:",error);}
+    });
+    upstream.addEventListener("message",(event:MessageEvent)=>{try{server.send(event.data);}catch{}});
+    server.addEventListener("close",()=>{try{upstream.close();}catch{}});
+    server.addEventListener("error",()=>{try{upstream.close();}catch{}});
+    upstream.addEventListener("close",()=>{try{server.close();}catch{}});
+    upstream.addEventListener("error",()=>{try{server.close();}catch{}});
+    const cookie=await seal(session,env);
+    return new Response(null,{status:101,webSocket:client,headers:{"set-cookie":`${COOKIE}=${cookie}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=2592000`}} as any);
+  }
+
   if(path==="/api/catalog"&&request.method==="GET"){
     const [specialties,categories,prerequisites,accreditations]=await Promise.all([
       sbJson(env,"/rest/v1/specialties?select=id,code,name,category_id,badge_path&order=name.asc",{},session.accessToken),
