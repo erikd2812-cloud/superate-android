@@ -155,7 +155,9 @@ async function handle(request:Request,env:Env):Promise<Response>{
     if(fullName.length<2||!/^[a-z0-9_]{3,20}$/.test(username)||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||password.length<8) return fail("invalid_request","Revisa nombre, usuario, correo y contraseña.",400);
     const redirect=encodeURIComponent(new URL("/auth/confirm",url.origin).toString());
     const result=await sb(env,`/auth/v1/signup?redirect_to=${redirect}`,{method:"POST",body:JSON.stringify({email,password,data:{name:fullName,public_name:fullName,username}})});
-    return json(await result.json().catch(()=>({})),result.status);
+    const signupBody=await result.json().catch(()=>({})) as any;
+    if(!result.ok)return json({message:signupBody.msg??signupBody.message??"No se pudo completar el registro."},result.status);
+    return json({message:"Registro recibido. Confirma tu correo y espera la aprobación administrativa."},result.status);
   }
   if(path==="/api/auth/recovery"&&request.method==="POST"){
     const p=await request.json() as any;const identifier=String(p.identifier??"").trim().toLowerCase();
