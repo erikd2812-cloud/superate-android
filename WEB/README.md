@@ -67,7 +67,7 @@ Desde esta carpeta:
 - Los cambios de esta etapa están en main dentro de WEB/.
 - CI Web ejecuta TypeScript y build.
 - No se despliega a producción desde esta implementación.
-- No se han aplicado migraciones ni cambios de RLS, Storage o Edge Functions.
+- La migración `phase_2b_admin_operations` está aplicada en el proyecto Supabase de desarrollo. No se modificaron políticas RLS, buckets ni Edge Functions.
 - La configuración de los dos secrets en Cloudflare y la validación integrada contra el Worker desplegado son acciones manuales pendientes.
 
 ## Redirecciones de correo pendientes
@@ -86,4 +86,4 @@ El archivo WEB/database/pending-phase-2b-admin-operations.sql prepara tres RPC a
 - admin_delete_notification: elimina el aviso y todas sus copias de destinatarios con la misma clave de deduplicación.
 - admin_assign_community_badge y admin_revoke_community_badge: asignan o retiran distinciones de usuarios.
 
-El archivo está versionado como pendiente y NO se ha aplicado. Mantiene las políticas RLS actuales, exige sesión de dispositivo activa y PRIMARY_ADMIN, y registra cada operación en private.admin_audit_log. Requiere autorización expresa y backup manual antes de aplicarlo.
+El SQL corregido está versionado en `WEB/database/pending-phase-2b-admin-operations.sql` y ya se aplicó como migración `phase_2b_admin_operations`. Mantiene las políticas RLS actuales, exige sesión de dispositivo activa y PRIMARY_ADMIN, y registra cada operación en `private.admin_audit_log`.
