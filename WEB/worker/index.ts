@@ -221,7 +221,7 @@ async function handle(request:Request,env:Env):Promise<Response>{
     const manifestResponse=await sb(env,"/functions/v1/catalog-badge-manifest",{},undefined,true);
     if(!manifestResponse.ok) throw new Error("No se pudo obtener el manifiesto oficial de insignias.");
     const manifest=await manifestResponse.json();
-    return await withSession(json({specialties,categories,prerequisites,accreditedIds:accreditations.map((x:any)=>x.specialty_id),badgeBaseUrl:env.SUPABASE_URL.replace(/\/$/,"")+"/storage/v1/object/public/specialty-badges/",manifest}),session,env);
+    return await withSession(json({specialties,categories,prerequisites,accreditedIds:accreditations.map((x:any)=>x.specialty_id),badgeBaseUrl:"/api/badges/",manifest}),session,env);
   }
   if(path==="/api/profile/photo"&&["GET","POST","DELETE"].includes(request.method)){
     const response=await fetch(env.SUPABASE_URL.replace(/\/$/,"")+"/functions/v1/profile-photo"+url.search,{
