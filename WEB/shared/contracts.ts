@@ -28,6 +28,6 @@ export interface CatalogResponse {
   categories: CatalogCategory[];
   prerequisites: CatalogPrerequisite[];
   accreditedIds: number[];
-  badgeBaseUrl: string;
+  badgeBaseUrl: string;\n  manifest: { catalogVersion:number; entries:{specialtyCode:string;sha256:string}[]; signature:string };
 }
 export interface RpcRequest { name:string; args?:Record<string,unknown>; }
