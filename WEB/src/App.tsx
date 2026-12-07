@@ -41,7 +41,7 @@ function BadgeImage({base,path,hash}:{base:string;path:string;hash:string}){
 }
 
 export default function App(){
- const [session,setSession]=useState<SessionUser|null>(null),[section,setSection]=useState<Section>("Inicio"),[theme,setTheme]=useState<"light"|"dark">("light");
+ const [session,setSession]=useState<SessionUser|null>(null),[section,setSection]=useState<Section>("Inicio"),[theme,setTheme]=useState<"light"|"dark">(()=>localStorage.getItem("superate-web-theme")==="dark"?"dark":"light");
  const [mobile,setMobile]=useState(false),[busy,setBusy]=useState(false),[notice,setNotice]=useState<Notice>(null),[authMode,setAuthMode]=useState<"login"|"register"|"recovery">("login");
  const [health,setHealth]=useState("Comprobando servicio…"),[catalog,setCatalog]=useState<CatalogResponse|null>(null),[account,setAccount]=useState<any>(null);
  const [requests,setRequests]=useState<any[]>([]),[accreditations,setAccreditations]=useState<any[]>([]),[adminData,setAdminData]=useState<any>(null);
@@ -53,7 +53,7 @@ export default function App(){
  const flash=(kind:"error"|"success",text:string)=>setNotice({kind,text});
  const setField=(key:keyof typeof form,value:string)=>setForm(old=>({...old,[key]:value}));
  const loadSession=useCallback(async()=>{try{const s=await getCurrentSession();setSession(s.authenticated?s.user:null);}catch{setSession(null);}},[]);
- useEffect(()=>{void loadSession();void getApiHealth().then(h=>setHealth(h.status==="ready"?"Servicio conectado":"Worker pendiente de configuración")).catch(()=>setHealth("Servicio no disponible"));},[loadSession]);
+ useEffect(()=>{localStorage.setItem("superate-web-theme",theme);},[theme]);\n useEffect(()=>{void loadSession();void getApiHealth().then(h=>setHealth(h.status==="ready"?"Servicio conectado":"Worker pendiente de configuración")).catch(()=>setHealth("Servicio no disponible"));},[loadSession]);
 
  const loadSection=useCallback(async()=>{
   if(!session)return;setBusy(true);setNotice(null);
