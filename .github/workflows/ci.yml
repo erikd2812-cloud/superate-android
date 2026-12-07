@@ -18,6 +18,7 @@ on:
       - fix/phase-4-5-authenticated-home-navigation
     paths-ignore:
       - 'WEB/**'
+      - '.github/workflows/ci.yml'
   pull_request:
     branches:
       - main
@@ -36,6 +37,7 @@ on:
       - fix/unlimited-sessions-launcher-icon
     paths-ignore:
       - 'WEB/**'
+      - '.github/workflows/ci.yml'
   workflow_dispatch:
 
 permissions:
