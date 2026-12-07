@@ -285,7 +285,7 @@ async function handle(request:Request,env:Env):Promise<Response>{
     return await withSession(json(rows),session,env);
   }
   if(path==="/api/account"&&request.method==="GET"){
-    const rows=await sbJson(env,`/rest/v1/user_access?select=user_id,username,email,display_name,public_name,birth_date,country_code,phone_number,profile_photo_key,profile_photo_sha256,profile_photo_updated_at,status&user_id=eq.${encodeURIComponent(user.id)}&limit=1`,{},session.accessToken);
+    const rows=await sbJson(env,`/rest/v1/user_access?select=user_id,username,email,display_name,public_name,birth_date,country_code,phone_number,status&user_id=eq.${encodeURIComponent(user.id)}&limit=1`,{},session.accessToken);
     return await withSession(json(rows?.[0]??null),session,env);
   }
   if(path==="/api/requests"&&request.method==="GET"){
