@@ -1,4 +1,4 @@
-import type { ApiErrorCode, ApiHealthResponse, SessionResponse } from "../shared/contracts";
+import type { ApiErrorCode, ApiHealthResponse } from "../shared/contracts";
 
 interface Env {
   SUPABASE_URL: string;
@@ -153,7 +153,7 @@ async function handle(request:Request,env:Env):Promise<Response>{
   }
   if(path==="/api/auth/session"&&request.method==="GET"){
     try {const auth=await current(request,env); if(!auth) return json({authenticated:false},200,{"set-cookie":clearCookie}); return json({authenticated:true,user:auth.user});}
-    catch{return json<SessionResponse>({authenticated:false});}
+    catch{return json({authenticated:false});}
   }
   if(path==="/api/auth/logout"&&request.method==="POST"){
     const raw=cookieValue(request); const session=raw?await unseal(raw,env):null;
