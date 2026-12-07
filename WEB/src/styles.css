@@ -143,3 +143,4 @@ button{font:inherit;cursor:pointer}
 .chat-actions{display:flex;gap:10px}
 @media(max-width:900px){.catalog-grid{grid-template-columns:1fr}}
 @media(max-width:600px){.auth-card{padding:25px 21px}.toolbar{flex-direction:column}.toolbar select{width:100%}.specialty-card{align-items:flex-start;flex-wrap:wrap}.specialty-action{margin-left:64px}.data-row,.admin-row{align-items:flex-start;flex-direction:column}.row-actions{flex-wrap:wrap}.readonly-grid{grid-template-columns:1fr 1fr}.sticky-action{bottom:8px}.chat-message{max-width:95%}}
+.specialty-data-main{display:flex;align-items:center;gap:12px;min-width:0}.specialty-data-main>div:last-child{display:grid;gap:5px;min-width:0}
