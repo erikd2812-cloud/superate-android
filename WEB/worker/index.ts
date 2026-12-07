@@ -209,7 +209,7 @@ async function handle(request:Request,env:Env):Promise<Response>{
     return json({ok:true},200,{"set-cookie":clearCookie});
   }
   const auth=await current(request,env);
-  if(!auth) return fail("unauthenticated","Inicia sesión para continuar.",401);
+  if(!auth) return json({error:"unauthenticated",message:"Inicia sesión para continuar."},401,{"set-cookie":clearCookie});
   const {session,user}=auth;
   if(path==="/api/realtime"&&request.headers.get("upgrade")?.toLowerCase()==="websocket"){
     const upstreamUrl=new URL(env.SUPABASE_URL);
