@@ -36,7 +36,7 @@ function json(body: unknown, status=200, extra: Record<string,string>={}): Respo
   return Response.json(body,{status,headers:{...headers,...extra}});
 }
 function fail(code: ApiErrorCode, message: string, status: number): Response {
-  return json<ApiErrorResponse>({error:code,message},status);
+  return json({error:code,message},status);
 }
 function cookieValue(request: Request): string | null {
   return request.headers.get("Cookie")?.split(";").map(x=>x.trim()).find(x=>x.startsWith(COOKIE+"="))?.slice(COOKIE.length+1) ?? null;
@@ -96,7 +96,7 @@ async function current(request:Request,env:Env):Promise<{session:WebSession;user
   session=await refresh(session,env);
   const identity=await sb(env,"/auth/v1/user",{},session.accessToken);
   if(!identity.ok) return null;
-  const user=await identity.json<any>();
+  const user=await identity.json() as any;
   if(user.id!==session.userId) return null;
   const accessRows=await sbJson(env,`/rest/v1/user_access?select=status,admin_role,authorization_version,username,display_name,public_name,email&user_id=eq.${encodeURIComponent(user.id)}&limit=1`,{},session.accessToken);
   const access=accessRows?.[0]; if(!access||access.status!=="approved") return null;
@@ -111,9 +111,9 @@ function requireSameOrigin(request:Request):boolean {
   return !origin || origin===new URL(request.url).origin;
 }
 async function login(request:Request,env:Env):Promise<Response>{
-  const payload=await request.json<any>();
+  const payload=await request.json() as Promise<any>;
   const response=await sb(env,"/functions/v1/username-login",{method:"POST",body:JSON.stringify({username:String(payload.username??""),password:String(payload.password??"")})});
-  const result=await response.json<any>().catch(()=>({}));
+  const result=await response.json().catch(()=>({}));
   if(!response.ok) return json(result,response.status);
   const accessToken=String(result.access_token??""); const refreshToken=String(result.refresh_token??"");
   if(!accessToken||!refreshToken) return fail("internal_error","El servicio de acceso devolvió una sesión incompleta.",502);
@@ -141,7 +141,7 @@ async function handle(request:Request,env:Env):Promise<Response>{
   if(!requireSameOrigin(request)) return fail("unauthenticated","Origen no permitido.",403);
   if(path==="/api/auth/login"&&request.method==="POST") return login(request,env);
   if(path==="/api/auth/register"&&request.method==="POST"){
-    const p=await request.json<any>(); const fullName=String(p.fullName??"").trim(),username=String(p.username??"").trim().toLowerCase(),email=String(p.email??"").trim().toLowerCase(),password=String(p.password??"");
+    const p=await request.json() as any; const fullName=String(p.fullName??"").trim(),username=String(p.username??"").trim().toLowerCase(),email=String(p.email??"").trim().toLowerCase(),password=String(p.password??"");
     if(fullName.length<2||!/^[a-z0-9_]{3,20}$/.test(username)||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||password.length<8) return fail("invalid_request","Revisa nombre, usuario, correo y contraseña.",400);
     const redirect=encodeURIComponent(new URL("/auth/confirm",url.origin).toString());
     const result=await sb(env,`/auth/v1/signup?redirect_to=${redirect}`,{method:"POST",body:JSON.stringify({email,password,data:{name:fullName,public_name:fullName,username}})});
@@ -179,9 +179,15 @@ async function handle(request:Request,env:Env):Promise<Response>{
     });
     return new Response(response.body,{status:response.status,headers:{...headers,"content-type":response.headers.get("content-type")??"application/json"}});
   }
-  if(path==="/api/table"&&request.method==="GET"){
-    const table=url.searchParams.get("name")??""; if(!READ_TABLES.has(table)) return fail("not_found","Recurso no disponible.",404);
-    const query=url.searchParams.get("query")??"select=*"; return json(await sbJson(env,`/rest/v1/${table}?${query}`,{},session.accessToken));
+  if(path==="/api/account"&&request.method==="GET"){
+    const rows=await sbJson(env,`/rest/v1/user_access?select=user_id,username,email,display_name,public_name,birth_date,country_code,phone_number,profile_photo_key,profile_photo_sha256,profile_photo_updated_at,status&user_id=eq.${encodeURIComponent(user.id)}&limit=1`,{},session.accessToken);
+    return json(rows?.[0]??null);
+  }
+  if(path==="/api/requests"&&request.method==="GET"){
+    return json(await sbJson(env,`/rest/v1/specialty_requests?select=id,specialty_id,status,submitted_at,reviewed_at,review_note&order=submitted_at.desc`,{},session.accessToken));
+  }
+  if(path==="/api/accreditations"&&request.method==="GET"){
+    return json(await sbJson(env,`/rest/v1/specialty_accreditations?select=id,specialty_id,accredited_at,revoked_at,revocation_reason&order=accredited_at.desc`,{},session.accessToken));
   }
   if(path==="/api/rpc"&&request.method==="POST"){
     const p=await request.json<any>(); const name=String(p.name??""); const args=p.args&&typeof p.args==="object"?p.args:{};
