@@ -39,7 +39,8 @@ function BadgeImage({base,path,hash}:{base:string;path:string;hash:string}){
  },[base,path,hash]);
  return src?<img src={src} alt="Insignia oficial" loading="lazy"/>:<span>★</span>;
 }
-\nexport default function App(){
+
+export default function App(){
  const [session,setSession]=useState<SessionUser|null>(null),[section,setSection]=useState<Section>("Inicio"),[theme,setTheme]=useState<"light"|"dark">("light");
  const [mobile,setMobile]=useState(false),[busy,setBusy]=useState(false),[notice,setNotice]=useState<Notice>(null),[authMode,setAuthMode]=useState<"login"|"register"|"recovery">("login");
  const [health,setHealth]=useState("Comprobando servicio…"),[catalog,setCatalog]=useState<CatalogResponse|null>(null),[account,setAccount]=useState<any>(null);
