@@ -71,6 +71,13 @@ function setCookie(value: string): string {
   return `${COOKIE}=${value}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=2592000`;
 }
 const clearCookie=`${COOKIE}=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0`;
+async function withSession(response:Response,session:WebSession,env:Env):Promise<Response>{
+  const value=await seal(session,env);
+  const responseHeaders=new Headers(response.headers);
+  responseHeaders.set("set-cookie",`${COOKIE}=${value}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=2592000`);
+  return new Response(response.body,{status:response.status,statusText:response.statusText,headers:responseHeaders});
+}
+
 async function sb(env: Env, path: string, init: RequestInit={}, token?: string, service=false): Promise<Response> {
   const key=service?env.SUPABASE_SERVICE_ROLE_KEY:env.SUPABASE_ANON_KEY;
   return fetch(env.SUPABASE_URL.replace(/\/$/,"")+path,{
@@ -153,7 +160,7 @@ async function handle(request:Request,env:Env):Promise<Response>{
     return json(await result.json().catch(()=>({})),result.status);
   }
   if(path==="/api/auth/session"&&request.method==="GET"){
-    try {const auth=await current(request,env); if(!auth) return json({authenticated:false},200,{"set-cookie":clearCookie}); return json({authenticated:true,user:auth.user});}
+    try {const auth=await current(request,env); if(!auth) return json({authenticated:false},200,{"set-cookie":clearCookie}); return await withSession(json({authenticated:true,user:auth.user}),auth.session,env);}
     catch{return json({authenticated:false});}
   }
   if(path==="/api/auth/logout"&&request.method==="POST"){
@@ -174,29 +181,29 @@ async function handle(request:Request,env:Env):Promise<Response>{
     const manifestResponse=await sb(env,"/functions/v1/catalog-badge-manifest",{},undefined,true);
     if(!manifestResponse.ok) throw new Error("No se pudo obtener el manifiesto oficial de insignias.");
     const manifest=await manifestResponse.json();
-    return json({specialties,categories,prerequisites,accreditedIds:accreditations.map((x:any)=>x.specialty_id),badgeBaseUrl:env.SUPABASE_URL.replace(/\/$/,"")+"/storage/v1/object/public/specialty-badges/",manifest});
+    return await withSession(json({specialties,categories,prerequisites,accreditedIds:accreditations.map((x:any)=>x.specialty_id),badgeBaseUrl:env.SUPABASE_URL.replace(/\/$/,"")+"/storage/v1/object/public/specialty-badges/",manifest}),session,env);
   }
   if(path==="/api/profile/photo"&&["GET","POST","DELETE"].includes(request.method)){
     const response=await fetch(env.SUPABASE_URL.replace(/\/$/,"")+"/functions/v1/profile-photo"+url.search,{
       method:request.method,headers:{authorization:`Bearer ${session.accessToken}`,...(request.headers.get("content-type")?{"content-type":request.headers.get("content-type")!}:{})},
       body:request.method==="GET"?undefined:request.body
     });
-    return new Response(response.body,{status:response.status,headers:{...headers,"content-type":response.headers.get("content-type")??"application/json"}});
+    return await withSession(new Response(response.body,{status:response.status,headers:{...headers,"content-type":response.headers.get("content-type")??"application/json"}}),session,env);
   }
   if(path==="/api/account"&&request.method==="GET"){
     const rows=await sbJson(env,`/rest/v1/user_access?select=user_id,username,email,display_name,public_name,birth_date,country_code,phone_number,profile_photo_key,profile_photo_sha256,profile_photo_updated_at,status&user_id=eq.${encodeURIComponent(user.id)}&limit=1`,{},session.accessToken);
-    return json(rows?.[0]??null);
+    return await withSession(json(rows?.[0]??null),session,env);
   }
   if(path==="/api/requests"&&request.method==="GET"){
-    return json(await sbJson(env,`/rest/v1/specialty_requests?select=id,specialty_id,status,submitted_at,reviewed_at,review_note&order=submitted_at.desc`,{},session.accessToken));
+    return await withSession(json(await sbJson(env,`/rest/v1/specialty_requests?select=id,specialty_id,status,submitted_at,reviewed_at,review_note&order=submitted_at.desc`,{},session.accessToken)),session,env);
   }
   if(path==="/api/accreditations"&&request.method==="GET"){
-    return json(await sbJson(env,`/rest/v1/specialty_accreditations?select=id,specialty_id,accredited_at,revoked_at,revocation_reason&order=accredited_at.desc`,{},session.accessToken));
+    return await withSession(json(await sbJson(env,`/rest/v1/specialty_accreditations?select=id,specialty_id,accredited_at,revoked_at,revocation_reason&order=accredited_at.desc`,{},session.accessToken)),session,env);
   }
   if(path==="/api/rpc"&&request.method==="POST"){
     const p=await request.json() as any; const name=String(p.name??""); const args=p.args&&typeof p.args==="object"?p.args:{};
     if(!USER_RPCS.has(name)&&!(user.isAdmin&&ADMIN_RPCS.has(name))) return fail("not_found","Operación no permitida.",404);
-    return json(await rpc(env,name,args,session));
+    return await withSession(json(await rpc(env,name,args,session)),session,env);
   }
   return fail("not_found","El endpoint solicitado no existe.",404);
 }
