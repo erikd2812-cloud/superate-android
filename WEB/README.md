@@ -79,3 +79,11 @@ En Supabase → Authentication → URL Configuration, añade como Redirect URLs 
 - https://<host-worker>/auth/recovery
 
 Sustituye <host-worker> por el dominio exacto del Worker Web una vez publicado en el entorno de desarrollo. Esta allowlist no se ha cambiado desde la integración.
+
+## Operaciones administrativas que requieren migración pendiente
+
+El archivo WEB/database/pending-phase-2b-admin-operations.sql prepara tres RPC auditadas que no existen actualmente en Supabase:
+- admin_delete_notification: elimina el aviso y todas sus copias de destinatarios con la misma clave de deduplicación.
+- admin_assign_community_badge y admin_revoke_community_badge: asignan o retiran distinciones de usuarios.
+
+El archivo está versionado como pendiente y NO se ha aplicado. Mantiene las políticas RLS actuales, exige sesión de dispositivo activa y PRIMARY_ADMIN, y registra cada operación en private.admin_audit_log. Requiere autorización expresa y backup manual antes de aplicarlo.
