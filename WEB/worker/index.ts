@@ -1,4 +1,4 @@
-import type { ApiErrorCode, ApiErrorResponse, ApiHealthResponse, SessionResponse } from "../shared/contracts";
+import type { ApiErrorCode, ApiHealthResponse, SessionResponse } from "../shared/contracts";
 
 interface Env {
   SUPABASE_URL: string;
@@ -111,7 +111,7 @@ function requireSameOrigin(request:Request):boolean {
   return !origin || origin===new URL(request.url).origin;
 }
 async function login(request:Request,env:Env):Promise<Response>{
-  const payload=await request.json() as Promise<any>;
+  const payload=await request.json() as any;
   const response=await sb(env,"/functions/v1/username-login",{method:"POST",body:JSON.stringify({username:String(payload.username??""),password:String(payload.password??"")})});
   const result=await response.json().catch(()=>({}));
   if(!response.ok) return json(result,response.status);
@@ -119,7 +119,7 @@ async function login(request:Request,env:Env):Promise<Response>{
   if(!accessToken||!refreshToken) return fail("internal_error","El servicio de acceso devolvió una sesión incompleta.",502);
   const identity=await sb(env,"/auth/v1/user",{},accessToken);
   if(!identity.ok) return fail("unauthenticated","No se pudo verificar la identidad.",401);
-  const user=await identity.json<any>();
+  const user=await identity.json();
   const session:WebSession={accessToken,refreshToken,expiresAt:Math.floor(Date.now()/1000)+Number(result.expires_in??3600),userId:user.id,sessionId:crypto.randomUUID(),deviceId:crypto.randomUUID()};
   try {
     await rpc(env,"refresh_expired_own_suspension",{},session);
@@ -148,11 +148,11 @@ async function handle(request:Request,env:Env):Promise<Response>{
     return json(await result.json().catch(()=>({})),result.status);
   }
   if(path==="/api/auth/recovery"&&request.method==="POST"){
-    const p=await request.json<any>(); const result=await sb(env,"/functions/v1/username-recovery",{method:"POST",body:JSON.stringify({identifier:String(p.identifier??"")})});
+    const p=await request.json(); const result=await sb(env,"/functions/v1/username-recovery",{method:"POST",body:JSON.stringify({identifier:String(p.identifier??"")})});
     return json(await result.json().catch(()=>({})),result.status);
   }
   if(path==="/api/auth/session"&&request.method==="GET"){
-    try {const auth=await current(request,env); if(!auth) return json<SessionResponse>({authenticated:false},200,{"set-cookie":clearCookie}); return json({authenticated:true,user:auth.user});}
+    try {const auth=await current(request,env); if(!auth) return json({authenticated:false},200,{"set-cookie":clearCookie}); return json({authenticated:true,user:auth.user});}
     catch{return json<SessionResponse>({authenticated:false});}
   }
   if(path==="/api/auth/logout"&&request.method==="POST"){
@@ -190,7 +190,7 @@ async function handle(request:Request,env:Env):Promise<Response>{
     return json(await sbJson(env,`/rest/v1/specialty_accreditations?select=id,specialty_id,accredited_at,revoked_at,revocation_reason&order=accredited_at.desc`,{},session.accessToken));
   }
   if(path==="/api/rpc"&&request.method==="POST"){
-    const p=await request.json<any>(); const name=String(p.name??""); const args=p.args&&typeof p.args==="object"?p.args:{};
+    const p=await request.json() as any; const name=String(p.name??""); const args=p.args&&typeof p.args==="object"?p.args:{};
     if(!USER_RPCS.has(name)&&!(user.isAdmin&&ADMIN_RPCS.has(name))) return fail("not_found","Operación no permitida.",404);
     return json(await rpc(env,name,args,session));
   }
