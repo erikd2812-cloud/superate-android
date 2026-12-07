@@ -185,6 +185,19 @@ async function handle(request:Request,env:Env):Promise<Response>{
       return json(generic);
     }catch(error){console.error("Recovery request failed:",error);return json(generic);}
   }
+  if(path==="/api/auth/confirm"&&request.method==="POST"){
+    const p=await request.json() as any;const tokenHash=String(p.token_hash??"");
+    if(!tokenHash)return fail("invalid_request","El enlace de confirmación no es válido.",400);
+    const result=await sb(env,"/auth/v1/verify",{method:"POST",body:JSON.stringify({token_hash:tokenHash,type:"email"})});
+    if(!result.ok)return json(await result.json().catch(()=>({error:"No se pudo confirmar el correo."})),result.status);
+    return json({confirmed:true});
+  }
+  if(path==="/api/auth/password"&&request.method==="POST"){
+    const p=await request.json() as any;const token=String(p.access_token??""),password=String(p.password??"");
+    if(!token||password.length<8)return fail("invalid_request","El enlace o la nueva contraseña no son válidos.",400);
+    const result=await sb(env,"/auth/v1/user",{method:"PUT",body:JSON.stringify({password})},token);
+    return json(result.ok?{ok:true}:await result.json().catch(()=>({error:"No se pudo actualizar la contraseña."})),result.status);
+  }
   if(path==="/api/auth/session"&&request.method==="GET"){
     try {const auth=await current(request,env); if(!auth) return json({authenticated:false},200,{"set-cookie":clearCookie}); return await withSession(json({authenticated:true,user:auth.user}),auth.session,env);}
     catch{return json({authenticated:false},200,{"set-cookie":clearCookie});}
@@ -285,11 +298,4 @@ async function handle(request:Request,env:Env):Promise<Response>{
 export default { async fetch(request:Request,env:Env):Promise<Response>{
   try{return await handle(request,env);}
   catch(error){console.error("Supérate Web API:",error);return fail("internal_error","No se pudo completar la operación. Inténtalo de nuevo.",500);}
-}};  if(path==="/api/auth/confirm"&&request.method==="POST"){
-    const p=await request.json() as any;const tokenHash=String(p.token_hash??"");
-    if(!tokenHash)return fail("invalid_request","El enlace de confirmación no es válido.",400);
-    const result=await sb(env,"/auth/v1/verify",{method:"POST",body:JSON.stringify({token_hash:tokenHash,type:"email"})});
-    if(!result.ok)return json(await result.json().catch(()=>({error:"No se pudo confirmar el correo."})),result.status);
-    return json({confirmed:true});
-  }
-
+}};
