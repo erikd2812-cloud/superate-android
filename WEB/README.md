@@ -29,7 +29,7 @@ Aplicación Web independiente en ejecución y arquitectura, alojada dentro del r
 - `GET /api/health`: estado de disponibilidad y configuración del Worker.
 
 ### Usuario
-- `GET /api/catalog`: catálogo, categorías, prerrequisitos, acreditaciones y manifiesto firmado.
+- `GET /api/catalog`: catálogo, categorías, prerrequisitos, acreditaciones y manifiesto firmado.\n- `GET /api/badges/:filename`: proxy de insignias oficiales, con verificación SHA-256 en la Web.
 - `GET /api/requests`, `GET /api/accreditations`, `GET /api/account`.
 - `POST /api/rpc`: allowlist de RPC de usuario y RPC administrativas solo para `PRIMARY_ADMIN`.
 - `GET/POST/DELETE /api/profile/photo`: proxy autenticado a la Edge Function de fotografía.
@@ -42,7 +42,7 @@ Aplicación Web independiente en ejecución y arquitectura, alojada dentro del r
 
 ## Configuración obligatoria del Worker
 
-Los siguientes valores deben configurarse en **Cloudflare → Workers & Pages → superate-web → Settings → Variables and Secrets**. No los guardes en GitHub, en el navegador ni en archivos versionados.
+La URL y la publishable key del proyecto de desarrollo están declaradas como variables públicas en `wrangler.jsonc`. Las dos credenciales siguientes deben configurarse como **secrets** en Cloudflare → Workers & Pages → `superate-web` → Settings → Variables and Secrets. No las guardes en GitHub, en el navegador ni en archivos versionados.
 
 | Nombre | Tipo | Origen |
 |---|---|---|
@@ -51,9 +51,9 @@ Los siguientes valores deben configurarse en **Cloudflare → Workers & Pages �
 | `SUPABASE_SERVICE_ROLE_KEY` | Secret | Service-role key del mismo proyecto; nunca exponerla al cliente |
 | `SESSION_ENCRYPTION_KEY` | Secret | 32 bytes aleatorios codificados en Base64 |
 
-`SESSION_ENCRYPTION_KEY` debe ser una clave aleatoria Base64 que al decodificarse produzca exactamente 32 bytes. No reutilices contraseñas ni claves de otros proyectos. No compartas esta clave ni la service-role key en el chat.
+Genera `SESSION_ENCRYPTION_KEY` con `openssl rand -base64 32`; debe ser una clave aleatoria Base64 que al decodificarse produzca exactamente 32 bytes. No reutilices contraseñas ni claves de otros proyectos. No compartas esta clave ni la service-role key en el chat.
 
-Mientras falte cualquiera de estos cuatro valores, `/api/health` devuelve `needs_configuration` y las rutas de datos no se consideran operativas.
+Mientras falte cualquiera de los dos secrets, `/api/health` devuelve `needs_configuration` y las rutas de datos no se consideran operativas.
 
 ## Desarrollo y validación
 
