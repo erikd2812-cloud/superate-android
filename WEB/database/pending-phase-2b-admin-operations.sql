@@ -1,6 +1,5 @@
--- PENDING: this SQL has NOT been applied to Supabase.
--- Apply only after explicit authorization and after a manual database backup.
--- Adds the two admin workflows that do not exist in the current database API:
+-- Phase 2-B: administrative workflows missing from the current database API.
+-- Adds community distinction assignment/removal and global notification deletion.
 -- global notification deletion and community distinction assignment/removal.
 -- Existing RLS policies remain unchanged; each function requires the active
 -- browser/device session and the single PRIMARY_ADMIN account.
@@ -175,40 +174,28 @@ begin
     raise exception 'Notificación no encontrada.' using errcode = 'P0002';
   end if;
 
-  if v_notification.dedupe_key is null then
-    select jsonb_agg(jsonb_build_object(
-      'id', n.id, 'recipient_user_id', n.recipient_user_id,
-      'notification_type', n.notification_type, 'title', n.title,
-      'target_type', n.target_type, 'target_id', n.target_id
-    )) into v_before
-    from public.app_notifications n
-    where n.id = p_notification_id;
+  select jsonb_agg(jsonb_build_object(
+    'id', n.id, 'recipient_user_id', n.recipient_user_id,
+    'notification_type', n.notification_type, 'title', n.title,
+    'target_type', n.target_type, 'target_id', n.target_id
+  )) into v_before
+  from public.app_notifications n
+  where n.dedupe_key = v_notification.dedupe_key
+    and n.notification_type = v_notification.notification_type
+    and n.target_type is not distinct from v_notification.target_type
+    and n.target_id is not distinct from v_notification.target_id;
 
-    delete from public.app_notifications n where n.id = p_notification_id;
-  else
-    select jsonb_agg(jsonb_build_object(
-      'id', n.id, 'recipient_user_id', n.recipient_user_id,
-      'notification_type', n.notification_type, 'title', n.title,
-      'target_type', n.target_type, 'target_id', n.target_id
-    )) into v_before
-    from public.app_notifications n
-    where n.dedupe_key = v_notification.dedupe_key
-      and n.notification_type = v_notification.notification_type
-      and n.target_type = v_notification.target_type
-      and n.target_id = v_notification.target_id;
-
-    delete from public.app_notifications n
-    where n.dedupe_key = v_notification.dedupe_key
-      and n.notification_type = v_notification.notification_type
-      and n.target_type = v_notification.target_type
-      and n.target_id = v_notification.target_id;
-  end if;
+  delete from public.app_notifications n
+  where n.dedupe_key = v_notification.dedupe_key
+    and n.notification_type = v_notification.notification_type
+    and n.target_type is not distinct from v_notification.target_type
+    and n.target_id is not distinct from v_notification.target_id;
 
   get diagnostics v_deleted = row_count;
 
   perform private.write_admin_audit_event(
     v_actor,
-    null,
+    v_actor,
     'NOTIFICATION_DELETED_FOR_ALL',
     coalesce(v_before, '[]'::jsonb),
     jsonb_build_object('deleted_count', v_deleted, 'notification_type', v_notification.notification_type),
