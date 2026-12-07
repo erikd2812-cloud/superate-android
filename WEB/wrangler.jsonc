@@ -4,6 +4,10 @@
   "main": "./worker/index.ts",
   "compatibility_date": "2026-12-07",
   "upload_source_maps": true,
+  "vars": {
+    "SUPABASE_URL": "https://fhmnovnowavuzcieulkq.supabase.co",
+    "SUPABASE_ANON_KEY": "sb_publishable_SWbSu8YbHONXRCU09lgPtg_LsDGvdtK"
+  },
   "observability": {
     "enabled": true,
     "traces": { "enabled": true }
