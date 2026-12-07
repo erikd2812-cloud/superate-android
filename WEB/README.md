@@ -42,12 +42,12 @@ Aplicación Web independiente en estructura y ejecución, alojada dentro del rep
 
 ## Configuración del Worker
 
-SUPABASE_URL y SUPABASE_ANON_KEY (publishable key) ya están definidas como variables públicas en wrangler.jsonc. Solo faltan dos secrets, que deben añadirse en Cloudflare → Workers & Pages → superate-web → Settings → Variables and Secrets:
+SUPABASE_URL y SUPABASE_ANON_KEY (publishable key) ya están definidas como variables públicas en wrangler.jsonc. Solo faltan dos secrets, que deben añadirse en Cloudflare → Workers & Pages → superate-web-v2 → Settings → Variables and Secrets:
 
 | Nombre | Tipo | Origen |
 |---|---|---|
 | SUPABASE_SERVICE_ROLE_KEY | Secret | Service-role key del proyecto Supabase indicado. Nunca compartirla ni exponerla al cliente. |
-| SESSION_ENCRYPTION_KEY | Secret | Generar una clave aleatoria con openssl rand -base64 32. Debe decodificarse a exactamente 32 bytes. |
+| SESSION_ENCRYPTION_KEY | Secret | Generar una clave criptográficamente aleatoria de 32 bytes. Se acepta hexadecimal de 64 caracteres o base64url que decodifique a 32 bytes. |
 
 No guardar secrets en GitHub, el navegador ni archivos versionados. Mientras falte cualquiera de los dos, /api/health devuelve needs_configuration y la integración no se considera operativa.
 
@@ -68,7 +68,7 @@ Desde esta carpeta:
 - CI Web ejecuta TypeScript y build.
 - No se despliega a producción desde esta implementación.
 - La migración `phase_2b_admin_operations` está aplicada en el proyecto Supabase de desarrollo. No se modificaron políticas RLS, buckets ni Edge Functions.
-- La configuración de los dos secrets en Cloudflare y la validación integrada contra el Worker desplegado son acciones manuales pendientes.
+- Los dos secrets están configurados en el Worker independiente `superate-web-v2`. La validación integrada contra el Worker y la conexión de despliegue continuo con GitHub siguen pendientes.
 
 ## Protección del Worker de producción
 
