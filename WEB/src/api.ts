@@ -44,3 +44,5 @@ export async function getProfilePhoto():Promise<Blob>{
 }
 export function confirmEmail(token_hash:string):Promise<any>{return request("/api/auth/confirm",json("POST",{token_hash}));}
 export function updatePassword(access_token:string,password:string):Promise<any>{return request("/api/auth/password",json("POST",{access_token,password}));}
+
+export function getAdminUsers(status?:string):Promise<any[]>{return request("/api/admin/users"+(status?"?status="+encodeURIComponent(status):""));}
