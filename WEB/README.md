@@ -1,30 +1,59 @@
 # Supérate Web
 
-Aplicación web independiente en estructura y ejecución, alojada dentro del repositorio único `superate-android`.
+Aplicación Web independiente en ejecución y arquitectura, alojada dentro del repositorio único `superate-android`.
 
-## Aislamiento
+## Arquitectura
 
-- Todo el código Web vive en `WEB/`; no comparte módulos, recursos, dependencias ni configuración Gradle con la APK.
-- La aplicación Android permanece en `app/`; sus archivos y su funcionamiento no forman parte de esta implementación.
-- El navegador se comunica exclusivamente con la API del Cloudflare Worker. Los componentes visuales no consultan Supabase directamente.
-- El Worker será la única frontera de autenticación, autorización, validación y acceso a datos para todos los módulos Web.
+- Todo el código Web vive en `WEB/`. No se modifican módulos, recursos ni configuración Android.
+- React + TypeScript + Vite para la interfaz; Cloudflare Worker como única API.
+- El navegador solo consume rutas same-origin `/api/*`. No importa ni inicializa un cliente Supabase.
+- El Worker centraliza autenticación, sesiones de navegador, autorización, validación, consultas PostgREST, RPC, Storage privado y proxy Realtime.
+- Supabase del entorno de desarrollo: `fhmnovnowavuzcieulkq`. No se consulta ni modifica el proyecto histórico.
+- Las sesiones se guardan en cookie `HttpOnly; Secure; SameSite=Lax`, cifrada AES-GCM con una clave exclusiva del Worker. Los tokens Supabase nunca se guardan en localStorage ni se entregan al código de interfaz.
+- Cada sesión Web registra su propio `app_device_sessions` y valida el estado de cuenta, versión de autorización y revocación. No existe límite de sesiones.
+- El catálogo se consulta desde `specialties`, `specialty_categories` y `specialty_prerequisites`. La Web no consulta niveles.
+- Las insignias se sirven desde el bucket público oficial `specialty-badges`; la Web verifica la firma del manifiesto y el SHA-256 de cada archivo antes de mostrarlo.
+- Las fotografías se obtienen exclusivamente mediante la Edge Function `profile-photo`, que aplica autorización y almacenamiento privado.
+- Chat: RPC existentes y canal Realtime de `community_messages` / `community_message_reactions`, proxificado por el Worker para no exponer el JWT.
+- No se incluyen archivos multimedia en el chat.
 
-## Stack
+## Rutas implementadas
 
-- React + TypeScript + Vite.
-- Cloudflare Vite plugin y Wrangler para el Worker.
-- Contratos TypeScript compartidos entre cliente y Worker en `shared/contracts.ts`.
-- Cliente HTTP único en `src/api.ts`.
-- Lucide para iconografía.
+### Autenticación
+- `POST /api/auth/register`: alta de cuenta con nombre, usuario, correo y contraseña.
+- `POST /api/auth/login`: reutiliza `username-login`, registra la sesión de navegador y establece la cookie cifrada.
+- `GET /api/auth/session`: comprueba identidad, aprobación, sesión activa y versión de autorización.
+- `POST /api/auth/logout`: revoca la sesión de navegador y cierra la sesión Auth.
+- `POST /api/auth/recovery`: recuperación por usuario o correo, con límites de intentos y redirección Web.
+- `POST /api/auth/confirm` y `POST /api/auth/password`: confirmación de correo y actualización de contraseña.
+- `GET /api/health`: estado de disponibilidad y configuración del Worker.
 
-## Contrato API inicial
+### Usuario
+- `GET /api/catalog`: catálogo, categorías, prerrequisitos, acreditaciones y manifiesto firmado.
+- `GET /api/requests`, `GET /api/accreditations`, `GET /api/account`.
+- `POST /api/rpc`: allowlist de RPC de usuario y RPC administrativas solo para `PRIMARY_ADMIN`.
+- `GET/POST/DELETE /api/profile/photo`: proxy autenticado a la Edge Function de fotografía.
+- `GET /api/realtime`: proxy WebSocket autenticado; el Worker inyecta el JWT en el join Phoenix sin entregarlo al navegador.
 
-- `GET /api/health`: estado del servicio y fase de integración.
-- `GET /api/auth/session`: contrato de consulta de sesión; devuelve `authenticated: false` mientras la autenticación real no esté habilitada.
-- Las respuestas y errores están tipados en `shared/contracts.ts`.
-- Las pantallas deben llamar a `src/api.ts`; no crear clientes Supabase por módulo ni solicitudes directas desde componentes.
+### Administración
+- Directorio de cuentas y registros pendientes mediante `/api/admin/users` y RLS.
+- Revisión de registros, solicitudes, acreditaciones, perfiles, sesiones, chat, comunicados, informes, auditoría y reportes mediante RPC existentes.
+- Las autorizaciones administrativas se verifican también dentro de las funciones PostgreSQL. La interfaz no sustituye esas comprobaciones.
 
-La sesión de Fase 2-A es provisional y no autentica usuarios. La integración real de Supabase Auth, autorización y operaciones de datos corresponde a Fase 2-B.
+## Configuración obligatoria del Worker
+
+Los siguientes valores deben configurarse en **Cloudflare → Workers & Pages → superate-web → Settings → Variables and Secrets**. No los guardes en GitHub, en el navegador ni en archivos versionados.
+
+| Nombre | Tipo | Origen |
+|---|---|---|
+| `SUPABASE_URL` | Variable o secret | URL del proyecto de desarrollo Supabase |
+| `SUPABASE_ANON_KEY` | Variable o secret | Publishable/anon key del mismo proyecto |
+| `SUPABASE_SERVICE_ROLE_KEY` | Secret | Service-role key del mismo proyecto; nunca exponerla al cliente |
+| `SESSION_ENCRYPTION_KEY` | Secret | 32 bytes aleatorios codificados en Base64 |
+
+`SESSION_ENCRYPTION_KEY` debe ser una clave aleatoria Base64 que al decodificarse produzca exactamente 32 bytes. No reutilices contraseñas ni claves de otros proyectos. No compartas esta clave ni la service-role key en el chat.
+
+Mientras falte cualquiera de estos cuatro valores, `/api/health` devuelve `needs_configuration` y las rutas de datos no se consideran operativas.
 
 ## Desarrollo y validación
 
@@ -37,10 +66,12 @@ npm run check
 npm run build
 ```
 
-## Secretos y configuración
+Para desarrollo local, utiliza `.dev.vars` (excluido por `.gitignore`) con los mismos nombres. Nunca lo subas al repositorio.
 
-No se incluyen credenciales en el repositorio. Las variables y secretos de Supabase se configurarán en Cloudflare cuando comience la integración real de Fase 2-B. Las claves privadas o de servicio, si fueran necesarias, permanecerán exclusivamente en el entorno del Worker y nunca se enviarán al navegador.
+## Límites de despliegue
 
-## Estado de Fase 2-A
-
-Estructura física, navegación inicial, sistema visual, temas claro/oscuro, cliente API único, contratos compartidos y rutas base del Worker preparados. No hay conexión real a Supabase, autenticación real, operaciones de datos ni despliegue de producción en esta fase.
+- Los cambios de esta fase se guardan en `main`, dentro de `WEB/`.
+- El CI Web comprueba TypeScript y el build.
+- No se despliega a producción desde esta fase.
+- No se aplican migraciones, cambios de RLS, políticas de Storage ni modificaciones de Edge Functions.
+- La configuración de secretos en Cloudflare es una acción manual previa a la validación integrada contra el Worker desplegado.
