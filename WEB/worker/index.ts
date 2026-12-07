@@ -277,6 +277,23 @@ async function handle(request:Request,env:Env):Promise<Response>{
     if(!response.ok)return await withSession(json(photoResult,response.status),session,env);
     return await withSession(json({updated:true,deleted:request.method==="DELETE",updated_at:photoResult.updated_at??null},response.status),session,env);
   }
+  if(path==="/api/admin/notifications"&&request.method==="GET"){
+    if(!user.isAdmin)return fail("not_found","Recurso no disponible.",404);
+    const rows=await sbJson(env,"/rest/v1/app_notifications?select=id,recipient_user_id,notification_type,title,body,target_type,target_id,dedupe_key,created_at,read_at&order=created_at.desc&limit=500",{},undefined,true);
+    return await withSession(json(rows),session,env);
+  }
+  if(path==="/api/admin/community-badges"&&request.method==="GET"){
+    if(!user.isAdmin)return fail("not_found","Recurso no disponible.",404);
+    const [badges,assignments]=await Promise.all([
+      sbJson(env,"/rest/v1/community_badges?select=id,name,color&order=name.asc",{},session.accessToken),
+      sbJson(env,"/rest/v1/community_user_badges?select=user_id,badge_id,assigned_by,assigned_at&order=assigned_at.desc",{},session.accessToken)
+    ]);
+    return await withSession(json({badges,assignments}),session,env);
+  }
+  if(path==="/api/community-badges"&&request.method==="GET"){
+    const rows=await sbJson(env,`/rest/v1/community_user_badges?select=badge_id,assigned_at,community_badges(id,name,color)&user_id=eq.${encodeURIComponent(user.id)}&order=assigned_at.desc`,{},session.accessToken);
+    return await withSession(json(rows),session,env);
+  }
   if(path==="/api/admin/users"&&request.method==="GET"){
     if(!user.isAdmin)return fail("not_found","Recurso no disponible.",404);
     const status=url.searchParams.get("status");
