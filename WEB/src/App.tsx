@@ -67,7 +67,8 @@ export default function App(){
    if(section==="Notificaciones")setNotifications(await callRpc<any[]>("list_my_notifications",{p_limit:100,p_before:null}));
    if(session.isAdmin){
     const maps:Record<string,[string,Record<string,unknown>]>={"Registros":["admin_list_registration_history",{p_limit:250}],"Solicitudes":["admin_list_specialty_requests",{p_limit:250}],"Acreditaciones":["admin_list_accreditations",{p_limit:500}],"Sesiones":["admin_list_device_sessions",{p_limit:500}],"Informes":["admin_report_summary",{}],"Auditoría":["admin_list_audit_events",{p_limit:500}],"Reportes":["admin_list_feedback",{p_limit:250}],"Usuarios":["admin_list_registration_history",{p_limit:250}]};
-    if(section==="Acreditaciones"){const x=await getCatalog();if(!(await verifyManifest(x)))throw new Error("La firma del catálogo oficial de insignias no es válida.");setCatalog(x);}\n    if(section==="Registros")setAdminData(await getAdminUsers("pending"));
+    if(section==="Acreditaciones"){const x=await getCatalog();if(!(await verifyManifest(x)))throw new Error("La firma del catálogo oficial de insignias no es válida.");setCatalog(x);}
+    if(section==="Registros")setAdminData(await getAdminUsers("pending"));
     else if(section==="Usuarios")setAdminData(await getAdminUsers());
     else if(maps[section]&&section!=="Registros"&&section!=="Usuarios")setAdminData(await callRpc(maps[section][0],maps[section][1]));
    }
