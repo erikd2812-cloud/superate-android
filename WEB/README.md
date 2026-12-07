@@ -69,3 +69,13 @@ Desde esta carpeta:
 - No se despliega a producción desde esta implementación.
 - No se han aplicado migraciones ni cambios de RLS, Storage o Edge Functions.
 - La configuración de los dos secrets en Cloudflare y la validación integrada contra el Worker desplegado son acciones manuales pendientes.
+
+## Redirecciones de correo pendientes
+
+En Supabase → Authentication → URL Configuration, añade como Redirect URLs los callbacks locales y los del host Worker que se use para la Web:
+- http://localhost:5173/auth/confirm
+- http://localhost:5173/auth/recovery
+- https://<host-worker>/auth/confirm
+- https://<host-worker>/auth/recovery
+
+Sustituye <host-worker> por el dominio exacto del Worker Web una vez publicado en el entorno de desarrollo. Esta allowlist no se ha cambiado desde la integración.
