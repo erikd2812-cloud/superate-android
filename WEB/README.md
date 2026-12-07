@@ -82,8 +82,8 @@ Sustituye <host-worker> por el dominio exacto del Worker Web una vez publicado e
 
 ## Operaciones administrativas que requieren migración pendiente
 
-El archivo WEB/database/pending-phase-2b-admin-operations.sql prepara tres RPC auditadas que no existen actualmente en Supabase:
+El archivo WEB/database/migrations/20261207203336_phase_2b_admin_operations.sql prepara tres RPC auditadas que no existen actualmente en Supabase:
 - admin_delete_notification: elimina el aviso y todas sus copias de destinatarios con la misma clave de deduplicación.
 - admin_assign_community_badge y admin_revoke_community_badge: asignan o retiran distinciones de usuarios.
 
-El SQL corregido está versionado en `WEB/database/pending-phase-2b-admin-operations.sql` y ya se aplicó como migración `phase_2b_admin_operations`. Mantiene las políticas RLS actuales, exige sesión de dispositivo activa y PRIMARY_ADMIN, y registra cada operación en `private.admin_audit_log`.
+El SQL corregido está versionado en `WEB/database/migrations/20261207203336_phase_2b_admin_operations.sql` y ya se aplicó como migración `phase_2b_admin_operations`. Mantiene las políticas RLS actuales, exige sesión de dispositivo activa y PRIMARY_ADMIN, y registra cada operación en `private.admin_audit_log`.
