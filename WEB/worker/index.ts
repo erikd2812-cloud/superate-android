@@ -139,7 +139,7 @@ async function login(request:Request,env:Env):Promise<Response>{
     try{await sb(env,"/auth/v1/logout",{method:"POST"},accessToken);}catch{}
     return fail("unauthenticated",error instanceof Error?error.message:"No se pudo autorizar el navegador.",403);
   }
-  return json({authenticated:true},200,{"set-cookie":await seal(session,env)});
+  return json({authenticated:true},200,{"set-cookie":`${COOKIE}=${await seal(session,env)}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=2592000`});
 }
 async function handle(request:Request,env:Env):Promise<Response>{
   const url=new URL(request.url); const path=url.pathname;
