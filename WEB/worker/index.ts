@@ -4,7 +4,8 @@ interface Env {
   SUPABASE_URL: string;
   SUPABASE_ANON_KEY: string;
   SUPABASE_SERVICE_ROLE_KEY: string;
-  SESSION_ENCRYPTION_KEY: string;\n  ASSETS: { fetch(request:Request):Promise<Response> };
+  SESSION_ENCRYPTION_KEY: string;
+  ASSETS: { fetch(request:Request):Promise<Response> };
 }
 interface WebSession {
   accessToken: string; refreshToken: string; expiresAt: number;
