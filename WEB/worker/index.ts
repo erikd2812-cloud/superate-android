@@ -17,7 +17,8 @@ const ADMIN_RPCS = new Set([
   "admin_list_chat_messages","admin_list_device_sessions","admin_list_feedback",
   "admin_list_registration_history","admin_list_specialty_requests","admin_publish_announcement",
   "admin_report_summary","admin_revoke_accreditation","admin_revoke_device_session",
-  "admin_update_feedback","admin_update_user_profile","review_specialty_request",\n  "review_user_access","review_user_access_v2","set_user_access_status","set_user_access_status_v2","chat_set_message_flags","chat_set_restriction",
+  "admin_update_feedback","admin_update_user_profile","review_specialty_request",
+  "review_user_access","review_user_access_v2","set_user_access_status","set_user_access_status_v2","chat_set_message_flags","chat_set_restriction",
   "list_pending_specialty_requests"
 ]);
 const USER_RPCS = new Set([
