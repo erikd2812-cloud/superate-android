@@ -1,6 +1,6 @@
 {
   "$schema": "./node_modules/wrangler/config-schema.json",
-  "name": "superate-web",
+  "name": "superate-web-v2",
   "main": "./worker/index.ts",
   "compatibility_date": "2026-12-07",
   "upload_source_maps": true,
