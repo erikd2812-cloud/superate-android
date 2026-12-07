@@ -272,7 +272,10 @@ async function handle(request:Request,env:Env):Promise<Response>{
       method:request.method,headers:{authorization:`Bearer ${session.accessToken}`,...(request.headers.get("content-type")?{"content-type":request.headers.get("content-type")!}:{})},
       body:request.method==="GET"?undefined:request.body
     });
-    return await withSession(new Response(response.body,{status:response.status,headers:{...headers,"content-type":response.headers.get("content-type")??"application/json"}}),session,env);
+    if(request.method==="GET")return await withSession(new Response(response.body,{status:response.status,headers:{...headers,"content-type":response.headers.get("content-type")??"application/octet-stream"}}),session,env);
+    const photoResult=await response.json().catch(()=>({})) as any;
+    if(!response.ok)return await withSession(json(photoResult,response.status),session,env);
+    return await withSession(json({updated:true,deleted:request.method==="DELETE",updated_at:photoResult.updated_at??null},response.status),session,env);
   }
   if(path==="/api/admin/users"&&request.method==="GET"){
     if(!user.isAdmin)return fail("not_found","Recurso no disponible.",404);
