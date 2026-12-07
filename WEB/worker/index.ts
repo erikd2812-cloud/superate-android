@@ -4,7 +4,7 @@ interface Env {
   SUPABASE_URL: string;
   SUPABASE_ANON_KEY: string;
   SUPABASE_SERVICE_ROLE_KEY: string;
-  SESSION_ENCRYPTION_KEY: string;
+  SESSION_ENCRYPTION_KEY: string;\n  ASSETS: { fetch(request:Request):Promise<Response> };
 }
 interface WebSession {
   accessToken: string; refreshToken: string; expiresAt: number;
@@ -142,7 +142,7 @@ async function handle(request:Request,env:Env):Promise<Response>{
   if(path==="/api/health"&&request.method==="GET"){
     const h:ApiHealthResponse={service:"superate-web-api",status:env.SUPABASE_URL&&env.SUPABASE_ANON_KEY&&env.SUPABASE_SERVICE_ROLE_KEY&&env.SESSION_ENCRYPTION_KEY?"ready":"needs_configuration",phase:"2-B"}; return json(h);
   }
-  if(!path.startsWith("/api/")) return new Response("Not found",{status:404});
+  if(!path.startsWith("/api/")){const asset=await env.ASSETS.fetch(request);const assetHeaders=new Headers(asset.headers);assetHeaders.set("x-content-type-options","nosniff");assetHeaders.set("referrer-policy","strict-origin-when-cross-origin");return new Response(asset.body,{status:asset.status,statusText:asset.statusText,headers:assetHeaders});}
   if(!requireSameOrigin(request)) return fail("unauthenticated","Origen no permitido.",403);
   if(path==="/api/auth/login"&&request.method==="POST") return login(request,env);
   if(path==="/api/auth/register"&&request.method==="POST"){
