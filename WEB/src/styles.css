@@ -144,3 +144,9 @@ button{font:inherit;cursor:pointer}
 @media(max-width:900px){.catalog-grid{grid-template-columns:1fr}}
 @media(max-width:600px){.auth-card{padding:25px 21px}.toolbar{flex-direction:column}.toolbar select{width:100%}.specialty-card{align-items:flex-start;flex-wrap:wrap}.specialty-action{margin-left:64px}.data-row,.admin-row{align-items:flex-start;flex-direction:column}.row-actions{flex-wrap:wrap}.readonly-grid{grid-template-columns:1fr 1fr}.sticky-action{bottom:8px}.chat-message{max-width:95%}}
 .specialty-data-main{display:flex;align-items:center;gap:12px;min-width:0}.specialty-data-main>div:last-child{display:grid;gap:5px;min-width:0}
+
+.community-badge-list{display:grid;gap:9px;padding:14px 0;border-bottom:1px solid var(--line)}
+.community-badge-list>strong{font-size:12px}.community-badge-list>div{display:flex;gap:8px;flex-wrap:wrap}
+.community-badge{display:inline-flex;align-items:center;border:1px solid var(--gold);border-radius:20px;padding:6px 11px;font-size:10px;font-weight:600;color:var(--text);background:var(--surface-soft)}
+.admin-accredit-form{display:flex;align-items:end;gap:12px;flex-wrap:wrap;margin-bottom:16px}
+.admin-accredit-form label{flex:1;min-width:180px}
