@@ -46,3 +46,7 @@ export function confirmEmail(token_hash:string):Promise<any>{return request("/ap
 export function updatePassword(access_token:string,password:string):Promise<any>{return request("/api/auth/password",json("POST",{access_token,password}));}
 
 export function getAdminUsers(status?:string):Promise<any[]>{return request("/api/admin/users"+(status?"?status="+encodeURIComponent(status):""));}
+
+export function getAdminNotifications():Promise<any[]>{return request("/api/admin/notifications");}
+export function getAdminCommunityBadges():Promise<{badges:any[];assignments:any[]}>{return request("/api/admin/community-badges");}
+export function getMyCommunityBadges():Promise<any[]>{return request("/api/community-badges");}
