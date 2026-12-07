@@ -70,7 +70,7 @@ export default function App(){
     if(section==="Acreditaciones"){const x=await getCatalog();if(!(await verifyManifest(x)))throw new Error("La firma del catálogo oficial de insignias no es válida.");setCatalog(x);}
     if(section==="Registros")setAdminData(await getAdminUsers("pending"));
     else if(section==="Usuarios")setAdminData(await getAdminUsers());
-    else if(maps[section]&&section!=="Registros"&&section!=="Usuarios")setAdminData(await callRpc(maps[section][0],maps[section][1]));
+    else if(maps[section])setAdminData(await callRpc(maps[section][0],maps[section][1]));
    }
   }catch(e){flash("error",err(e));}finally{setBusy(false);}
  },[session,section]);
