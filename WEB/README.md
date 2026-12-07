@@ -70,6 +70,10 @@ Desde esta carpeta:
 - La migración `phase_2b_admin_operations` está aplicada en el proyecto Supabase de desarrollo. No se modificaron políticas RLS, buckets ni Edge Functions.
 - La configuración de los dos secrets en Cloudflare y la validación integrada contra el Worker desplegado son acciones manuales pendientes.
 
+## Protección del Worker de producción
+
+El Worker Cloudflare existente `superate-web` está desplegado con el sitio estable Supérate Web 2.0.0.700 y mantiene el 100 % del tráfico. La nueva implementación de `WEB/` no debe publicarse sobre ese Worker durante el desarrollo: hacerlo sustituiría el sitio estable. El corte de producción queda reservado para la autorización expresa y la validación final.
+
 ## Redirecciones de correo pendientes
 
 En Supabase → Authentication → URL Configuration, añade como Redirect URLs los callbacks locales y los del host Worker que se use para la Web:
