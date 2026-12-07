@@ -156,8 +156,33 @@ async function handle(request:Request,env:Env):Promise<Response>{
     return json(await result.json().catch(()=>({})),result.status);
   }
   if(path==="/api/auth/recovery"&&request.method==="POST"){
-    const p=await request.json(); const result=await sb(env,"/functions/v1/username-recovery",{method:"POST",body:JSON.stringify({identifier:String(p.identifier??"")})});
-    return json(await result.json().catch(()=>({})),result.status);
+    const p=await request.json() as any;const identifier=String(p.identifier??"").trim().toLowerCase();
+    const generic={message:"Si la cuenta existe y está habilitada, recibirás instrucciones para recuperar el acceso."};
+    if(identifier.length<3||identifier.length>254)return json(generic);
+    const ip=request.headers.get("cf-connecting-ip")??request.headers.get("x-forwarded-for")?.split(",")[0]?.trim()??"unknown";
+    const hash=async(value:string)=>{const digest=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(value));return Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,"0")).join("");};
+    try{
+      const [ipHash,idHash]=await Promise.all([hash("username-recovery-ip:"+ip.trim().toLowerCase()),hash("username-recovery-identifier:"+identifier)]);
+      const limits=await Promise.all([
+        sbJson(env,"/rest/v1/rpc/consume_auth_rate_limit",{method:"POST",body:JSON.stringify({p_scope:"username-recovery-ip",p_key_hash:ipHash,p_max_attempts:5,p_window_seconds:60})},undefined,true),
+        sbJson(env,"/rest/v1/rpc/consume_auth_rate_limit",{method:"POST",body:JSON.stringify({p_scope:"username-recovery-identifier",p_key_hash:idHash,p_max_attempts:3,p_window_seconds:60})},undefined,true)
+      ]);
+      if(limits.some(x=>x!==true))return json(generic);
+      let lookup:string;
+      if(identifier.includes("@")){
+        if(!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(identifier))return json(generic);
+        lookup=`/rest/v1/user_access?select=email,status&email=eq.${encodeURIComponent(identifier)}&limit=1`;
+      }else{
+        if(!/^[a-z0-9_]{3,20}$/.test(identifier))return json(generic);
+        lookup=`/rest/v1/user_access?select=email,status&username=eq.${encodeURIComponent(identifier)}&limit=1`;
+      }
+      const rows=await sbJson(env,lookup,{},undefined,true);const account=rows?.[0];
+      if(account?.email&&account.status==="approved"){
+        const redirect=encodeURIComponent(new URL("/auth/recovery",url.origin).toString());
+        await sb(env,`/auth/v1/recover?redirect_to=${redirect}`,{method:"POST",body:JSON.stringify({email:account.email})});
+      }
+      return json(generic);
+    }catch(error){console.error("Recovery request failed:",error);return json(generic);}
   }
   if(path==="/api/auth/session"&&request.method==="GET"){
     try {const auth=await current(request,env); if(!auth) return json({authenticated:false},200,{"set-cookie":clearCookie}); return await withSession(json({authenticated:true,user:auth.user}),auth.session,env);}
@@ -259,4 +284,11 @@ async function handle(request:Request,env:Env):Promise<Response>{
 export default { async fetch(request:Request,env:Env):Promise<Response>{
   try{return await handle(request,env);}
   catch(error){console.error("Supérate Web API:",error);return fail("internal_error","No se pudo completar la operación. Inténtalo de nuevo.",500);}
-}};
+}};  if(path==="/api/auth/confirm"&&request.method==="POST"){
+    const p=await request.json() as any;const tokenHash=String(p.token_hash??"");
+    if(!tokenHash)return fail("invalid_request","El enlace de confirmación no es válido.",400);
+    const result=await sb(env,"/auth/v1/verify",{method:"POST",body:JSON.stringify({token_hash:tokenHash,type:"email"})});
+    if(!result.ok)return json(await result.json().catch(()=>({error:"No se pudo confirmar el correo."})),result.status);
+    return json({confirmed:true});
+  }
+
