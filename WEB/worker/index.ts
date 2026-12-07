@@ -206,8 +206,8 @@ async function handle(request:Request,env:Env):Promise<Response>{
 
   if(path.startsWith("/api/badges/")&&request.method==="GET"){
     const filename=decodeURIComponent(path.slice("/api/badges/".length));
-    if(!/^[A-Z]{2}[0-9]{3}\\.jpg$/.test(filename))return fail("not_found","Insignia no encontrada.",404);
-    const badge=await fetch(env.SUPABASE_URL.replace(/\\/$/,"")+"/storage/v1/object/public/specialty-badges/"+filename);
+    if(!/^[A-Z]{2}[0-9]{3}\.jpg$/.test(filename))return fail("not_found","Insignia no encontrada.",404);
+    const badge=await fetch(env.SUPABASE_URL.replace(/\/$/,"")+"/storage/v1/object/public/specialty-badges/"+filename);
     if(!badge.ok)return fail("not_found","Insignia no encontrada.",404);
     return await withSession(new Response(badge.body,{status:200,headers:{"content-type":"image/jpeg","cache-control":"private, max-age=3600","x-content-type-options":"nosniff"}}),session,env);
   }
