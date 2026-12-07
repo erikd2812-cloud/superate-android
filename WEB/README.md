@@ -20,7 +20,7 @@ Aplicación web independiente en estructura y ejecución, alojada dentro del rep
 ## Contrato API inicial
 
 - `GET /api/health`: estado del servicio y fase de integración.
-- `GET /api/auth/session`: contrato de consulta de sesión.
+- `GET /api/auth/session`: contrato de consulta de sesión; devuelve `authenticated: false` mientras la autenticación real no esté habilitada.
 - Las respuestas y errores están tipados en `shared/contracts.ts`.
 - Las pantallas deben llamar a `src/api.ts`; no crear clientes Supabase por módulo ni solicitudes directas desde componentes.
 
