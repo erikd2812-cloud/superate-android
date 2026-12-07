@@ -170,7 +170,7 @@ async function handle(request:Request,env:Env):Promise<Response>{
       if(limits.some(x=>x!==true))return json(generic);
       let lookup:string;
       if(identifier.includes("@")){
-        if(!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(identifier))return json(generic);
+        if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(identifier))return json(generic);
         lookup=`/rest/v1/user_access?select=email,status&email=eq.${encodeURIComponent(identifier)}&limit=1`;
       }else{
         if(!/^[a-z0-9_]{3,20}$/.test(identifier))return json(generic);
