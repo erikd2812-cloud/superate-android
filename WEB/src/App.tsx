@@ -71,7 +71,20 @@ export default function App(){
   }catch(e){flash("error",err(e));}finally{setBusy(false);}
  },[session,section]);
  useEffect(()=>{void loadSection();},[loadSection]);
- useEffect(()=>{if(!session||section!=="Comunidad")return;const timer=window.setInterval(async()=>{try{const x=await callRpc<any>(session.isAdmin?"admin_list_chat_messages":"chat_list_messages",session.isAdmin?{p_limit:60}:{p_before_id:null,p_limit:60});setMessages(arr(x?.messages??x).reverse());}catch{/* temporary network failure; the next refresh retries */}},5000);return()=>window.clearInterval(timer);},[session,section]);
+ useEffect(()=>{
+  if(!session||section!=="Comunidad")return;
+  let fallback:number|undefined;let heartbeat:number|undefined;let socket:WebSocket|undefined;let closed=false;
+  const refresh=async()=>{try{const x=await callRpc<any>(session.isAdmin?"admin_list_chat_messages":"chat_list_messages",session.isAdmin?{p_limit:60}:{p_before_id:null,p_limit:60});setMessages(arr(x?.messages??x).reverse());}catch{/* retry on next poll */}};
+  const poll=()=>{if(fallback===undefined)fallback=window.setInterval(()=>void refresh(),5000);};
+  try{
+   const scheme=location.protocol==="https:"?"wss:":"ws:";
+   socket=new WebSocket(scheme+"//"+location.host+"/api/realtime");
+   socket.onopen=()=>{socket?.send(JSON.stringify(["1","1","realtime:public:community_messages","phx_join",{config:{broadcast:{ack:false,self:false},presence:{key:""},postgres_changes:[{event:"*",schema:"public",table:"community_messages"},{event:"*",schema:"public",table:"community_message_reactions"}]},access_token:""}]));heartbeat=window.setInterval(()=>{if(socket?.readyState===WebSocket.OPEN)socket.send(JSON.stringify(["1","2","phoenix","heartbeat",{}]));},30000);};
+   socket.onmessage=event=>{try{const frame=JSON.parse(String(event.data));if(Array.isArray(frame)&&frame[3]==="postgres_changes")void refresh();}catch{}};
+   socket.onerror=()=>poll();socket.onclose=()=>{if(!closed)poll();};
+  }catch{poll();}
+  return()=>{closed=true;if(fallback!==undefined)window.clearInterval(fallback);if(heartbeat!==undefined)window.clearInterval(heartbeat);socket?.close();};
+ },[session,section]);
 
  const prerequisites=useMemo(()=>{const m=new Map<number,number[]>();for(const p of catalog?.prerequisites??[])m.set(p.specialty_id,[...(m.get(p.specialty_id)??[]),p.prerequisite_specialty_id]);return m;},[catalog]);
  const accredited=new Set((catalog?.accreditedIds??[]).map(Number));
