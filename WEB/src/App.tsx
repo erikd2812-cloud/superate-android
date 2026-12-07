@@ -1,125 +1,118 @@
-import { useState } from "react";
-import {
-  Award, Bell, BookOpen, ChevronDown, CircleHelp, ClipboardList,
-  Home, Menu, Moon, Search, Settings, ShieldCheck,
-  Sun, Users, X
-} from "lucide-react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { Award, Bell, BookOpen, ChevronDown, CircleHelp, ClipboardList, Home, LogOut, Menu, Moon, Search, Settings, ShieldCheck, Sun, Users, X, MessageCircle, BarChart3, ScrollText, UserCheck, Send, RefreshCw } from "lucide-react";
+import { callRpc, confirmEmail, deleteProfilePhoto, getAccount, getApiHealth, getCatalog, getCurrentSession, getMyAccreditations, getMyRequests, login, logout, recover, register, updatePassword, uploadProfilePhoto } from "./api";
+import type { CatalogResponse, SessionUser } from "../shared/contracts";
 
-type Section = "Inicio" | "Catálogo" | "Mis solicitudes" | "Mi progreso" | "Comunidad" | "Notificaciones" | "Mi cuenta";
+type Section = "Inicio"|"Catálogo"|"Mis solicitudes"|"Mi progreso"|"Comunidad"|"Notificaciones"|"Mi cuenta"|"Registros"|"Solicitudes"|"Acreditaciones"|"Usuarios"|"Sesiones"|"Comunicados"|"Informes"|"Auditoría"|"Reportes";
+type Notice = {kind:"error"|"success";text:string}|null;
+const userNav:any[]=[["Inicio",Home],["Catálogo",BookOpen],["Mis solicitudes",ClipboardList],["Mi progreso",Award],["Comunidad",Users],["Notificaciones",Bell],["Mi cuenta",Settings]];
+const adminNav:any[]=[["Inicio",Home],["Registros",UserCheck],["Solicitudes",ClipboardList],["Acreditaciones",Award],["Usuarios",Users],["Sesiones",ShieldCheck],["Comunidad",MessageCircle],["Comunicados",Send],["Notificaciones",Bell],["Informes",BarChart3],["Auditoría",ScrollText],["Reportes",ClipboardList],["Mi cuenta",Settings]];
+const arr=(v:any):any[]=>Array.isArray(v)?v:Array.isArray(v?.data)?v.data:[];
+const date=(v:any)=>v?new Date(v).toLocaleString("es-ES",{dateStyle:"medium",timeStyle:"short"}):"—";
+const err=(e:any)=>e?.message??"No se pudo completar la operación.";
 
-const navigation: { label: Section; icon: typeof Home }[] = [
-  { label: "Inicio", icon: Home },
-  { label: "Catálogo", icon: BookOpen },
-  { label: "Mis solicitudes", icon: ClipboardList },
-  { label: "Mi progreso", icon: Award },
-  { label: "Comunidad", icon: Users },
-  { label: "Notificaciones", icon: Bell },
-  { label: "Mi cuenta", icon: Settings }
-];
+export default function App(){
+ const [session,setSession]=useState<SessionUser|null>(null),[section,setSection]=useState<Section>("Inicio"),[theme,setTheme]=useState<"light"|"dark">("light");
+ const [mobile,setMobile]=useState(false),[busy,setBusy]=useState(false),[notice,setNotice]=useState<Notice>(null),[authMode,setAuthMode]=useState<"login"|"register"|"recovery">("login");
+ const [health,setHealth]=useState("Comprobando servicio…"),[catalog,setCatalog]=useState<CatalogResponse|null>(null),[account,setAccount]=useState<any>(null);
+ const [requests,setRequests]=useState<any[]>([]),[accreditations,setAccreditations]=useState<any[]>([]),[adminData,setAdminData]=useState<any>(null);
+ const [search,setSearch]=useState(""),[category,setCategory]=useState("all"),[selected,setSelected]=useState<number[]>([]);
+ const [messages,setMessages]=useState<any[]>([]),[notifications,setNotifications]=useState<any[]>([]),[chatText,setChatText]=useState("");
+ const [form,setForm]=useState({username:"",password:"",fullName:"",email:"",identifier:""}),[publicName,setPublicName]=useState("");
+ const [announcement,setAnnouncement]=useState(""),[photoVersion,setPhotoVersion]=useState(0),[feedback,setFeedback]=useState({category:"bug",subject:"",body:""}),[notes,setNotes]=useState<Record<string,string>>({});
+ const nav=session?.isAdmin?adminNav:userNav;
+ const flash=(kind:"error"|"success",text:string)=>setNotice({kind,text});
+ const setField=(key:keyof typeof form,value:string)=>setForm(old=>({...old,[key]:value}));
+ const loadSession=useCallback(async()=>{try{const s=await getCurrentSession();setSession(s.authenticated?s.user:null);}catch{setSession(null);}},[]);
+ useEffect(()=>{void loadSession();void getApiHealth().then(h=>setHealth(h.status==="ready"?"Servicio conectado":"Worker pendiente de configuración")).catch(()=>setHealth("Servicio no disponible"));},[loadSession]);
 
-export default function App() {
-  const [section, setSection] = useState<Section>("Inicio");
-  const [theme, setTheme] = useState<"light" | "dark">("light");
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+ const loadSection=useCallback(async()=>{
+  if(!session)return;setBusy(true);setNotice(null);
+  try{
+   if(section==="Inicio"||section==="Catálogo")setCatalog(await getCatalog());
+   if(section==="Mis solicitudes")setRequests(await getMyRequests());
+   if(section==="Mi progreso"){const x=await Promise.all([getCatalog(),getMyAccreditations()]);setCatalog(x[0]);setAccreditations(x[1]);}
+   if(section==="Mi cuenta"){const a=await getAccount();setAccount(a);setPublicName(a?.public_name??a?.display_name??"");}
+   if(section==="Comunidad"){const x=await callRpc<any>("chat_list_messages",{p_before_id:null,p_limit:60});setMessages(arr(x?.messages).reverse());await callRpc("chat_mark_read");}
+   if(section==="Notificaciones")setNotifications(await callRpc<any[]>("list_my_notifications",{p_limit:100,p_before:null}));
+   if(session.isAdmin){
+    const maps:Record<string,[string,Record<string,unknown>]>={"Registros":["admin_list_registration_history",{p_limit:250}],"Solicitudes":["admin_list_specialty_requests",{p_limit:250}],"Acreditaciones":["admin_list_accreditations",{p_limit:500}],"Sesiones":["admin_list_device_sessions",{p_limit:500}],"Informes":["admin_report_summary",{}],"Auditoría":["admin_list_audit_events",{p_limit:500}],"Reportes":["admin_list_feedback",{p_limit:250}],"Usuarios":["admin_list_registration_history",{p_limit:250}]};
+    if(maps[section])setAdminData(await callRpc(maps[section][0],maps[section][1]));
+   }
+  }catch(e){flash("error",err(e));}finally{setBusy(false);}
+ },[session,section]);
+ useEffect(()=>{void loadSection();},[loadSection]);
 
-  const selectSection = (next: Section) => {
-    setSection(next);
-    setMobileMenuOpen(false);
-  };
+ const prerequisites=useMemo(()=>{const m=new Map<number,number[]>();for(const p of catalog?.prerequisites??[])m.set(p.specialty_id,[...(m.get(p.specialty_id)??[]),p.prerequisite_specialty_id]);return m;},[catalog]);
+ const accredited=new Set((catalog?.accreditedIds??[]).map(Number));
+ const visible=(catalog?.specialties??[]).filter(s=>(category==="all"||String(s.category_id)===category)&&(s.name+" "+(s.code??"")).toLowerCase().includes(search.toLowerCase()));
+ const ready=(s:any)=>!accredited.has(Number(s.id))&&(prerequisites.get(Number(s.id))??[]).every(id=>accredited.has(id));
+ const change=(s:Section)=>{setSection(s);setMobile(false);setNotice(null);};
 
-  return (
-    <div className={`app-shell theme-${theme}`}>
-      <aside className={`sidebar ${mobileMenuOpen ? "sidebar-open" : ""}`}>
-        <div className="brand-lockup">
-          <div className="brand-mark">S</div>
-          <div>
-            <div className="brand-name">Supérate</div>
-            <div className="brand-tagline">El límite está en seguir creciendo</div>
-          </div>
-          <button className="icon-button mobile-close" aria-label="Cerrar menú" onClick={() => setMobileMenuOpen(false)}><X size={19} /></button>
-        </div>
+ const authSubmit=async(e:React.FormEvent)=>{e.preventDefault();setBusy(true);setNotice(null);try{
+  if(authMode==="login"){await login(form.username,form.password);await loadSession();setSection("Inicio");flash("success","Sesión iniciada.");}
+  if(authMode==="register"){const r:any=await register(form.fullName,form.username,form.email,form.password);flash("success",r?.message??"Registro recibido. Confirma tu correo y espera la aprobación administrativa.");setAuthMode("login");}
+  if(authMode==="recovery"){const r=await recover(form.identifier);flash("success",r.message);}
+ }catch(e){flash("error",err(e));}finally{setBusy(false);}};
+ const doLogout=async()=>{setBusy(true);try{await logout();setSession(null);setSection("Inicio");flash("success","Sesión cerrada.");}catch(e){flash("error",err(e));}finally{setBusy(false);}};
+ const rpc=async(name:string,args:any={},success?:string)=>{setBusy(true);try{await callRpc(name,args);if(success)flash("success",success);await loadSection();}catch(e){flash("error",err(e));}finally{setBusy(false);}};
+ const authRedirect=async()=>{const params=new URLSearchParams(location.search),hash=new URLSearchParams(location.hash.replace(/^#/,""));
+  if(location.pathname==="/auth/confirm"&&params.get("token_hash")){try{await confirmEmail(params.get("token_hash")!);flash("success","Correo confirmado. Tu registro queda pendiente de aprobación.");history.replaceState(null,"","/");}catch(e){flash("error",err(e));}}
+  if(location.pathname==="/auth/recovery"&&hash.get("access_token")){const pw=prompt("Introduce tu nueva contraseña (mínimo 8 caracteres):");if(pw){try{await updatePassword(hash.get("access_token")!,pw);flash("success","Contraseña actualizada. Ya puedes iniciar sesión.");history.replaceState(null,"","/");}catch(e){flash("error",err(e));}}}
+ };
+ useEffect(()=>{void authRedirect();},[]);
 
-        <div className="workspace-label">MENÚ PRINCIPAL</div>
-        <nav className="main-nav" aria-label="Navegación principal">
-          {navigation.map(({ label, icon: Icon }) => (
-            <button key={label} className={`nav-item ${section === label ? "active" : ""}`} onClick={() => selectSection(label)}>
-              <Icon size={19} strokeWidth={1.8} />
-              <span>{label}</span>
-              {label === "Notificaciones" && <span className="nav-dot" />}
-            </button>
-          ))}
-        </nav>
+ if(!session)return <div className={"auth-shell theme-"+theme}>
+  <div className="auth-brand"><div className="brand-mark">S</div><div><strong>Supérate</strong><small>El límite está en seguir creciendo</small></div></div>
+  <div className="auth-card"><div className="eyebrow">TU ESPACIO DE CRECIMIENTO</div><h1>{authMode==="login"?"Iniciar sesión":authMode==="register"?"Crear una cuenta":"Recuperar acceso"}</h1>
+   <p className="auth-intro">{authMode==="login"?"Accede a tu espacio de aprendizaje y acreditación.":authMode==="register"?"Tu cuenta requiere confirmación de correo y aprobación administrativa.":"Indica tu usuario o correo para recibir instrucciones."}</p>
+   <form className="stack-form" onSubmit={authSubmit}>
+    {authMode==="register"&&<><label>Nombre completo<input required value={form.fullName} onChange={e=>setField("fullName",e.target.value)}/></label><label>Correo electrónico<input type="email" required value={form.email} onChange={e=>setField("email",e.target.value)}/></label></>}
+    {authMode==="login"&&<label>Nombre de usuario<input autoComplete="username" required value={form.username} onChange={e=>setField("username",e.target.value)}/></label>}
+    {authMode==="register"&&<label>Nombre de usuario<input required minLength={3} maxLength={20} value={form.username} onChange={e=>setField("username",e.target.value)}/></label>}
+    {authMode==="recovery"&&<label>Usuario o correo<input required value={form.identifier} onChange={e=>setField("identifier",e.target.value)}/></label>}
+    {authMode!=="recovery"&&<label>Contraseña<input type="password" required minLength={authMode==="register"?8:1} value={form.password} onChange={e=>setField("password",e.target.value)}/></label>}
+    <button className="primary-button wide" disabled={busy}>{busy?"Procesando…":authMode==="login"?"Entrar":authMode==="register"?"Crear cuenta":"Enviar instrucciones"}</button>
+   </form>
+   <div className="auth-links">{authMode!=="login"&&<button onClick={()=>setAuthMode("login")}>Iniciar sesión</button>}{authMode!=="register"&&<button onClick={()=>setAuthMode("register")}>Crear cuenta</button>}{authMode==="login"&&<button onClick={()=>setAuthMode("recovery")}>¿Olvidaste tu contraseña?</button>}</div>
+   {notice&&<div className={"notice "+notice.kind}>{notice.text}</div>}<div className="service-status">{health}</div>
+  </div>
+ </div>;
 
-        <div className="sidebar-bottom">
-          <button className="nav-item muted"><CircleHelp size={19} /><span>Ayuda y soporte</span></button>
-          <div className="sidebar-divider" />
-          <div className="account-mini">
-            <div className="avatar">ED</div>
-            <div className="account-copy"><strong>Cuenta</strong><span>Sesión no iniciada</span></div>
-            <ChevronDown size={16} />
-          </div>
-        </div>
-      </aside>
-
-      {mobileMenuOpen && <button className="mobile-scrim" aria-label="Cerrar menú" onClick={() => setMobileMenuOpen(false)} />}
-
-      <main className="main-area">
-        <header className="topbar">
-          <div className="topbar-left">
-            <button className="icon-button mobile-menu" aria-label="Abrir menú" onClick={() => setMobileMenuOpen(true)}><Menu size={21} /></button>
-            <div className="breadcrumb"><span>Supérate</span><span className="crumb-separator">/</span><strong>{section}</strong></div>
-          </div>
-          <div className="topbar-actions">
-            <button className="icon-button search-button" aria-label="Buscar"><Search size={19} /></button>
-            <button className="icon-button theme-toggle" aria-label="Cambiar tema" onClick={() => setTheme(theme === "light" ? "dark" : "light")}>
-              {theme === "light" ? <Moon size={19} /> : <Sun size={19} />}
-            </button>
-            <div className="topbar-divider" />
-            <button className="profile-trigger"><span className="avatar small">ED</span><span className="profile-name">Mi cuenta</span><ChevronDown size={15} /></button>
-          </div>
-        </header>
-
-        <section className="page-content">
-          {section === "Inicio" ? (
-            <>
-              <div className="welcome-row">
-                <div>
-                  <div className="eyebrow">TU ESPACIO DE CRECIMIENTO</div>
-                  <h1>Bienvenido a <span>Supérate</span></h1>
-                  <p className="page-subtitle">Tu camino de aprendizaje y acreditación comienza aquí.</p>
-                </div>
-                <div className="welcome-emblem"><Award size={31} strokeWidth={1.35} /></div>
-              </div>
-              <div className="hero-panel">
-                <div className="hero-content">
-                  <div className="hero-kicker"><ShieldCheck size={15} /> CRECIMIENTO CONTINUO</div>
-                  <h2>El límite está en<br /><em>seguir creciendo.</em></h2>
-                  <p>Explora especialidades, presenta solicitudes y lleva el seguimiento de tu progreso.</p>
-                  <button className="primary-button" onClick={() => selectSection("Catálogo")}>Explorar catálogo <span>→</span></button>
-                </div>
-                <div className="hero-orbit orbit-one" />
-                <div className="hero-orbit orbit-two" />
-                <div className="hero-seal"><Award size={52} strokeWidth={1.1} /><span>SUPÉRATE</span></div>
-              </div>
-              <div className="section-heading"><div><h2>Tu espacio personal</h2><p>Accesos principales de la plataforma</p></div></div>
-              <div className="quick-grid">
-                <button className="quick-card" onClick={() => selectSection("Catálogo")}><span className="quick-icon red"><BookOpen size={20} /></span><strong>Catálogo</strong><span>Explora las especialidades disponibles</span><b>→</b></button>
-                <button className="quick-card" onClick={() => selectSection("Mis solicitudes")}><span className="quick-icon gold"><ClipboardList size={20} /></span><strong>Mis solicitudes</strong><span>Consulta y gestiona tus solicitudes</span><b>→</b></button>
-                <button className="quick-card" onClick={() => selectSection("Mi progreso")}><span className="quick-icon blue"><Award size={20} /></span><strong>Mi progreso</strong><span>Revisa tus especialidades acreditadas</span><b>→</b></button>
-              </div>
-            </>
-          ) : (
-            <div className="section-placeholder">
-              <div className="placeholder-icon"><BookOpen size={25} /></div>
-              <div className="eyebrow">SUPÉRATE</div>
-              <h1>{section}</h1>
-              <p>La estructura visual está preparada. La conexión de datos y las operaciones se incorporarán en la siguiente etapa de integración.</p>
-              <button className="text-button" onClick={() => selectSection("Inicio")}>Volver al inicio <span>→</span></button>
-            </div>
-          )}
-          <footer className="page-footer"><span>SUPÉRATE</span><span>Aprender · Crecer · Avanzar</span></footer>
-        </section>
-      </main>
-    </div>
-  );
+ return <div className={"app-shell theme-"+theme}>
+  <aside className={"sidebar "+(mobile?"sidebar-open":"")}>
+   <div className="brand-lockup"><div className="brand-mark">S</div><div><div className="brand-name">Supérate</div><div className="brand-tagline">El límite está en seguir creciendo</div></div><button className="icon-button mobile-close" onClick={()=>setMobile(false)} aria-label="Cerrar menú"><X size={19}/></button></div>
+   <div className="workspace-label">MENÚ PRINCIPAL</div><nav className="main-nav">{nav.map(([label,Icon]:any)=><button key={label} className={"nav-item "+(section===label?"active":"")} onClick={()=>change(label)}><Icon size={19}/><span>{label}</span></button>)}</nav>
+   <div className="sidebar-bottom"><button className="nav-item muted"><CircleHelp size={19}/><span>Ayuda y soporte</span></button><div className="sidebar-divider"/><div className="account-mini"><div className="avatar">{session.username.slice(0,2).toUpperCase()}</div><div className="account-copy"><strong>{session.displayName||session.username}</strong><span>{session.isAdmin?"Administrador":"Usuario"}</span></div><button className="icon-button" onClick={doLogout} aria-label="Cerrar sesión"><LogOut size={17}/></button></div></div>
+  </aside>
+  {mobile&&<button className="mobile-scrim" onClick={()=>setMobile(false)} aria-label="Cerrar menú"/>}
+  <main className="main-area">
+   <header className="topbar"><div className="topbar-left"><button className="icon-button mobile-menu" onClick={()=>setMobile(true)} aria-label="Abrir menú"><Menu size={21}/></button><div className="breadcrumb"><span>Supérate</span><span className="crumb-separator">/</span><strong>{section}</strong></div></div><div className="topbar-actions"><button className="icon-button theme-toggle" onClick={()=>setTheme(theme==="light"?"dark":"light")} aria-label="Cambiar tema">{theme==="light"?<Moon size={19}/>:<Sun size={19}/>}</button><div className="topbar-divider"/><button className="profile-trigger" onClick={()=>change("Mi cuenta")}><span className="avatar small">{session.username.slice(0,2).toUpperCase()}</span><span className="profile-name">Mi cuenta</span><ChevronDown size={15}/></button></div></header>
+   <section className="page-content">
+    {notice&&<div className={"notice "+notice.kind}>{notice.text}<button onClick={()=>setNotice(null)}>×</button></div>}
+    {busy&&<div className="loading-line"><RefreshCw size={14}/> Actualizando información…</div>}
+    {section==="Inicio"&&<><div className="welcome-row"><div><div className="eyebrow">TU ESPACIO DE CRECIMIENTO</div><h1>Bienvenido a <span>Supérate</span></h1><p className="page-subtitle">Tu camino de aprendizaje y acreditación comienza aquí.</p></div><div className="welcome-emblem"><Award size={31}/></div></div><div className="hero-panel"><div className="hero-content"><div className="hero-kicker"><ShieldCheck size={15}/> CRECIMIENTO CONTINUO</div><h2>El límite está en<br/><em>seguir creciendo.</em></h2><p>Explora especialidades, presenta solicitudes y lleva el seguimiento de tu progreso.</p><button className="primary-button" onClick={()=>change("Catálogo")}>Explorar catálogo <span>→</span></button></div><div className="hero-orbit orbit-one"/><div className="hero-orbit orbit-two"/><div className="hero-seal"><Award size={52}/><span>SUPÉRATE</span></div></div><div className="section-heading"><div><h2>Tu espacio personal</h2><p>Accesos principales de la plataforma</p></div></div><div className="quick-grid">{(session.isAdmin?adminNav.slice(1,4):userNav.slice(1,4)).map(([label,Icon]:any)=><button className="quick-card" key={label} onClick={()=>change(label)}><span className="quick-icon red"><Icon size={20}/></span><strong>{label}</strong><span>Consultar y gestionar información</span><b>→</b></button>)}</div></>}
+    {section==="Catálogo"&&<><PageTitle title="Catálogo de especialidades" subtitle="Consulta el catálogo oficial y los requisitos de acreditación."/><div className="toolbar"><div className="search-field"><Search size={16}/><input placeholder="Buscar especialidad o código…" value={search} onChange={e=>setSearch(e.target.value)}/></div><select value={category} onChange={e=>setCategory(e.target.value)}><option value="all">Todas las categorías</option>{catalog?.categories.map(c=><option key={c.id} value={String(c.id)}>{c.name}</option>)}</select></div><div className="catalog-grid">{visible.map(s=>{const req=prerequisites.get(Number(s.id))??[];return <article className="specialty-card" key={s.id}><div className="badge-placeholder">{s.code??"★"}</div><div className="specialty-copy"><small>{catalog?.categories.find(c=>c.id===s.category_id)?.name??"Especialidad"}</small><strong>{s.name}</strong><span>{s.code??""}</span>{req.length>0&&<em>Requisitos: {req.length} especialidad(es) previa(s)</em>}</div><div className="specialty-action">{accredited.has(Number(s.id))?<span className="status-pill done">Acreditada</span>:!ready(s)?<span className="status-pill blocked">Requisito pendiente</span>:<label className="select-check"><input type="checkbox" checked={selected.includes(Number(s.id))} onChange={e=>setSelected(old=>e.target.checked?(old.length<20?[...old,Number(s.id)]:old):old.filter(x=>x!==Number(s.id)))}/> Solicitar</label>}</div></article>})}</div>{selected.length>0&&<div className="sticky-action"><span>{selected.length} especialidad(es) seleccionada(s)</span><button className="primary-button" disabled={busy} onClick={()=>void rpc("submit_specialty_requests",{p_specialty_ids:selected},"Solicitudes enviadas.")}>Enviar solicitudes</button></div>}</>}
+    {section==="Mis solicitudes"&&<><PageTitle title="Mis solicitudes" subtitle="Estado e historial de las solicitudes enviadas."/><DataList rows={requests} empty="Todavía no has enviado solicitudes." render={r=><DataRow title={(catalog?.specialties.find(s=>s.id===r.specialty_id)?.name)||("Especialidad #"+r.specialty_id)} detail={"Enviada: "+date(r.submitted_at)+" · "+(r.review_note??"")} status={r.status}/>} /></>}
+    {section==="Mi progreso"&&<><PageTitle title="Mi progreso" subtitle="Tus especialidades acreditadas y su historial."/><div className="stats-row"><Stat label="Acreditaciones" value={accreditations.filter(a=>!a.revoked_at).length}/><Stat label="Retiradas" value={accreditations.filter(a=>a.revoked_at).length}/><Stat label="Catálogo" value={catalog?.specialties.length??"—"}/></div><DataList rows={accreditations} empty="Aún no tienes acreditaciones." render={a=><DataRow title={catalog?.specialties.find(s=>s.id===a.specialty_id)?.name||("Especialidad #"+a.specialty_id)} detail={date(a.accredited_at)+" · "+(a.revocation_reason??"")} status={a.revoked_at?"Retirada":"Acreditada"}/>} /></>}
+    {section==="Mi cuenta"&&<><PageTitle title="Mi cuenta" subtitle="Administra la información visible de tu perfil."/><div className="form-card"><div className="profile-photo-row"><img className="profile-photo" src={"/api/profile/photo?v="+photoVersion} onError={e=>{e.currentTarget.style.display="none";}}/><label className="secondary-button">Cambiar fotografía<input type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={async e=>{const file=e.target.files?.[0];if(file){try{await uploadProfilePhoto(file);setPhotoVersion(Date.now());flash("success","Fotografía actualizada.");}catch(x){flash("error",err(x));}}}}/></label><button className="text-button" onClick={async()=>{try{await deleteProfilePhoto();setPhotoVersion(Date.now());flash("success","Fotografía eliminada.");}catch(e){flash("error",err(e));}}}>Eliminar foto</button></div><label>Nombre público<input value={publicName} maxLength={80} onChange={e=>setPublicName(e.target.value)}/></label><div className="readonly-grid"><div><small>Usuario</small><strong>{account?.username??session.username}</strong></div><div><small>Correo</small><strong>{account?.email??session.email??"—"}</strong></div><div><small>Estado</small><strong>{account?.status??"approved"}</strong></div></div><button className="primary-button" onClick={()=>void rpc("set_my_public_name",{p_public_name:publicName},"Nombre público actualizado.")}>Guardar cambios</button></div></>}
+    {section==="Comunidad"&&<><PageTitle title="Comunidad" subtitle="Chat de texto y emoticonos. No se admiten archivos multimedia."/><div className="chat-panel"><div className="chat-messages">{messages.map(m=><div className={"chat-message "+(m.author_user_id===session.id?"mine":"")} key={m.id}><div className="chat-meta"><strong>{m.author_username}{m.author_is_admin?" ◆":""}</strong><time>{date(m.created_at)}</time></div><p>{m.deleted_at?"Mensaje eliminado":m.body}</p>{m.author_user_id===session.id&&!m.deleted_at&&<div className="chat-actions"><button onClick={async()=>{const v=prompt("Editar mensaje:",m.body);if(v!==null)await rpc("chat_edit_message",{p_message_id:m.id,p_body:v});}}>Editar</button><button onClick={()=>{if(confirm("¿Eliminar este mensaje?"))void rpc("chat_delete_message",{p_message_id:m.id});}}>Eliminar</button></div>}</div>)}</div><div className="chat-compose"><input value={chatText} maxLength={4000} placeholder="Escribe un mensaje…" onChange={e=>setChatText(e.target.value)} onKeyDown={e=>{if(e.key==="Enter"&&chatText.trim())void rpc("chat_send_message",{p_body:chatText.trim(),p_reply_to_id:null,p_client_request_id:crypto.randomUUID()},"Mensaje enviado.").then(()=>setChatText(""));}}/><button className="primary-button" disabled={busy||!chatText.trim()} onClick={()=>void rpc("chat_send_message",{p_body:chatText.trim(),p_reply_to_id:null,p_client_request_id:crypto.randomUUID()},"Mensaje enviado.").then(()=>setChatText(""))}><Send size={16}/></button></div></div></>}
+    {section==="Notificaciones"&&<><PageTitle title="Notificaciones" subtitle="Avisos y actualizaciones de tu cuenta."/><button className="secondary-button align-end" onClick={()=>void rpc("mark_all_notifications_read",{},"Notificaciones marcadas como leídas.")}>Marcar todas como leídas</button><DataList rows={notifications} empty="No tienes notificaciones." render={n=><div className={"data-row "+(n.read_at?"read":"")}><div><strong>{n.title}</strong><small>{n.body+" · "+date(n.created_at)}</small></div>{!n.read_at&&<button className="text-button" onClick={()=>void rpc("mark_notification_read",{p_notification_id:n.notification_id},"Notificación marcada como leída.")}>Marcar leída</button>}</div>}/></>}
+    {section==="Registros"&&session.isAdmin&&<><PageTitle title="Revisión de registros" subtitle="Aprobación o rechazo de cuentas nuevas."/><DataList rows={arr(adminData)} empty="No hay registros para mostrar." render={r=><div className="admin-row"><div><strong>{r.display_name??r.username??r.email??r.user_id}</strong><small>{r.email+" · "+r.username+" · "+date(r.created_at??r.submitted_at)+" · "+r.status}</small><input placeholder="Nota de revisión" value={notes[r.user_id]??""} onChange={e=>setNotes(o=>({...o,[r.user_id]:e.target.value}))}/></div><div className="row-actions"><button className="secondary-button" onClick={()=>void rpc("review_user_access_v2",{p_user_id:r.user_id,p_status:"approved",p_review_note:notes[r.user_id]??null},"Registro aprobado.")}>Aprobar</button><button className="danger-button" onClick={()=>void rpc("review_user_access_v2",{p_user_id:r.user_id,p_status:"rejected",p_review_note:notes[r.user_id]??null},"Registro rechazado.")}>Rechazar</button></div></div>}/></>}
+    {section==="Solicitudes"&&session.isAdmin&&<><PageTitle title="Solicitudes de especialidades" subtitle="Revisa y resuelve solicitudes de acreditación."/><DataList rows={arr(adminData)} empty="No hay solicitudes." render={r=><div className="admin-row"><div><strong>{r.specialty_name}</strong><small>{r.display_name+" (@"+r.username+") · "+date(r.submitted_at)+" · "+r.status}</small><input placeholder="Nota de revisión" value={notes[String(r.request_id)]??""} onChange={e=>setNotes(o=>({...o,[String(r.request_id)]:e.target.value}))}/></div><div className="row-actions"><button className="secondary-button" onClick={()=>void rpc("review_specialty_request",{p_request_id:r.request_id,p_status:"approved",p_review_note:notes[String(r.request_id)]??null},"Solicitud aprobada.")}>Aprobar</button><button className="danger-button" onClick={()=>void rpc("review_specialty_request",{p_request_id:r.request_id,p_status:"rejected",p_review_note:notes[String(r.request_id)]??null},"Solicitud rechazada.")}>Rechazar</button></div></div>}/></>}
+    {section==="Acreditaciones"&&session.isAdmin&&<><PageTitle title="Acreditaciones" subtitle="Consulta y administra acreditaciones activas e históricas."/><DataList rows={arr(adminData)} empty="No hay acreditaciones." render={r=><div className="data-row"><div><strong>{r.specialty_name}</strong><small>{r.display_name+" (@"+r.username+") · "+date(r.accredited_at)}</small></div><div className="row-actions"><span className={"status-pill "+(r.revoked_at?"rejected":"done")}>{r.revoked_at?"Retirada":"Activa"}</span>{!r.revoked_at&&<button className="danger-button" onClick={()=>{const reason=prompt("Motivo para retirar:", "Solicitud administrativa");if(reason)void rpc("admin_revoke_accreditation",{p_accreditation_id:r.id,p_reason:reason},"Acreditación retirada.");}}>Retirar</button>}</div></div>}/></>}
+    {section==="Sesiones"&&session.isAdmin&&<><PageTitle title="Sesiones" subtitle="Revoca sesiones específicas. No se aplican límites de dispositivos."/><DataList rows={arr(adminData)} empty="No hay sesiones." render={r=><div className="data-row"><div><strong>{r.username+" · "+r.device_label}</strong><small>{"Creada: "+date(r.created_at)+" · Última actividad: "+date(r.last_seen_at)}</small></div>{!r.revoked_at&&<button className="danger-button" onClick={()=>void rpc("admin_revoke_device_session",{p_session_id:r.session_id,p_reason:"Revocada desde Supérate Web"},"Sesión revocada.")}>Revocar</button>}</div>}/></>}
+    {section==="Comunicados"&&session.isAdmin&&<><PageTitle title="Comunicados" subtitle="Publica un aviso en la comunidad."/><div className="form-card"><label>Contenido<textarea rows={6} maxLength={4000} value={announcement} onChange={e=>setAnnouncement(e.target.value)}/></label><button className="primary-button" disabled={!announcement.trim()} onClick={()=>void rpc("admin_publish_announcement",{p_body:announcement.trim()},"Comunicado publicado.").then(()=>setAnnouncement(""))}>Publicar comunicado</button></div></>}
+    {section==="Informes"&&session.isAdmin&&<><PageTitle title="Informes" subtitle="Resumen general de la plataforma."/><div className="stats-row">{Object.entries(adminData??{}).map(([k,v])=><Stat key={k} label={k.replaceAll("_"," ")} value={String(v)}/>)}</div></>}
+    {section==="Auditoría"&&session.isAdmin&&<><PageTitle title="Auditoría" subtitle="Registro de acciones administrativas."/><DataList rows={arr(adminData)} empty="No hay eventos." render={r=><DataRow title={r.action} detail={r.actor_username+" → "+r.target_username+" · "+date(r.created_at)+" · "+(r.note??"")}/>} /></>}
+    {section==="Reportes"&&session.isAdmin&&<><PageTitle title="Reportes de usuarios" subtitle="Seguimiento de incidencias y sugerencias."/><DataList rows={arr(adminData)} empty="No hay reportes." render={r=><div className="admin-row"><div><strong>{r.subject}</strong><small>{r.username+" · "+r.category+" · "+date(r.created_at)}<br/>{r.body}</small><select value={notes[r.id]??r.status} onChange={e=>setNotes(o=>({...o,[r.id]:e.target.value}))}><option value="open">Abierto</option><option value="in_progress">En curso</option><option value="resolved">Resuelto</option><option value="closed">Cerrado</option></select></div><button className="secondary-button" onClick={()=>void rpc("admin_update_feedback",{p_feedback_id:r.id,p_status:notes[r.id]??r.status,p_admin_note:null},"Reporte actualizado.")}>Guardar</button></div>}/></>}
+    {section==="Usuarios"&&session.isAdmin&&<><PageTitle title="Usuarios" subtitle="Historial de registros y detalles de perfiles."/><DataList rows={arr(adminData)} empty="No hay usuarios." render={r=><div className="data-row"><div><strong>{r.display_name??r.username}</strong><small>{r.username+" · "+r.email+" · "+(r.status??"")}</small></div><button className="secondary-button" onClick={async()=>{try{const d=await callRpc("admin_get_user_profile_detail",{p_user_id:r.user_id});alert(JSON.stringify(d,null,2));}catch(e){flash("error",err(e));}}}>Ver detalle</button></div>}/></>}
+    <footer className="page-footer"><span>SUPÉRATE</span><span>Aprender · Crecer · Avanzar</span></footer>
+   </section>
+  </main>
+ </div>;
 }
+function PageTitle({title,subtitle}:{title:string;subtitle:string}){return <div className="section-page-title"><div className="eyebrow">SUPÉRATE</div><h1>{title}</h1><p>{subtitle}</p></div>;}
+function DataList({rows,empty,render}:{rows:any[];empty:string;render:(row:any)=>React.ReactNode}){return <div className="data-list">{rows.length?rows.map((r,i)=><div key={r.id??r.request_id??r.session_id??r.user_id??i}>{render(r)}</div>):<div className="empty-state">{empty}</div>}</div>;}
+function DataRow({title,detail,status}:{title:string;detail:string;status?:string}){return <div className="data-row"><div><strong>{title}</strong><small>{detail}</small></div>{status&&<span className={"status-pill "+(status==="approved"||status==="Acreditada"?"done":status==="rejected"||status==="rejected"?"rejected":"")}>{status}</span>}</div>;}
+function Stat({label,value}:{label:string;value:any}){return <div className="stat-card"><small>{label}</small><strong>{value}</strong></div>;}
