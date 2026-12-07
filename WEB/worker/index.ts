@@ -1,63 +1,196 @@
-import type {
-  ApiErrorResponse,
-  ApiHealthResponse,
-  SessionResponse
-} from "../shared/contracts";
+import type { ApiErrorCode, ApiErrorResponse, ApiHealthResponse, SessionResponse } from "../shared/contracts";
 
-interface WorkerEnv {}
-
-const jsonHeaders = {
-  "content-type": "application/json; charset=utf-8",
-  "cache-control": "no-store"
-};
-
-function json<T>(body: T, status = 200): Response {
-  return Response.json(body, { status, headers: jsonHeaders });
+interface Env {
+  SUPABASE_URL: string;
+  SUPABASE_ANON_KEY: string;
+  SUPABASE_SERVICE_ROLE_KEY: string;
+  SESSION_ENCRYPTION_KEY: string;
 }
-
-function apiError(
-  error: ApiErrorResponse["error"],
-  message: string,
-  status: number
-): Response {
-  return json<ApiErrorResponse>({ error, message }, status);
+interface WebSession {
+  accessToken: string; refreshToken: string; expiresAt: number;
+  userId: string; sessionId: string; deviceId: string;
 }
-
-export default {
-  async fetch(request: Request, _env: WorkerEnv): Promise<Response> {
-    const url = new URL(request.url);
-
-    if (!url.pathname.startsWith("/api/")) {
-      return new Response("Not found", { status: 404 });
-    }
-
-    if (request.method !== "GET") {
-      return apiError(
-        "method_not_allowed",
-        "Este endpoint solo admite solicitudes GET.",
-        405
-      );
-    }
-
-    if (url.pathname === "/api/health") {
-      const health: ApiHealthResponse = {
-        service: "superate-web-api",
-        status: "ready",
-        phase: "2-A"
-      };
-      return json(health);
-    }
-
-    if (url.pathname === "/api/auth/session") {
-      // Estado provisional de Fase 2-A: la autenticación real se habilitará en Fase 2-B.
-      const session: SessionResponse = { authenticated: false };
-      return json(session, 200);
-    }
-
-    return apiError(
-      "not_found",
-      "El endpoint solicitado no existe.",
-      404
-    );
+const COOKIE = "__Host-superate_session";
+const ADMIN_RPCS = new Set([
+  "admin_accredit_specialty","admin_get_user_audit_history","admin_get_user_profile_detail",
+  "admin_list_accreditations","admin_list_audit_events","admin_list_badge_resources",
+  "admin_list_chat_messages","admin_list_device_sessions","admin_list_feedback",
+  "admin_list_registration_history","admin_list_specialty_requests","admin_publish_announcement",
+  "admin_report_summary","admin_revoke_accreditation","admin_revoke_device_session",
+  "admin_update_feedback","admin_update_user_profile","review_specialty_request",
+  "list_pending_specialty_requests","revoke_device_session"
+]);
+const USER_RPCS = new Set([
+  "submit_specialty_request","submit_specialty_requests","chat_list_messages","chat_send_message",
+  "chat_edit_message","chat_delete_message","chat_toggle_reaction","chat_mark_read",
+  "chat_unread_count","list_my_notifications","count_my_unread_notifications",
+  "mark_notification_read","mark_all_notifications_read","submit_app_feedback",
+  "touch_device_session","revoke_current_device_session"
+]);
+const READ_TABLES = new Set([
+  "specialties","specialty_categories","specialty_prerequisites","specialty_accreditations",
+  "specialty_requests","user_access"
+]);
+const headers = { "content-type":"application/json; charset=utf-8", "cache-control":"no-store, max-age=0", "x-content-type-options":"nosniff", "referrer-policy":"no-referrer" };
+function json(body: unknown, status=200, extra: Record<string,string>={}): Response {
+  return Response.json(body,{status,headers:{...headers,...extra}});
+}
+function fail(code: ApiErrorCode, message: string, status: number): Response {
+  return json<ApiErrorResponse>({error:code,message},status);
+}
+function cookieValue(request: Request): string | null {
+  return request.headers.get("Cookie")?.split(";").map(x=>x.trim()).find(x=>x.startsWith(COOKIE+"="))?.slice(COOKIE.length+1) ?? null;
+}
+function b64(bytes: Uint8Array): string { return btoa(String.fromCharCode(...bytes)).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/g,""); }
+function unb64(value: string): Uint8Array {
+  const raw=atob(value.replace(/-/g,"+").replace(/_/g,"/")+"===".slice((value.length+3)%4));
+  return Uint8Array.from(raw,c=>c.charCodeAt(0));
+}
+async function cryptoKey(env: Env): Promise<CryptoKey> {
+  const raw=unb64(env.SESSION_ENCRYPTION_KEY);
+  if(raw.length!==32) throw new Error("SESSION_ENCRYPTION_KEY must decode to 32 bytes");
+  return crypto.subtle.importKey("raw",raw,{name:"AES-GCM"},false,["encrypt","decrypt"]);
+}
+async function seal(value: WebSession, env: Env): Promise<string> {
+  const iv=crypto.getRandomValues(new Uint8Array(12));
+  const encrypted=await crypto.subtle.encrypt({name:"AES-GCM",iv},await cryptoKey(env),new TextEncoder().encode(JSON.stringify(value)));
+  const joined=new Uint8Array(iv.length+encrypted.byteLength); joined.set(iv); joined.set(new Uint8Array(encrypted),iv.length);
+  return b64(joined);
+}
+async function unseal(value: string, env: Env): Promise<WebSession | null> {
+  try {
+    const bytes=unb64(value); const iv=bytes.slice(0,12);
+    const plain=await crypto.subtle.decrypt({name:"AES-GCM",iv},await cryptoKey(env),bytes.slice(12));
+    const data=JSON.parse(new TextDecoder().decode(plain)) as WebSession;
+    if(!data.accessToken||!data.refreshToken||!data.userId||!data.sessionId||!data.deviceId) return null;
+    return data;
+  } catch { return null; }
+}
+function setCookie(value: string): string {
+  return `${COOKIE}=${value}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=2592000`;
+}
+const clearCookie=`${COOKIE}=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0`;
+async function sb(env: Env, path: string, init: RequestInit={}, token?: string, service=false): Promise<Response> {
+  const key=service?env.SUPABASE_SERVICE_ROLE_KEY:env.SUPABASE_ANON_KEY;
+  return fetch(env.SUPABASE_URL.replace(/\/$/,"")+path,{
+    ...init,headers:{apikey:key,authorization:`Bearer ${token??key}`,accept:"application/json",...(init.body?{"content-type":"application/json"}:{}),...init.headers}
+  });
+}
+async function sbJson(env: Env,path: string,init: RequestInit={},token?:string,service=false): Promise<any> {
+  const response=await sb(env,path,init,token,service);
+  const body=await response.text();
+  if(!response.ok) throw new Error(`Supabase ${response.status}: ${body.slice(0,500)}`);
+  return body?JSON.parse(body):null;
+}
+async function rpc(env:Env,name:string,args:Record<string,unknown>,session:WebSession):Promise<any>{
+  return sbJson(env,`/rest/v1/rpc/${name}`,{method:"POST",body:JSON.stringify(args)},session.accessToken);
+}
+async function refresh(session:WebSession,env:Env):Promise<WebSession>{
+  if(session.expiresAt>Date.now()/1000+90) return session;
+  const result=await sbJson(env,"/auth/v1/token?grant_type=refresh_token",{method:"POST",body:JSON.stringify({refresh_token:session.refreshToken})});
+  return {...session,accessToken:result.access_token,refreshToken:result.refresh_token??session.refreshToken,expiresAt:Math.floor(Date.now()/1000)+Number(result.expires_in??3600)};
+}
+async function current(request:Request,env:Env):Promise<{session:WebSession;user:any}|null>{
+  const raw=cookieValue(request); if(!raw) return null;
+  let session=await unseal(raw,env); if(!session) return null;
+  session=await refresh(session,env);
+  const identity=await sb(env,"/auth/v1/user",{},session.accessToken);
+  if(!identity.ok) return null;
+  const user=await identity.json<any>();
+  if(user.id!==session.userId) return null;
+  const accessRows=await sbJson(env,`/rest/v1/user_access?select=status,admin_role,authorization_version,username,display_name,public_name,email&user_id=eq.${encodeURIComponent(user.id)}&limit=1`,{},session.accessToken);
+  const access=accessRows?.[0]; if(!access||access.status!=="approved") return null;
+  await rpc(env,"touch_device_session",{p_session_id:session.sessionId},session);
+  const sessions=await rpc(env,"list_device_sessions",{},session);
+  const active=Array.isArray(sessions)&&sessions.some((row:any)=>row.session_id===session!.sessionId&&row.device_id===session!.deviceId&&!row.revoked_at&&Number(row.authorization_version)===Number(access.authorization_version));
+  if(!active) return null;
+  return {session,user:{id:user.id,username:access.username??"",displayName:access.public_name??access.display_name??"",isAdmin:access.admin_role==="PRIMARY_ADMIN",email:access.email??""}};
+}
+function requireSameOrigin(request:Request):boolean {
+  const origin=request.headers.get("origin");
+  return !origin || origin===new URL(request.url).origin;
+}
+async function login(request:Request,env:Env):Promise<Response>{
+  const payload=await request.json<any>();
+  const response=await sb(env,"/functions/v1/username-login",{method:"POST",body:JSON.stringify({username:String(payload.username??""),password:String(payload.password??"")})});
+  const result=await response.json<any>().catch(()=>({}));
+  if(!response.ok) return json(result,response.status);
+  const accessToken=String(result.access_token??""); const refreshToken=String(result.refresh_token??"");
+  if(!accessToken||!refreshToken) return fail("internal_error","El servicio de acceso devolvió una sesión incompleta.",502);
+  const identity=await sb(env,"/auth/v1/user",{},accessToken);
+  if(!identity.ok) return fail("unauthenticated","No se pudo verificar la identidad.",401);
+  const user=await identity.json<any>();
+  const session:WebSession={accessToken,refreshToken,expiresAt:Math.floor(Date.now()/1000)+Number(result.expires_in??3600),userId:user.id,sessionId:crypto.randomUUID(),deviceId:crypto.randomUUID()};
+  try {
+    await rpc(env,"refresh_expired_own_suspension",{},session);
+    const rows=await rpc(env,"register_device_session",{p_session_id:session.sessionId,p_device_id:session.deviceId,p_device_label:"Navegador Web"},session);
+    if(!Array.isArray(rows)||rows[0]?.session_id!==session.sessionId) throw new Error("No se pudo registrar la sesión del navegador.");
+    const access=await sbJson(env,`/rest/v1/user_access?select=status&user_id=eq.${encodeURIComponent(user.id)}&limit=1`,{},accessToken);
+    if(access?.[0]?.status!=="approved") throw new Error("La cuenta todavía no está aprobada.");
+  } catch(error) {
+    return fail("unauthenticated",error instanceof Error?error.message:"No se pudo autorizar el navegador.",403);
   }
-};
+  return json({authenticated:true},{ } as any,{"set-cookie":await seal(session,env)} as any);
+}
+async function handle(request:Request,env:Env):Promise<Response>{
+  const url=new URL(request.url); const path=url.pathname;
+  if(path==="/api/health"&&request.method==="GET"){
+    const h:ApiHealthResponse={service:"superate-web-api",status:"ready",phase:"2-B"}; return json(h);
+  }
+  if(!path.startsWith("/api/")) return new Response("Not found",{status:404});
+  if(!requireSameOrigin(request)) return fail("unauthenticated","Origen no permitido.",403);
+  if(path==="/api/auth/login"&&request.method==="POST") return login(request,env);
+  if(path==="/api/auth/register"&&request.method==="POST"){
+    const p=await request.json<any>(); const fullName=String(p.fullName??"").trim(),username=String(p.username??"").trim().toLowerCase(),email=String(p.email??"").trim().toLowerCase(),password=String(p.password??"");
+    if(fullName.length<2||!/^[a-z0-9_]{3,20}$/.test(username)||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||password.length<8) return fail("invalid_request","Revisa nombre, usuario, correo y contraseña.",400);
+    const redirect=encodeURIComponent(new URL("/auth/confirm",url.origin).toString());
+    const result=await sb(env,`/auth/v1/signup?redirect_to=${redirect}`,{method:"POST",body:JSON.stringify({email,password,data:{name:fullName,public_name:fullName,username}})});
+    return json(await result.json().catch(()=>({})),result.status);
+  }
+  if(path==="/api/auth/recovery"&&request.method==="POST"){
+    const p=await request.json<any>(); const result=await sb(env,"/functions/v1/username-recovery",{method:"POST",body:JSON.stringify({identifier:String(p.identifier??"")})});
+    return json(await result.json().catch(()=>({})),result.status);
+  }
+  if(path==="/api/auth/session"&&request.method==="GET"){
+    try {const auth=await current(request,env); if(!auth) return json<SessionResponse>({authenticated:false},200,{"set-cookie":clearCookie}); return json({authenticated:true,user:auth.user});}
+    catch{return json<SessionResponse>({authenticated:false});}
+  }
+  if(path==="/api/auth/logout"&&request.method==="POST"){
+    const raw=cookieValue(request); const session=raw?await unseal(raw,env):null;
+    if(session){try{await rpc(env,"revoke_device_session",{p_session_id:session.sessionId},session);}catch{} await sb(env,"/auth/v1/logout",{method:"POST"},session.accessToken);}
+    return json({ok:true},{ } as any,{"set-cookie":clearCookie} as any);
+  }
+  const auth=await current(request,env);
+  if(!auth) return fail("unauthenticated","Inicia sesión para continuar.",401);
+  const {session,user}=auth;
+  if(path==="/api/catalog"&&request.method==="GET"){
+    const [specialties,categories,prerequisites,accreditations]=await Promise.all([
+      sbJson(env,"/rest/v1/specialties?select=id,code,name,category_id,badge_path&order=name.asc",{},session.accessToken),
+      sbJson(env,"/rest/v1/specialty_categories?select=id,name,sort_order&order=sort_order.asc",{},session.accessToken),
+      sbJson(env,"/rest/v1/specialty_prerequisites?select=specialty_id,prerequisite_specialty_id",{},session.accessToken),
+      sbJson(env,"/rest/v1/specialty_accreditations?select=specialty_id&revoked_at=is.null",{},session.accessToken)
+    ]);
+    return json({specialties,categories,prerequisites,accreditedIds:accreditations.map((x:any)=>x.specialty_id),badgeBaseUrl:env.SUPABASE_URL.replace(/\/$/,"")+"/storage/v1/object/public/specialty-badges/"});
+  }
+  if(path==="/api/profile/photo"&&["GET","POST","DELETE"].includes(request.method)){
+    const response=await fetch(env.SUPABASE_URL.replace(/\/$/,"")+"/functions/v1/profile-photo"+url.search,{
+      method:request.method,headers:{authorization:`Bearer ${session.accessToken}`,...(request.headers.get("content-type")?{"content-type":request.headers.get("content-type")!}:{})},
+      body:request.method==="GET"?undefined:request.body
+    });
+    return new Response(response.body,{status:response.status,headers:{...headers,"content-type":response.headers.get("content-type")??"application/json"}});
+  }
+  if(path==="/api/table"&&request.method==="GET"){
+    const table=url.searchParams.get("name")??""; if(!READ_TABLES.has(table)) return fail("not_found","Recurso no disponible.",404);
+    const query=url.searchParams.get("query")??"select=*"; return json(await sbJson(env,`/rest/v1/${table}?${query}`,{},session.accessToken));
+  }
+  if(path==="/api/rpc"&&request.method==="POST"){
+    const p=await request.json<any>(); const name=String(p.name??""); const args=p.args&&typeof p.args==="object"?p.args:{};
+    if(!USER_RPCS.has(name)&&!(user.isAdmin&&ADMIN_RPCS.has(name))) return fail("not_found","Operación no permitida.",404);
+    return json(await rpc(env,name,args,session));
+  }
+  return fail("not_found","El endpoint solicitado no existe.",404);
+}
+export default { async fetch(request:Request,env:Env):Promise<Response>{
+  try{return await handle(request,env);}
+  catch(error){console.error("Supérate Web API:",error);return fail("internal_error","No se pudo completar la operación. Inténtalo de nuevo.",500);}
+}};
