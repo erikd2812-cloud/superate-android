@@ -401,9 +401,9 @@ async function handle(request:Request,env:Env):Promise<Response>{
     if(fullName!==null&&(fullName.length<2||fullName.length>120))return fail("invalid_request","El nombre completo debe tener entre 2 y 120 caracteres, o dejarse vacío.",400);
     if(publicName!==null&&(publicName.length<2||publicName.length>80))return fail("invalid_request","El nombre público debe tener entre 2 y 80 caracteres, o dejarse vacío.",400);
     const oldMetadata=existing.user_metadata??{};
-    const authChanged=email!==String(existing.email??"").toLowerCase()
-      ||username!==String(current.username??"").toLowerCase()
-      ||(fullName??"")!==String(oldMetadata.full_name??oldMetadata.name??"");
+    const authChanged=(has("email")&&email!==String(existing.email??"").toLowerCase())
+      ||(has("username")&&username!==String(current.username??"").toLowerCase())
+      ||(has("full_name")&&(fullName??"")!==String(oldMetadata.full_name??oldMetadata.name??""));
     if(authChanged){
       const metadata={...oldMetadata,username};
       if(fullName===null){delete metadata.name;delete metadata.full_name;}
