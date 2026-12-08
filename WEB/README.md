@@ -25,7 +25,7 @@ Aplicación Web independiente en estructura y ejecución, alojada dentro del rep
 - POST /api/auth/logout: revoca la sesión y cierra Supabase Auth.
 - POST /api/auth/recovery: recuperación por usuario o correo, con rate limit y redirección Web.
 - POST /api/auth/confirm y POST /api/auth/password: confirmación de correo y actualización de contraseña.
-- GET /api/health: estado del Worker y sus secretos.
+- GET /api/health: comprueba en tiempo real la disponibilidad de Auth y PostgREST; informa `ready`, `degraded` o `needs_configuration` sin exponer secretos.
 
 ### Usuario
 - GET /api/catalog: catálogo, categorías, prerrequisitos, acreditaciones y manifiesto firmado.
@@ -74,9 +74,9 @@ Desde esta carpeta:
 
 El Worker Cloudflare existente `superate-web` está desplegado con el sitio estable Supérate Web 2.0.0.700 y mantiene el 100 % del tráfico. La nueva implementación de `WEB/` está configurada para el Worker independiente `superate-web-v2`; no debe publicarse sobre `superate-web` durante el desarrollo. El corte de producción queda reservado para la autorización expresa y la validación final.
 
-## Redirecciones de correo pendientes
+## Redirecciones de correo
 
-En el proyecto Supabase de desarrollo fhmnovnowavuzcieulkq → Authentication → URL Configuration → Redirect URLs, verifica y añade estas cuatro direcciones (si no existen):
+En el proyecto Supabase de desarrollo fhmnovnowavuzcieulkq → Authentication → URL Configuration, las cuatro redirecciones requeridas por V2 ya fueron añadidas y verificadas manualmente por el usuario:
 - http://localhost:5173/auth/confirm
 - http://localhost:5173/auth/recovery
 - https://superate-web-v2.edavid021129.workers.dev/auth/confirm
