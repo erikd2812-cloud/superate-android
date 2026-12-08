@@ -50,3 +50,27 @@ export function getAdminUsers(status?:string):Promise<any[]>{return request("/ap
 export function getAdminNotifications():Promise<any[]>{return request("/api/admin/notifications");}
 export function getAdminCommunityBadges():Promise<{badges:any[];assignments:any[]}>{return request("/api/admin/community-badges");}
 export function getMyCommunityBadges():Promise<any[]>{return request("/api/community-badges");}
+
+export function completeForcedPasswordChange(password:string):Promise<{ok:true;reauthenticate:true}>{
+  return request("/api/auth/password",json("POST",{password}));
+}
+export function updateAdminUserProfile(userId:string,profile:{
+  username:string;email:string;full_name:string;public_name:string;birth_date:string|null;
+  country_code:string|null;phone_number:string|null;
+}):Promise<{ok:true}>{
+  return request("/api/admin/users/profile",json("POST",{user_id:userId,...profile}));
+}
+export function resetAdminUserPassword(userId:string):Promise<{temporary_password:string;audit_warning:boolean}>{
+  return request("/api/admin/users/password",json("POST",{user_id:userId}));
+}
+export async function uploadAdminUserPhoto(userId:string,file:File):Promise<unknown>{
+  const response=await fetch("/api/admin/users/photo?user_id="+encodeURIComponent(userId),{
+    method:"POST",body:file,headers:{"content-type":file.type},credentials:"same-origin",cache:"no-store"
+  });
+  const data=await response.json().catch(()=>null);
+  if(!response.ok)throw new ApiError(response.status,{error:"internal_error",message:(data as any)?.error??"No se pudo actualizar la fotografía."});
+  return data;
+}
+export function deleteAdminUserPhoto(userId:string):Promise<unknown>{
+  return request("/api/admin/users/photo?user_id="+encodeURIComponent(userId),json("DELETE"));
+}
