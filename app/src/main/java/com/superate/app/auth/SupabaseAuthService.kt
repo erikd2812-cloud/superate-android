@@ -63,10 +63,6 @@ data class AdminRegistrationRecord(
     val phone: String
 )
 
-class DeviceSessionLimitException(
-    val activeSessions: List<DeviceSessionInfo>
-) : IllegalStateException("Has alcanzado el límite de dispositivos. Elige cuál desconectar para continuar.")
-
 class SupabaseAuthService(private val store: SecureAuthStore) {
     private val baseUrl = BuildConfig.SUPABASE_URL.trimEnd('/')
     private val anonKey = BuildConfig.SUPABASE_ANON_KEY
@@ -239,7 +235,7 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
         return store.saveOfflineLease(lease, issuedAt)
     }
 
-    suspend fun login(username: String, password: String, disconnectSessionId: String? = null): String = withContext(Dispatchers.IO) {
+    suspend fun login(username: String, password: String): String = withContext(Dispatchers.IO) {
         val body = JSONObject()
             .put("username", username.trim().lowercase())
             .put("password", password)
@@ -270,15 +266,8 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
             .put("p_session_id", sessionId)
             .put("p_device_id", deviceId)
             .put("p_device_label", deviceLabel)
-        if (disconnectSessionId != null) registerBody.put("p_disconnect_session_id", disconnectSessionId)
         val registration = request("/rest/v1/rpc/register_device_session", "POST", registerBody, accessToken)
         if (registration.code !in 200..299) {
-            val serverMessage = registration.body.optString("message")
-            if (serverMessage.contains("DEVICE_SESSION_LIMIT_REACHED", ignoreCase = true) && disconnectSessionId == null) {
-                val activeSessions = listDeviceSessions(accessToken)
-                request("/auth/v1/logout", "POST", JSONObject(), accessToken)
-                throw DeviceSessionLimitException(activeSessions)
-            }
             request("/auth/v1/logout", "POST", JSONObject(), accessToken)
             throw IllegalStateException(deviceSessionError(registration.body))
         }
@@ -312,7 +301,7 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
         store.save(storedSession)
         store.setOfflineMode(false)
         runCatching { refreshOfflineLease(storedSession) }
-        "Sesión iniciada y dispositivo autorizado."
+        "Sesión iniciada correctamente."
     }
 
     fun isOfflineSession(): Boolean = store.isOfflineMode()
@@ -1029,8 +1018,13 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
                     val message = when (serverCode) {
                         "PHOTO_CHANGE_COOLDOWN" -> "Solo puedes cambiar tu foto una vez cada 30 días."
                         "IMAGE_TOO_LARGE" -> "La foto supera el límite de 5 MB."
-                        "UNSUPPORTED_IMAGE_TYPE" -> "El formato de imagen no es compatible."
-                        else -> "No se pudo actualizar la foto de perfil ($serverCode)."
+                        "UNSUPPORTED_IMAGE_TYPE" -> "El servidor no reconoce el formato de la imagen. La aplicación ahora convierte las fotos seleccionadas a JPG."
+                        "EMPTY_IMAGE" -> "El archivo seleccionado llegó vacío. Prueba con otra imagen."
+                        "PHOTO_UPLOAD_FAILED" -> "El almacenamiento rechazó la imagen. Intenta con un archivo JPG o PNG más pequeño."
+                        "PHOTO_NOT_AUTHORIZED" -> "El servidor no autorizó cambiar esta fotografía. Comprueba la sesión y los permisos."
+                        "PHOTO_SERVICE_UNAVAILABLE" -> "El servicio de fotografías no está disponible en este momento."
+                        "PHOTO_UPDATED_BUT_OLD_FILE_CLEANUP_FAILED" -> "La foto se actualizó, pero el servidor no pudo limpiar el archivo anterior. Vuelve a cargar tu perfil."
+                        else -> "No se pudo actualizar la foto de perfil (HTTP $code; $serverCode)."
                     }
                     throw IllegalStateException(message)
                 }
@@ -1183,8 +1177,6 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
     private fun deviceSessionError(body: JSONObject): String {
         val message = body.optString("message", body.optString("details", ""))
         return when {
-            message.contains("DEVICE_SESSION_LIMIT_REACHED", true) ->
-                "Has alcanzado el límite de dispositivos autorizados. Primero debes elegir uno para desconectarlo."
             message.contains("approved", true) || message.contains("autorización", true) ->
                 "La cuenta todavía no está aprobada o no tiene permiso para iniciar sesión."
             else -> "La autenticación fue correcta, pero el servidor no pudo autorizar este dispositivo. No se guardó la sesión."

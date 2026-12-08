@@ -56,7 +56,6 @@ import com.google.firebase.messaging.FirebaseMessaging
 import androidx.core.content.ContextCompat
 import com.superate.app.auth.SupabaseAuthService
 import com.superate.app.auth.DeviceSessionInfo
-import com.superate.app.auth.DeviceSessionLimitException
 import com.superate.app.ui.theme.SuperateTheme
 import com.superate.app.ui.theme.SuperateColorTheme
 import kotlinx.coroutines.launch
@@ -314,26 +313,19 @@ private fun LoginScreen(
     var message by remember { mutableStateOf<String?>(null) }
     var messageIsError by remember { mutableStateOf(true) }
     var busy by remember { mutableStateOf(false) }
-    var sessionsToDisconnect by remember { mutableStateOf<List<DeviceSessionInfo>>(emptyList()) }
     val scope = rememberCoroutineScope()
 
-    suspend fun attemptLogin(disconnectSessionId: String? = null) {
+    suspend fun attemptLogin() {
         busy = true
         message = null
         try {
-            authService.login(username, password, disconnectSessionId)
-            sessionsToDisconnect = emptyList()
+            authService.login(username, password)
             messageIsError = false
-            message = "Sesión iniciada y dispositivo autorizado."
+            message = "Sesión iniciada correctamente."
             onLoginSuccess()
         } catch (error: Exception) {
             messageIsError = true
-            if (error is DeviceSessionLimitException) {
-                sessionsToDisconnect = error.activeSessions
-                message = error.message
-            } else {
-                message = error.message ?: "No se pudo iniciar sesión."
-            }
+            message = error.message ?: "No se pudo iniciar sesión."
         } finally {
             busy = false
         }
@@ -342,7 +334,7 @@ private fun LoginScreen(
     AuthPage("Bienvenido", "Inicia sesión con tu nombre de usuario.", onBack) {
         OutlinedTextField(
             value = username,
-            onValueChange = { username = it; message = null; sessionsToDisconnect = emptyList() },
+            onValueChange = { username = it; message = null },
             label = { Text("Nombre de usuario") },
             singleLine = true,
             enabled = !busy,
@@ -351,7 +343,7 @@ private fun LoginScreen(
         Spacer(modifier = Modifier.height(12.dp))
         OutlinedTextField(
             value = password,
-            onValueChange = { password = it; message = null; sessionsToDisconnect = emptyList() },
+            onValueChange = { password = it; message = null },
             label = { Text("Contraseña") },
             singleLine = true,
             enabled = !busy,
@@ -383,22 +375,6 @@ private fun LoginScreen(
                 style = MaterialTheme.typography.bodySmall,
                 modifier = Modifier.padding(top = 16.dp)
             )
-        }
-        if (sessionsToDisconnect.isNotEmpty()) {
-            Text(
-                "Para continuar, selecciona expresamente el dispositivo que deseas desconectar:",
-                style = MaterialTheme.typography.bodyMedium,
-                modifier = Modifier.padding(top = 18.dp)
-            )
-            sessionsToDisconnect.forEach { session ->
-                OutlinedButton(
-                    onClick = { scope.launch { attemptLogin(session.sessionId) } },
-                    enabled = !busy,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text("Desconectar ${session.deviceLabel}")
-                }
-            }
         }
     }
 }
@@ -582,6 +558,7 @@ private fun AuthenticatedScreen(
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
+    val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     var showSpecialtyRequests by rememberSaveable { mutableStateOf(false) }
     var showSpecialtyReview by rememberSaveable { mutableStateOf(false) }
     var showAccreditationProgress by rememberSaveable { mutableStateOf(false) }
@@ -609,6 +586,59 @@ private fun AuthenticatedScreen(
     var adminOperationPermissions by remember { mutableStateOf<Map<String, Int>>(emptyMap()) }
     var chatUnreadCount by remember { mutableStateOf(0L) }
     var notificationUnreadCount by remember { mutableStateOf(0) }
+    var accountLabel by remember { mutableStateOf("Tu cuenta") }
+
+    suspend fun performLogout() {
+        if (busy) return
+        busy = true
+        try {
+            val logoutMessage = authService.logout()
+            onLogout(logoutMessage)
+        } catch (error: Exception) {
+            message = error.message ?: "No se pudo cerrar la sesión."
+        } finally {
+            busy = false
+        }
+    }
+
+    val hasNestedScreen = showSpecialtyRequests || showSpecialtyReview ||
+        showAccreditationProgress || showMyAccount || showAdminUsers ||
+        showAdminDashboard || showAdminRegistrations || showAdminAccountStatus ||
+        showAdminPermissions || showAdminOperations || showGroupChat ||
+        showNotifications || showAppFeedback
+
+    BackHandler(enabled = drawerState.isOpen || hasNestedScreen) {
+        if (drawerState.isOpen) {
+            scope.launch { drawerState.close() }
+        } else when {
+            showSpecialtyReview -> showSpecialtyReview = false
+            showSpecialtyRequests -> showSpecialtyRequests = false
+            showAccreditationProgress -> showAccreditationProgress = false
+            showMyAccount -> showMyAccount = false
+            showAdminUsers -> showAdminUsers = false
+            showAdminDashboard -> showAdminDashboard = false
+            showAdminRegistrations -> showAdminRegistrations = false
+            showAdminAccountStatus -> showAdminAccountStatus = false
+            showAdminPermissions -> showAdminPermissions = false
+            showAdminOperations -> showAdminOperations = false
+            showGroupChat -> showGroupChat = false
+            showNotifications -> showNotifications = false
+            showAppFeedback -> showAppFeedback = false
+        }
+    }
+
+    message?.let { logoutError ->
+        AlertDialog(
+            onDismissRequest = { message = null },
+            title = { Text("No se pudo cerrar la sesión") },
+            text = { Text(logoutError) },
+            confirmButton = { TextButton(onClick = { message = null }) { Text("Entendido") } }
+        )
+    }
+
+    LaunchedEffect(authService) {
+        accountLabel = runCatching { authService.fetchMyProfile().username }.getOrDefault("Tu cuenta").ifBlank { "Tu cuenta" }
+    }
 
     val pushConfigured = remember(application) { FirebaseApp.getApps(application).isNotEmpty() }
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
@@ -770,13 +800,16 @@ private fun AuthenticatedScreen(
         return
     }
 
-    val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     var showThemeDialog by remember { mutableStateOf(false) }
     ModalNavigationDrawer(
         drawerState = drawerState,
         drawerContent = {
             ModalDrawerSheet {
-                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(Modifier.fillMaxSize().padding(16.dp)) {
+                    Column(
+                        Modifier.weight(1f).verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
                     HomeProfilePhoto(authService)
                     Text("Supérate", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                     NavigationDrawerItem(
@@ -828,6 +861,12 @@ private fun AuthenticatedScreen(
                             onClick = { scope.launch { drawerState.close(); showAdminDashboard = true } }
                         )
                     }
+                    }
+                    NavigationDrawerItem(
+                        label = { Text("Cerrar sesión", color = MaterialTheme.colorScheme.error) },
+                        selected = false,
+                        onClick = { scope.launch { drawerState.close(); performLogout() } }
+                    )
                 }
             }
             if (showThemeDialog) {
@@ -852,113 +891,23 @@ private fun AuthenticatedScreen(
             }
         }
     ) {
-    AuthPage(
-        title = "Sesión iniciada",
-        subtitle = if (isOfflineSession) "Autorización offline verificada en este dispositivo." else "Tu cuenta y este dispositivo han sido autorizados por Supabase.",
-        onBack = onBack,
-        showBack = false
-    ) {
-        TextButton(onClick = { scope.launch { drawerState.open() } }, enabled = !busy) { Text("☰ Menú") }
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            HomeProfilePhoto(authService)
-            Column {
-                Text("Tu cuenta", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                Text("Perfil y fotografía", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        }
-        OutlinedButton(
-            onClick = { showMyAccount = true },
-            enabled = !busy,
-            modifier = Modifier.fillMaxWidth()
-        ) { Text("Mi cuenta") }
-        Spacer(modifier = Modifier.height(12.dp))
-        OutlinedButton(
-            onClick = { showNotifications = true },
-            enabled = !busy && !isOfflineSession,
-            modifier = Modifier.fillMaxWidth()
-        ) { Text(if (notificationUnreadCount > 0) "Notificaciones · ${notificationUnreadCount.coerceAtMost(99)}" else "Notificaciones") }
-
-        if (pushConfigured && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-            ContextCompat.checkSelfPermission(application, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-        ) {
-            Spacer(modifier = Modifier.height(8.dp))
-            OutlinedButton(
-                onClick = { notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS) },
-                enabled = !busy,
-                modifier = Modifier.fillMaxWidth()
-            ) { Text("Activar avisos del dispositivo") }
-        }
-        Spacer(modifier = Modifier.height(12.dp))
-        OutlinedButton(
-            onClick = { showGroupChat = true },
-            enabled = !busy,
-            modifier = Modifier.fillMaxWidth()
-        ) { Text(if (chatUnreadCount > 0) "Chat grupal · ${chatUnreadCount.coerceAtMost(99)}" else "Chat grupal") }
-        Spacer(modifier = Modifier.height(12.dp))
-        Text(
-            if (isOfflineSession) {
-                "Estás trabajando sin conexión con un permiso firmado y limitado a siete días. Las acciones que requieren al servidor permanecerán bloqueadas hasta recuperar la conexión."
-            } else {
-                "Tu sesión está activa. Ya puedes consultar tus especialidades y gestionar tus solicitudes."
-            },
-            style = MaterialTheme.typography.bodyMedium
-        )
-        Spacer(modifier = Modifier.height(20.dp))
-        OutlinedButton(
-            onClick = { showSpecialtyRequests = true },
-            enabled = !busy,
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Text("Mis especialidades y solicitudes")
-        }
-        Spacer(modifier = Modifier.height(12.dp))
-        OutlinedButton(
-            onClick = { showAccreditationProgress = true },
-            enabled = !busy,
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Text("Mis acreditaciones y progreso")
-        }
-        Spacer(modifier = Modifier.height(12.dp))
-        if (canOpenSpecialtyReview) {
-            OutlinedButton(onClick = { showSpecialtyReview = true }, enabled = !busy && !isOfflineSession, modifier = Modifier.fillMaxWidth()) {
-                Text("Revisar solicitudes (administración)")
-            }
-            Spacer(modifier = Modifier.height(12.dp))
-        }
-        if (canManageUsers || canReviewRegistrations) {
-            OutlinedButton(onClick = { showAdminDashboard = true }, enabled = !busy && !isOfflineSession, modifier = Modifier.fillMaxWidth()) {
-                Text("Panel administrativo")
-            }
-            Spacer(modifier = Modifier.height(12.dp))
-        }
-        Button(
-            onClick = {
-                busy = true
-                scope.launch {
-                    try {
-                        val logoutMessage = authService.logout()
-                        onLogout(logoutMessage)
-                    } catch (error: Exception) {
-                        message = error.message ?: "No se pudo cerrar la sesión."
-                    } finally {
-                        busy = false
-                    }
-                }
-            },
-            enabled = !busy,
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Text(if (busy) "Cerrando…" else "Cerrar sesión")
-        }
-        message?.let {
-            Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 12.dp))
-        }
-    }
+    AuthenticatedHomeScreen(
+        application = application,
+        accountLabel = accountLabel,
+        unreadChat = chatUnreadCount,
+        unreadNotifications = notificationUnreadCount,
+        isOfflineSession = isOfflineSession,
+        canOpenAdmin = (canManageUsers || canReviewRegistrations) && !isOfflineSession,
+        onOpenDrawer = { scope.launch { drawerState.open() } },
+        onOpenCompleted = { showAccreditationProgress = true },
+        onOpenChat = { showGroupChat = true },
+        onOpenAccount = { showMyAccount = true },
+        onOpenRequests = { showSpecialtyRequests = true },
+        onOpenNotifications = { showNotifications = true },
+        onOpenAdmin = { showAdminDashboard = true },
+        onOpenSettings = { showThemeDialog = true },
+        onLogout = { scope.launch { performLogout() } }
+    )
     }
 }
  
