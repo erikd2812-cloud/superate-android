@@ -244,17 +244,15 @@ internal fun AdminUserProfilesScreen(
                                 }
                             }) { Text("Historial administrativo") }
                             TextButton(enabled = !busy, onClick = {
-                                if (androidx.compose.ui.platform.LocalContext.current != null) {
-                                    busy = true
-                                    temporaryPassword = null
-                                    scope.launch {
-                                        try {
-                                            temporaryPassword = authService.resetManagedUserPassword(user.userId)
-                                            notice = "Contraseña temporal creada. Entrégala por un canal privado."
-                                        } catch (failure: Exception) {
-                                            error = failure.message ?: "No se pudo restablecer la contraseña."
-                                        } finally { busy = false }
-                                    }
+                                busy = true
+                                temporaryPassword = null
+                                scope.launch {
+                                    try {
+                                        temporaryPassword = authService.resetManagedUserPassword(user.userId)
+                                        notice = "Contraseña temporal creada. Entrégala por un canal privado."
+                                    } catch (failure: Exception) {
+                                        error = failure.message ?: "No se pudo restablecer la contraseña."
+                                    } finally { busy = false }
                                 }
                             }) { Text("Restablecer contraseña") }
                         }
