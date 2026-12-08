@@ -54,7 +54,7 @@ export default function App(){
  const nav=session?.isAdmin?adminNav:userNav;
  const flash=(kind:"error"|"success",text:string)=>setNotice({kind,text});
  const setField=(key:keyof typeof form,value:string)=>setForm(old=>({...old,[key]:value}));
- const loadSession=useCallback(async()=>{try{const s=await getCurrentSession();setSession(s.authenticated?s.user:null);setForcePasswordChange(Boolean((s.user as any)?.forcePasswordChange));}catch{setSession(null);setForcePasswordChange(false);}},[]);
+ const loadSession=useCallback(async()=>{try{const s=await getCurrentSession();setSession(s.authenticated?s.user:null);setForcePasswordChange(s.authenticated?Boolean((s.user as any)?.forcePasswordChange):false);}catch{setSession(null);setForcePasswordChange(false);}},[]);
  useEffect(()=>{localStorage.setItem("superate-web-theme",theme);},[theme]);
  useEffect(()=>{void loadSession();void getApiHealth().then(h=>setHealth(h.status==="ready"?"Supabase conectado":h.status==="degraded"?"Supabase no responde correctamente":"Worker pendiente de configuración")).catch(()=>setHealth("Servicio no disponible"));},[loadSession]);
 
