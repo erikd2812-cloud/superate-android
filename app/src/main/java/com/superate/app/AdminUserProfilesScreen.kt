@@ -2,6 +2,7 @@ package com.superate.app
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
@@ -44,6 +45,8 @@ internal fun AdminUserProfilesScreen(
     var actorRole by remember { mutableStateOf("USER") }
     var actorUserId by remember { mutableStateOf("") }
     var profileStatusTarget by remember { mutableStateOf<String?>(null) }
+    var accreditationToRevoke by remember { mutableStateOf<JSONObject?>(null) }
+    var accreditationRevokeReason by remember { mutableStateOf("") }
     var profileStatusReason by remember { mutableStateOf("") }
     var profileSuspendedUntil by remember { mutableStateOf("") }
     var showRoleEdit by remember { mutableStateOf(false) }
@@ -60,6 +63,7 @@ internal fun AdminUserProfilesScreen(
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var notice by remember { mutableStateOf<String?>(null) }
+    var pendingPhotoUri by remember { mutableStateOf<Uri?>(null) }
     var searchQuery by remember { mutableStateOf("") }
     var statusFilter by remember { mutableStateOf("Todos") }
     var filterExpanded by remember { mutableStateOf(false) }
@@ -95,31 +99,9 @@ internal fun AdminUserProfilesScreen(
 
     LaunchedEffect(Unit) { refresh() }
 
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-        val target = targetUserId
-        if (uri != null && target != null) {
-            scope.launch {
-                busy = true
-                error = null
-                notice = null
-                try {
-                    val photoBytes = readProfilePhotoBytes(context.contentResolver, uri)
-                    val result = authService.uploadProfilePhoto(target, photoBytes, "image/jpeg")
-                    if (selected?.userId == target) {
-                        val bytes = authService.downloadProfilePhoto(target)
-                        detailPhoto = bytes?.let { BitmapFactory.decodeByteArray(it, 0, it.size) }
-                    }
-                    notice = if (result == "UNCHANGED") "La imagen ya era la foto actual; no se modificó el plazo." else "Foto del usuario actualizada."
-                } catch (failure: Exception) {
-                    error = failure.message ?: "No se pudo actualizar la fotografía."
-                } finally {
-                    targetUserId = null
-                    busy = false
-                }
-            }
-        } else {
-            targetUserId = null
-        }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null && targetUserId != null) pendingPhotoUri = uri
+        else targetUserId = null
     }
 
     Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -183,7 +165,7 @@ internal fun AdminUserProfilesScreen(
                         },
                         onChangePhoto = {
                             targetUserId = user.userId
-                            picker.launch("image/*")
+                            picker.launch(arrayOf("image/*"))
                         }
                     )
                 }
@@ -264,7 +246,19 @@ internal fun AdminUserProfilesScreen(
                         else for (i in 0 until accreditations.length()) {
                             val item = accreditations.optJSONObject(i) ?: continue
                             val revoked = item.optString("revoked_at").let { it.isNotBlank() && it != "null" }
-                            Text("• ${item.optString("specialty_name")} · ${item.optString("category_name")} · ${if (revoked) "Revocada" else "Acreditada"}")
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text("• ${item.optString("specialty_name")} · ${item.optString("category_name")}")
+                                    Text(if (revoked) "Revocada" else "Acreditada", style = MaterialTheme.typography.bodySmall,
+                                        color = if (revoked) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
+                                }
+                                if (!revoked && actorRole == "PRIMARY_ADMIN" && (user.userId == actorUserId || user.adminRole == "USER")) {
+                                    TextButton(onClick = {
+                                        accreditationRevokeReason = ""
+                                        accreditationToRevoke = JSONObject(item.toString())
+                                    }) { Text("Eliminar", color = MaterialTheme.colorScheme.error) }
+                                }
+                            }
                         }
                         Text("Historial de solicitudes", fontWeight = FontWeight.SemiBold)
                         val requests = data.optJSONArray("requests")
@@ -299,6 +293,56 @@ internal fun AdminUserProfilesScreen(
                 }
             },
             confirmButton = { TextButton(onClick = { selected = null; detailPhoto = null; detail = null }) { Text("Cerrar") } }
+        )
+    }
+
+    val revokeTarget = accreditationToRevoke
+    val revokeUser = selected
+    if (revokeTarget != null && revokeUser != null) {
+        AlertDialog(
+            onDismissRequest = { if (!busy) accreditationToRevoke = null },
+            title = { Text("Retirar acreditación") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Cuenta: @${revokeUser.username}")
+                    Text("Especialidad: ${revokeTarget.optString("specialty_name")}")
+                    Text("Esta acción quitará la acreditación activa, pero conservará el registro en el historial administrativo.")
+                    OutlinedTextField(
+                        value = accreditationRevokeReason,
+                        onValueChange = { if (it.length <= 500) accreditationRevokeReason = it },
+                        label = { Text("Motivo obligatorio") },
+                        minLines = 3,
+                        enabled = !busy
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = !busy && accreditationRevokeReason.trim().length >= 3,
+                    onClick = {
+                        busy = true
+                        scope.launch {
+                            try {
+                                authService.revokeAdminAccreditation(
+                                    revokeTarget.optString("id"),
+                                    accreditationRevokeReason
+                                )
+                                detail = authService.fetchAdminUserProfileDetail(revokeUser.userId)
+                                auditHistory = null
+                                notice = "Acreditación retirada y operación registrada en el historial administrativo."
+                                accreditationToRevoke = null
+                            } catch (failure: Exception) {
+                                error = failure.message ?: "No se pudo retirar la acreditación."
+                            } finally {
+                                busy = false
+                            }
+                        }
+                    }
+                ) { Text(if (busy) "Procesando…" else "Confirmar eliminación") }
+            },
+            dismissButton = {
+                TextButton(enabled = !busy, onClick = { accreditationToRevoke = null }) { Text("Cancelar") }
+            }
         )
     }
 
@@ -423,6 +467,39 @@ internal fun AdminUserProfilesScreen(
             dismissButton = { TextButton(enabled = !busy, onClick = { showEdit = false }) { Text("Cancelar") } }
         )
     }
+    pendingPhotoUri?.let { selectedUri ->
+        ProfilePhotoEditorDialog(
+            uri = selectedUri,
+            onDismiss = { pendingPhotoUri = null; targetUserId = null },
+            onSave = { photoBytes ->
+                val target = targetUserId
+                pendingPhotoUri = null
+                if (target != null) {
+                    scope.launch {
+                        busy = true
+                        error = null
+                        notice = null
+                        try {
+                            val result = authService.uploadProfilePhoto(target, photoBytes, "image/jpeg")
+                            if (selected?.userId == target) {
+                                val bytes = authService.downloadProfilePhoto(target)
+                                detailPhoto = bytes?.let { BitmapFactory.decodeByteArray(it, 0, it.size) }
+                            }
+                            notice = if (result == "UNCHANGED") "La imagen ya era la foto actual; no se modificó el plazo." else "Foto del usuario actualizada."
+                        } catch (failure: Exception) {
+                            error = failure.message ?: "No se pudo actualizar la fotografía."
+                        } finally {
+                            targetUserId = null
+                            busy = false
+                        }
+                    }
+                } else {
+                    targetUserId = null
+                }
+            }
+        )
+    }
+
 }
 
 @Composable

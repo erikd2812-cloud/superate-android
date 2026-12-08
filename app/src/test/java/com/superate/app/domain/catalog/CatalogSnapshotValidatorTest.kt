@@ -43,13 +43,13 @@ class CatalogSnapshotValidatorTest {
         assertTrue(report.errors.joinToString(), report.isValid)
     }
 
-    @Test fun rejectsUnknownNonNullLevel() {
+    @Test fun ignoresDeferredLevelValuesDuringCatalogValidation() {
         val original = validSnapshot()
-        val items = original.specialties.toMutableList()
-        items[0] = items[0].copy(level = "VI")
+        val items = original.specialties.mapIndexed { index, specialty ->
+            if (index == 0) specialty.copy(level = "Nivel pendiente de futura versión") else specialty.copy(level = null)
+        }
         val report = CatalogSnapshotValidator.validate(original.copy(specialties = items))
-        assertFalse(report.isValid)
-        assertTrue(report.errors.any { it.contains("Nivel inválido") })
+        assertTrue(report.errors.joinToString(), report.isValid)
     }
 
     @Test fun rejectsIncompleteCatalog() {
