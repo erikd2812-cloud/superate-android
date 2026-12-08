@@ -60,6 +60,7 @@ internal fun AdminUserProfilesScreen(
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var notice by remember { mutableStateOf<String?>(null) }
+    var temporaryPassword by remember { mutableStateOf<String?>(null) }
     var searchQuery by remember { mutableStateOf("") }
     var statusFilter by remember { mutableStateOf("Todos") }
     var filterExpanded by remember { mutableStateOf(false) }
@@ -163,6 +164,7 @@ internal fun AdminUserProfilesScreen(
                         canManage = permission >= 2 && !busy,
                         onOpen = {
                             selected = user
+                            temporaryPassword = null
                             detail = null
                             detailError = null
                             auditHistory = null
@@ -241,7 +243,26 @@ internal fun AdminUserProfilesScreen(
                                     finally { auditLoading = false }
                                 }
                             }) { Text("Historial administrativo") }
+                            TextButton(enabled = !busy, onClick = {
+                                if (androidx.compose.ui.platform.LocalContext.current != null) {
+                                    busy = true
+                                    temporaryPassword = null
+                                    scope.launch {
+                                        try {
+                                            temporaryPassword = authService.resetManagedUserPassword(user.userId)
+                                            notice = "Contraseña temporal creada. Entrégala por un canal privado."
+                                        } catch (failure: Exception) {
+                                            error = failure.message ?: "No se pudo restablecer la contraseña."
+                                        } finally { busy = false }
+                                    }
+                                }
+                            }) { Text("Restablecer contraseña") }
                         }
+                    }
+                    temporaryPassword?.let { password ->
+                        Text("Contraseña temporal (solo se muestra en esta ficha):", fontWeight = FontWeight.SemiBold)
+                        Text(password, style = MaterialTheme.typography.bodyMedium)
+                        Text("El usuario deberá cambiarla al iniciar sesión, tanto en Web como en APK.", style = MaterialTheme.typography.bodySmall)
                     }
                     if (user.email.isNotBlank()) Text(user.email)
                     Text("Estado: ${user.status}")
