@@ -39,3 +39,14 @@ jobs:
         run: npm run check
       - name: Build
         run: npm run build
+      - name: Deploy Web V2 to Cloudflare
+        if: github.event_name == 'push'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ad2546f293dd02c53e9ad54130ef1bc4
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ]; then
+            echo "Deployment skipped: repository secret CLOUDFLARE_API_TOKEN is not configured." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          npx wrangler deploy --config dist/worker/wrangler.json
