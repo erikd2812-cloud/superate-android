@@ -133,6 +133,10 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
             store.clear()
             return false
         }
+        if (user.body.optJSONObject("app_metadata")?.optBoolean("force_password_change", false) == true) {
+            store.setOfflineMode(false)
+            return true
+        }
 
         val access = request(
             "/rest/v1/user_access?select=status,authorization_version&user_id=eq.$userId",
@@ -256,6 +260,23 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
         val sessionId = UUID.randomUUID().toString()
         val deviceId = store.deviceId()
         val deviceLabel = "Android ${Build.MANUFACTURER} ${Build.MODEL}".take(80)
+        val identity = request("/auth/v1/user", "GET", JSONObject(), accessToken)
+        val userId = identity.body.optString("id")
+        if (identity.code !in 200..299 || userId.isBlank()) {
+            request("/auth/v1/logout", "POST", JSONObject(), accessToken)
+            throw IllegalStateException("No se pudo confirmar la identidad de la sesión.")
+        }
+        if (identity.body.optJSONObject("app_metadata")?.optBoolean("force_password_change", false) == true) {
+            store.save(StoredAuthSession(
+                accessToken = accessToken,
+                refreshToken = refreshToken,
+                expiresAtEpochSeconds = System.currentTimeMillis() / 1000L + expiresIn,
+                sessionId = sessionId,
+                userId = userId
+            ))
+            store.setOfflineMode(false)
+            return@withContext "PASSWORD_CHANGE_REQUIRED"
+        }
 
         val expiryRefresh = request("/rest/v1/rpc/refresh_expired_own_suspension", "POST", JSONObject(), accessToken)
         if (expiryRefresh.code !in 200..299) {
@@ -279,18 +300,6 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
             throw IllegalStateException("El servidor no devolvió la sesión de dispositivo autorizada.")
         }
 
-        val identity = request("/auth/v1/user", "GET", JSONObject(), accessToken)
-        val userId = identity.body.optString("id")
-        if (identity.code !in 200..299 || userId.isBlank()) {
-            request(
-                "/rest/v1/rpc/revoke_device_session",
-                "POST",
-                JSONObject().put("p_session_id", registeredSessionId),
-                accessToken
-            )
-            request("/auth/v1/logout", "POST", JSONObject(), accessToken)
-            throw IllegalStateException("No se pudo confirmar la identidad de la sesión.")
-        }
         val storedSession = StoredAuthSession(
             accessToken = accessToken,
             refreshToken = refreshToken,
@@ -350,6 +359,49 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
             throw IllegalStateException("No se pudo actualizar la contraseña. Solicita un nuevo enlace de recuperación e inténtalo otra vez.")
         }
         "Contraseña actualizada. Ya puedes iniciar sesión con tu nueva contraseña."
+    }
+
+    suspend fun isPasswordChangeRequired(): Boolean = withContext(Dispatchers.IO) {
+        val session = store.read() ?: return@withContext false
+        val result = request("/auth/v1/user", "GET", JSONObject(), session.accessToken)
+        result.code in 200..299 &&
+            result.body.optJSONObject("app_metadata")?.optBoolean("force_password_change", false) == true
+    }
+
+    suspend fun completeForcedPasswordChange(newPassword: String): String = withContext(Dispatchers.IO) {
+        require(newPassword.length >= 8) { "La contraseña debe tener al menos 8 caracteres." }
+        val session = store.read() ?: throw IllegalStateException("La sesión ya no está disponible.")
+        val result = request(
+            "/functions/v1/complete-forced-password-change",
+            "POST",
+            JSONObject().put("new_password", newPassword),
+            session.accessToken
+        )
+        if (result.code !in 200..299) {
+            throw IllegalStateException(result.body.optString("message").ifBlank {
+                result.body.optString("error").ifBlank { "No se pudo completar el cambio obligatorio." }
+            })
+        }
+        store.clear()
+        "Contraseña actualizada. Inicia sesión nuevamente con tu nueva contraseña."
+    }
+
+    suspend fun resetManagedUserPassword(userId: String): String = withContext(Dispatchers.IO) {
+        val session = store.read() ?: throw IllegalStateException("La sesión ya no está disponible.")
+        check(!store.isOfflineMode()) { "El restablecimiento requiere conexión." }
+        val result = request(
+            "/functions/v1/admin-reset-user-password",
+            "POST",
+            JSONObject().put("user_id", userId),
+            session.accessToken
+        )
+        if (result.code !in 200..299) {
+            throw IllegalStateException(result.body.optString("message").ifBlank {
+                result.body.optString("error").ifBlank { "No se pudo restablecer la contraseña." }
+            })
+        }
+        result.body.optString("temporary_password").takeIf { it.isNotBlank() }
+            ?: throw IllegalStateException("El servidor no devolvió la contraseña temporal.")
     }
 
     suspend fun recover(identifier: String): String = withContext(Dispatchers.IO) {
