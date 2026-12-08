@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Award, Bell, BookOpen, ChevronDown, CircleHelp, ClipboardList, Home, LogOut, Menu, Moon, Search, Settings, ShieldCheck, Sun, Users, X, MessageCircle, BarChart3, ScrollText, UserCheck, Send, RefreshCw } from "lucide-react";
+import { Award, Bell, BookOpen, ChevronDown, CircleHelp, ClipboardList, ClipboardCheck, Home, LogOut, Menu, Moon, Search, Settings, ShieldCheck, Sun, Users, X, MessageCircle, BarChart3, ScrollText, UserCheck, Send, RefreshCw, TrendingUp, UserRoundCog } from "lucide-react";
 import { callRpc, confirmEmail, completeForcedPasswordChange, deleteAdminUserPhoto, deleteProfilePhoto, getAccount, getAdminCommunityBadges, getAdminNotifications, getAdminUsers, getApiHealth, getMyCommunityBadges, getCatalog, getCurrentSession, getMyAccreditations, getMyRequests, login, logout, recover, register, resetAdminUserPassword, updateAdminUserProfile, updatePassword, uploadAdminUserPhoto, uploadProfilePhoto } from "./api";
 import type { CatalogResponse, SessionUser } from "../shared/contracts";
 
 type Section = "Inicio"|"Catálogo"|"Mis solicitudes"|"Mi progreso"|"Comunidad"|"Notificaciones"|"Mi cuenta"|"Enviar reporte"|"Registros"|"Solicitudes"|"Acreditaciones"|"Usuarios"|"Sesiones"|"Comunicados"|"Insignias"|"Distinciones"|"Informes"|"Auditoría"|"Reportes";
 type Notice = {kind:"error"|"success";text:string}|null;
-const userNav:any[]=[["Inicio",Home],["Catálogo",BookOpen],["Mis solicitudes",ClipboardList],["Mi progreso",Award],["Comunidad",Users],["Notificaciones",Bell],["Enviar reporte",ClipboardList],["Mi cuenta",Settings]];
-const adminNav:any[]=[["Inicio",Home],["Catálogo",BookOpen],["Mis solicitudes",ClipboardList],["Mi progreso",Award],["Comunidad",MessageCircle],["Notificaciones",Bell],["Enviar reporte",ClipboardList],["Mi cuenta",Settings],["Registros",UserCheck],["Solicitudes",ClipboardList],["Acreditaciones",Award],["Usuarios",Users],["Sesiones",ShieldCheck],["Comunicados",Send],["Insignias",Award],["Distinciones",ShieldCheck],["Informes",BarChart3],["Auditoría",ScrollText],["Reportes",ClipboardList]];
+const userNav:any[]=[["Inicio",Home],["Catálogo",BookOpen],["Mis solicitudes",ClipboardList],["Mi progreso",TrendingUp],["Comunidad",Users],["Notificaciones",Bell],["Enviar reporte",ClipboardList],["Mi cuenta",UserRoundCog]];
+const adminNav:any[]=[["Inicio",Home],["Catálogo",BookOpen],["Mis solicitudes",ClipboardList],["Mi progreso",Award],["Comunidad",MessageCircle],["Notificaciones",Bell],["Enviar reporte",ClipboardList],["Mi cuenta",Settings],["Registros",UserCheck],["Solicitudes",ClipboardCheck],["Acreditaciones",Award],["Usuarios",Users],["Sesiones",ShieldCheck],["Comunicados",Send],["Insignias",Award],["Distinciones",ShieldCheck],["Informes",BarChart3],["Auditoría",ScrollText],["Reportes",ClipboardList]];
 const arr=(v:any):any[]=>Array.isArray(v)?v:Array.isArray(v?.data)?v.data:[];
 const date=(v:any)=>v?new Date(v).toLocaleString("es-ES",{dateStyle:"medium",timeStyle:"short"}):"—";
 const err=(e:any)=>e?.message??"No se pudo completar la operación.";
