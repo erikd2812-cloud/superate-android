@@ -54,7 +54,7 @@ export default function App(){
  const setField=(key:keyof typeof form,value:string)=>setForm(old=>({...old,[key]:value}));
  const loadSession=useCallback(async()=>{try{const s=await getCurrentSession();setSession(s.authenticated?s.user:null);}catch{setSession(null);}},[]);
  useEffect(()=>{localStorage.setItem("superate-web-theme",theme);},[theme]);
- useEffect(()=>{void loadSession();void getApiHealth().then(h=>setHealth(h.status==="ready"?"Servicio conectado":"Worker pendiente de configuración")).catch(()=>setHealth("Servicio no disponible"));},[loadSession]);
+ useEffect(()=>{void loadSession();void getApiHealth().then(h=>setHealth(h.status==="ready"?"Supabase conectado":h.status==="degraded"?"Supabase no responde correctamente":"Worker pendiente de configuración")).catch(()=>setHealth("Servicio no disponible"));},[loadSession]);
 
  const loadSection=useCallback(async()=>{
   if(!session)return;setBusy(true);
