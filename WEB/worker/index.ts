@@ -111,14 +111,9 @@ async function current(request:Request,env:Env):Promise<{session:WebSession;user
   const forcePasswordChange=authUser.app_metadata?.force_password_change===true;
   let access:any;
   if(forcePasswordChange){
-    const [accessRows,deviceRows]=await Promise.all([
-      sbJson(env,`/rest/v1/user_access?select=status,admin_role,authorization_version,username,display_name,public_name,email&user_id=eq.${encodeURIComponent(authUser.id)}&limit=1`,{},undefined,true),
-      sbJson(env,`/rest/v1/app_device_sessions?select=session_id,device_id,revoked_at,authorization_version&user_id=eq.${encodeURIComponent(authUser.id)}&session_id=eq.${encodeURIComponent(session.sessionId)}&limit=1`,{},undefined,true)
-    ]);
+    const accessRows=await sbJson(env,"/rest/v1/user_access?select=status,admin_role,authorization_version,username,display_name,public_name,email&user_id=eq."+encodeURIComponent(authUser.id)+"&limit=1",{},undefined,true);
     access=accessRows?.[0];
-    const device=deviceRows?.[0];
-    if(!access||access.status!=="approved"||!device||device.device_id!==session.deviceId||device.revoked_at||
-      Number(device.authorization_version)!==Number(access.authorization_version)) return null;
+    if(!access||access.status!=="approved") return null;
   }else{
     try{await rpc(env,"touch_device_session",{p_session_id:session.sessionId},session);}
     catch(error){const detail=error instanceof Error?error.message:"";if(/DEVICE_SESSION_REVOKED|revoked|no está aprobada|no está autorizado/i.test(detail))return null;throw error;}
@@ -145,11 +140,14 @@ async function login(request:Request,env:Env):Promise<Response>{
   const identity=await sb(env,"/auth/v1/user",{},accessToken);
   if(!identity.ok) return fail("unauthenticated","No se pudo verificar la identidad.",401);
   const user=await identity.json();
+  const forcePasswordChange=user.app_metadata?.force_password_change===true;
   const session:WebSession={accessToken,refreshToken,expiresAt:Math.floor(Date.now()/1000)+Number(result.expires_in??3600),userId:user.id,sessionId:crypto.randomUUID(),deviceId:crypto.randomUUID()};
   try {
     await rpc(env,"refresh_expired_own_suspension",{},session);
+    if(!forcePasswordChange){
     const rows=await rpc(env,"register_device_session",{p_session_id:session.sessionId,p_device_id:session.deviceId,p_device_label:"Navegador Web"},session);
     if(!Array.isArray(rows)||rows[0]?.session_id!==session.sessionId) throw new Error("No se pudo registrar la sesión del navegador.");
+    }
     const access=await sbJson(env,`/rest/v1/user_access?select=status&user_id=eq.${encodeURIComponent(user.id)}&limit=1`,{},accessToken);
     if(access?.[0]?.status!=="approved") throw new Error("La cuenta todavía no está aprobada.");
   } catch(error) {
