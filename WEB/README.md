@@ -42,14 +42,14 @@ Aplicación Web independiente en estructura y ejecución, alojada dentro del rep
 
 ## Configuración del Worker
 
-SUPABASE_URL y SUPABASE_ANON_KEY (publishable key) ya están definidas como variables públicas en wrangler.jsonc. Solo faltan dos secrets, que deben añadirse en Cloudflare → Workers & Pages → superate-web-v2 → Settings → Variables and Secrets:
+SUPABASE_URL y SUPABASE_ANON_KEY (publishable key) están definidas como variables públicas en wrangler.jsonc. Los dos secrets de ejecución ya están configurados en el Worker aislado superate-web-v2:
 
 | Nombre | Tipo | Origen |
 |---|---|---|
 | SUPABASE_SERVICE_ROLE_KEY | Secret | Service-role key del proyecto Supabase indicado. Nunca compartirla ni exponerla al cliente. |
 | SESSION_ENCRYPTION_KEY | Secret | Generar una clave criptográficamente aleatoria de 32 bytes. Se acepta hexadecimal de 64 caracteres o base64url que decodifique a 32 bytes. |
 
-No guardar secrets en GitHub, el navegador ni archivos versionados. Mientras falte cualquiera de los dos, /api/health devuelve needs_configuration y la integración no se considera operativa.
+No guardar secrets en GitHub, el navegador ni archivos versionados. /api/health comprueba en tiempo real el endpoint de Auth y una consulta mínima a PostgREST usando la clave de servicio. Devuelve ready solo si ambas comprobaciones responden correctamente; degraded si falla alguna; needs_configuration si falta una variable o secret. Nunca devuelve claves ni mensajes internos.
 
 Para desarrollo local, usa .dev.vars (excluido por .gitignore) con los mismos nombres.
 
@@ -66,9 +66,9 @@ Desde esta carpeta:
 
 - Los cambios de esta etapa están en main dentro de WEB/.
 - CI Web ejecuta TypeScript y build.
-- No se despliega a producción desde esta implementación.
+- El despliegue automático de GitHub está conectado a la rama main y limitado a cambios dentro de WEB/**. El Worker de destino es exclusivamente superate-web-v2.
 - La migración `phase_2b_admin_operations` está aplicada en el proyecto Supabase de desarrollo. No se modificaron políticas RLS, buckets ni Edge Functions.
-- Los dos secrets están configurados en el Worker independiente `superate-web-v2`. La validación integrada contra el Worker y la conexión de despliegue continuo con GitHub siguen pendientes.
+- Los dos secrets están configurados en el Worker independiente `superate-web-v2`. La prueba funcional de inicio de sesión y el recorrido de la interfaz quedan reservados para el usuario.
 
 ## Protección del Worker de producción
 
@@ -76,18 +76,14 @@ El Worker Cloudflare existente `superate-web` está desplegado con el sitio esta
 
 ## Redirecciones de correo pendientes
 
-En Supabase → Authentication → URL Configuration, añade como Redirect URLs los callbacks locales y los del host Worker que se use para la Web:
+En el proyecto Supabase de desarrollo fhmnovnowavuzcieulkq → Authentication → URL Configuration → Redirect URLs, verifica y añade estas cuatro direcciones (si no existen):
 - http://localhost:5173/auth/confirm
 - http://localhost:5173/auth/recovery
-- https://<host-worker>/auth/confirm
-- https://<host-worker>/auth/recovery
+- https://superate-web-v2.edavid021129.workers.dev/auth/confirm
+- https://superate-web-v2.edavid021129.workers.dev/auth/recovery
 
-Sustituye <host-worker> por el dominio exacto del Worker Web una vez publicado en el entorno de desarrollo. Esta allowlist no se ha cambiado desde la integración.
+No cambies el Site URL ni agregues comodines globales. El Worker envía redirect_to explícito en el registro y la recuperación. Esta allowlist no se puede leer ni modificar desde las herramientas conectadas; requiere una comprobación manual en el Dashboard.
 
-## Operaciones administrativas que requieren migración pendiente
+## Operaciones administrativas
 
-El archivo WEB/database/migrations/20261207203336_phase_2b_admin_operations.sql prepara tres RPC auditadas que no existen actualmente en Supabase:
-- admin_delete_notification: elimina el aviso y todas sus copias de destinatarios con la misma clave de deduplicación.
-- admin_assign_community_badge y admin_revoke_community_badge: asignan o retiran distinciones de usuarios.
-
-El SQL corregido está versionado en `WEB/database/migrations/20261207203336_phase_2b_admin_operations.sql` y ya se aplicó como migración `phase_2b_admin_operations`. Mantiene las políticas RLS actuales, exige sesión de dispositivo activa y PRIMARY_ADMIN, y registra cada operación en `private.admin_audit_log`.
+La migración `phase_2b_admin_operations` está aplicada en el proyecto Supabase de desarrollo. Las RPC `admin_delete_notification`, `admin_assign_community_badge` y `admin_revoke_community_badge` existen y exigen autorización administrativa y sesión válida; sus permisos de ejecución anónima están revocados.
