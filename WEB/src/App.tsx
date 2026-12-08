@@ -124,7 +124,7 @@ export default function App(){
   </div>
  </div>;
  if(!session)return <div className={"auth-shell theme-"+theme}>
-  <div className="auth-brand"><div className="brand-mark">S</div><div><strong>Supérate</strong><small>El límite está en seguir creciendo</small></div></div>
+  <div className="auth-brand"><img className="brand-emblem auth-emblem" src="/branding/superate-emblem.svg" alt="Emblema Supérate"/><div><strong>Supérate</strong><small>El límite está en seguir creciendo</small></div></div>
   <div className="auth-card"><div className="eyebrow">TU ESPACIO DE CRECIMIENTO</div><h1>{authMode==="login"?"Iniciar sesión":authMode==="register"?"Crear una cuenta":"Recuperar acceso"}</h1>
    <p className="auth-intro">{authMode==="login"?"Accede a tu espacio de aprendizaje y acreditación.":authMode==="register"?"Tu cuenta requiere confirmación de correo y aprobación administrativa.":"Indica tu usuario o correo para recibir instrucciones."}</p>
    <form className="stack-form" onSubmit={authSubmit}>
