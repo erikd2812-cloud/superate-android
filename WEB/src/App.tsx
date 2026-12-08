@@ -235,10 +235,12 @@ function AdminUserDetailModal({userId,initialEdit,onClose,onSaved}:{userId:strin
     <div><small>Nombre completo</small><strong>{user.full_name||"—"}</strong></div><div><small>Nombre público</small><strong>{user.public_name||user.display_name||"—"}</strong></div>
     <div><small>Usuario</small><strong>@{user.username}</strong></div><div><small>Correo</small><strong>{user.email||"—"}</strong></div>
     <div><small>Fecha de nacimiento</small><strong>{user.birth_date||"—"} · Edad: {calculateAge(user.birth_date)}</strong></div><div><small>Teléfono</small><strong>{[user.country_code,user.phone_number].filter(Boolean).join(" ")||"—"}</strong></div>
-    <div><small>Estado actual</small><strong>{user.status||"—"}</strong></div><div><small>Fecha de registro</small><strong>{date(user.auth_created_at||user.created_at)}</strong></div>
-    <div><small>Fecha de aprobación</small><strong>{date(user.reviewed_at)}</strong></div><div><small>Correo confirmado</small><strong>{date(user.email_confirmed_at)}</strong></div>
-    <div><small>Último acceso</small><strong>{date(user.last_sign_in_at)}</strong></div><div><small>Última actividad</small><strong>{date(detail.last_activity)}</strong></div>
-    <div><small>Motivo del estado</small><strong>{user.status_reason||"Sin observaciones"}</strong></div><div><small>Suspensión hasta</small><strong>{date(user.suspended_until)}</strong></div>
+    <div><small>Tipo de cuenta</small><strong>{user.admin_role==="PRIMARY_ADMIN"?"Administrador principal":"Usuario estándar"}</strong></div><div><small>Estado actual</small><strong>{user.status||"—"}</strong></div>
+    <div><small>Fecha de registro</small><strong>{date(user.auth_created_at||user.created_at)}</strong></div><div><small>Fecha de aprobación</small><strong>{date(user.reviewed_at)}</strong></div>
+    <div><small>Correo confirmado</small><strong>{date(user.email_confirmed_at)}</strong></div><div><small>Último acceso</small><strong>{date(user.last_sign_in_at)}</strong></div>
+    <div><small>Última actividad</small><strong>{date(detail.last_activity)}</strong></div><div><small>Última actualización</small><strong>{date(user.updated_at)}</strong></div>
+    <div><small>Revisado por (ID)</small><strong>{user.reviewed_by||"—"}</strong></div><div><small>Motivo del estado</small><strong>{user.status_reason||"Sin observaciones"}</strong></div>
+    <div><small>Suspensión hasta</small><strong>{date(user.suspended_until)}</strong></div>
    </div>}
    {!editing&&<><div className="admin-detail-section"><h3>Especialidades acreditadas</h3>{rows(detail.accreditations).length?rows(detail.accreditations).map((a:any)=><div className="admin-detail-line" key={a.id}><span>{a.specialty_name}</span><small>{a.revoked_at?"Retirada":"Acreditada"} · {date(a.accredited_at)}</small></div>):<p>Sin acreditaciones registradas.</p>}</div>
     <div className="admin-detail-section"><h3>Solicitudes de especialidad</h3>{rows(detail.requests).length?rows(detail.requests).map((a:any)=><div className="admin-detail-line" key={a.request_id}><span>{a.specialty_name}</span><small>{a.status} · {date(a.submitted_at)}</small></div>):<p>Sin solicitudes registradas.</p>}</div>
