@@ -157,3 +157,4 @@ button{font:inherit;cursor:pointer}
 .autocomplete-option strong{font-weight:650}
 .autocomplete-option span{color:var(--muted);font-size:12px;text-align:right}
 .autocomplete-empty{padding:10px 12px;color:var(--muted);font-size:13px}
+/* Manual accreditation autocomplete styles */
