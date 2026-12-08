@@ -61,7 +61,7 @@ import com.superate.app.ui.theme.SuperateColorTheme
 import kotlinx.coroutines.launch
 
 private enum class AuthScreen {
-    WELCOME, LOGIN, REGISTER, RECOVERY, CATALOG, AUTHENTICATED, PASSWORD_RESET, EMAIL_CONFIRMATION
+    WELCOME, LOGIN, REGISTER, RECOVERY, CATALOG, AUTHENTICATED, FORCED_PASSWORD_CHANGE, PASSWORD_RESET, EMAIL_CONFIRMATION
 }
 
 class MainActivity : ComponentActivity() {
@@ -143,14 +143,14 @@ private fun AuthenticationFlow(
     LaunchedEffect(authService, recoveryLink) {
         if (incomingFlow == null) {
             val restored = runCatching { authService.restoreSession() }.getOrDefault(false)
-            if (restored) screen = AuthScreen.AUTHENTICATED
+            if (restored) screen = if (authService.isPasswordChangeRequired()) AuthScreen.FORCED_PASSWORD_CHANGE else AuthScreen.AUTHENTICATED
             restoringSession = false
         } else {
             restoringSession = false
         }
     }
 
-    BackHandler(enabled = screen != AuthScreen.WELCOME) {
+    BackHandler(enabled = screen != AuthScreen.WELCOME && screen != AuthScreen.FORCED_PASSWORD_CHANGE) {
         if (screen == AuthScreen.AUTHENTICATED) return@BackHandler
         screen = when (screen) {
             AuthScreen.LOGIN, AuthScreen.REGISTER, AuthScreen.CATALOG, AuthScreen.AUTHENTICATED ->
@@ -180,7 +180,7 @@ private fun AuthenticationFlow(
             authService = authService,
             onBack = { screen = AuthScreen.WELCOME },
             onRecovery = { screen = AuthScreen.RECOVERY },
-            onLoginSuccess = { welcomeNotice = null; screen = AuthScreen.AUTHENTICATED }
+            onLoginSuccess = { mustChange -> welcomeNotice = null; screen = if (mustChange) AuthScreen.FORCED_PASSWORD_CHANGE else AuthScreen.AUTHENTICATED }
         )
         AuthScreen.REGISTER -> RegisterScreen(
             authService = authService,
@@ -193,6 +193,10 @@ private fun AuthenticationFlow(
         AuthScreen.CATALOG -> CatalogScreen(
             application = application,
             onBack = { screen = AuthScreen.WELCOME }
+        )
+        AuthScreen.FORCED_PASSWORD_CHANGE -> ForcedPasswordChangeScreen(
+            authService = authService,
+            onComplete = { welcomeNotice = "Contraseña actualizada. Inicia sesión con tu nueva contraseña."; screen = AuthScreen.LOGIN }
         )
         AuthScreen.AUTHENTICATED -> AuthenticatedScreen(
             application = application,
@@ -306,7 +310,7 @@ private fun LoginScreen(
     authService: SupabaseAuthService,
     onBack: () -> Unit,
     onRecovery: () -> Unit,
-    onLoginSuccess: () -> Unit
+    onLoginSuccess: (Boolean) -> Unit
 ) {
     var username by rememberSaveable { mutableStateOf("") }
     var password by rememberSaveable { mutableStateOf("") }
@@ -320,9 +324,10 @@ private fun LoginScreen(
         message = null
         try {
             authService.login(username, password)
+            val mustChangePassword = authService.isPasswordChangeRequired()
             messageIsError = false
-            message = "Sesión iniciada correctamente."
-            onLoginSuccess()
+            message = if (mustChangePassword) "Debes cambiar tu contraseña para continuar." else "Sesión iniciada correctamente."
+            onLoginSuccess(mustChangePassword)
         } catch (error: Exception) {
             messageIsError = true
             message = error.message ?: "No se pudo iniciar sesión."
@@ -867,6 +872,75 @@ private fun AuthenticatedScreen(
     }
 }
  
+@Composable
+private fun ForcedPasswordChangeScreen(
+    authService: SupabaseAuthService,
+    onComplete: () -> Unit
+) {
+    var password by rememberSaveable { mutableStateOf("") }
+    var confirmation by rememberSaveable { mutableStateOf("") }
+    var message by remember { mutableStateOf<String?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    AuthPage(
+        title = "Cambia tu contraseña",
+        subtitle = "El administrador restableció tu contraseña. Debes crear una nueva antes de usar la aplicación.",
+        onBack = {},
+        showBack = false
+    ) {
+        OutlinedTextField(
+            value = password,
+            onValueChange = { password = it; message = null },
+            label = { Text("Nueva contraseña (mínimo 8 caracteres)") },
+            singleLine = true,
+            enabled = !busy,
+            visualTransformation = PasswordVisualTransformation(),
+            modifier = Modifier.fillMaxWidth()
+        )
+        Spacer(modifier = Modifier.height(10.dp))
+        OutlinedTextField(
+            value = confirmation,
+            onValueChange = { confirmation = it; message = null },
+            label = { Text("Confirmar nueva contraseña") },
+            singleLine = true,
+            enabled = !busy,
+            visualTransformation = PasswordVisualTransformation(),
+            modifier = Modifier.fillMaxWidth()
+        )
+        Spacer(modifier = Modifier.height(16.dp))
+        Button(
+            onClick = {
+                when {
+                    password.length < 8 -> message = "La contraseña debe tener al menos 8 caracteres."
+                    password != confirmation -> message = "Las contraseñas no coinciden."
+                    else -> {
+                        busy = true
+                        message = null
+                        scope.launch {
+                            try {
+                                message = authService.completeForcedPasswordChange(password)
+                                password = ""
+                                confirmation = ""
+                                onComplete()
+                            } catch (failure: Exception) {
+                                message = failure.message ?: "No se pudo actualizar la contraseña."
+                            } finally { busy = false }
+                        }
+                    }
+                }
+            },
+            enabled = !busy && password.length >= 8 && password == confirmation,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text(if (busy) "Actualizando…" else "Guardar nueva contraseña")
+        }
+        message?.let {
+            Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.padding(top = 14.dp))
+        }
+    }
+}
+
 @Composable
 private fun PasswordResetScreen(
     authService: SupabaseAuthService,
