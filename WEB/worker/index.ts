@@ -388,7 +388,7 @@ async function handle(request:Request,env:Env):Promise<Response>{
     if(!/^[0-9a-f-]{36}$/i.test(targetId))return fail("invalid_request","Usuario no válido.",400);
     const headers=new Headers({authorization:`Bearer ${session.accessToken}`,"x-target-user-id":targetId});
     const mime=request.headers.get("content-type");if(mime)headers.set("content-type",mime);
-    const response=await fetch(env.SUPABASE_URL.replace(/\\/$/,"")+"/functions/v1/profile-photo",{
+    const response=await fetch(env.SUPABASE_URL.replace(/\/$/,"")+"/functions/v1/profile-photo",{
       method:request.method,headers,body:request.method==="GET"?undefined:request.body
     });
     if(request.method==="GET")return await withSession(new Response(response.body,{status:response.status,headers:{
