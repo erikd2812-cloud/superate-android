@@ -259,6 +259,51 @@ async function handle(request:Request,env:Env):Promise<Response>{
     if(session){try{await rpc(env,"revoke_device_session",{p_session_id:session.sessionId},session);}catch{} await sb(env,"/auth/v1/logout",{method:"POST"},session.accessToken);}
     return json({ok:true},200,{"set-cookie":clearCookie});
   }
+
+  if(path==="/api/mobile/admin-reset-user-password"&&request.method==="POST"){
+    const bearer=request.headers.get("authorization")??"";
+    const token=bearer.match(/^Bearer\s+(.+)$/i)?.[1]??"";
+    if(!token)return fail("unauthenticated","La sesión no es válida.",401);
+    const actor=await sbJson(env,"/auth/v1/user",{},token).catch(()=>null);
+    if(!actor?.id)return fail("unauthenticated","La sesión no es válida.",401);
+    const actorRows=await sbJson(env,"/rest/v1/user_access?select=status,admin_role&user_id=eq."+encodeURIComponent(actor.id)+"&limit=1",{},undefined,true);
+    if(actorRows?.[0]?.status!=="approved"||actorRows?.[0]?.admin_role!=="PRIMARY_ADMIN")return fail("not_found","Recurso no disponible.",404);
+    const payload=await request.json() as any;
+    const targetId=String(payload.user_id??"");
+    if(!/^[0-9a-f-]{36}$/i.test(targetId))return fail("invalid_request","Usuario no válido.",400);
+    await sbJson(env,"/rest/v1/rpc/admin_get_user_profile_detail",{method:"POST",body:JSON.stringify({p_user_id:targetId})},token);
+    const target=await sbJson(env,"/auth/v1/admin/users/"+encodeURIComponent(targetId),{},undefined,true);
+    const random=crypto.getRandomValues(new Uint8Array(28));
+    const temporaryPassword="Sa!"+Array.from(random,b=>b.toString(16).padStart(2,"0")).join("")+"a9";
+    await sbJson(env,"/auth/v1/admin/users/"+encodeURIComponent(targetId),{
+      method:"PUT",
+      body:JSON.stringify({password:temporaryPassword,app_metadata:{...(target.app_metadata??{}),force_password_change:true}})
+    },undefined,true);
+    let auditWarning=false;
+    try{
+      await sbJson(env,"/rest/v1/rpc/admin_record_password_reset",{
+        method:"POST",body:JSON.stringify({p_actor_user_id:actor.id,p_target_user_id:targetId})
+      },undefined,true);
+    }catch{auditWarning=true;}
+    return json({temporary_password:temporaryPassword,audit_warning:auditWarning});
+  }
+  if(path==="/api/mobile/complete-forced-password-change"&&request.method==="POST"){
+    const bearer=request.headers.get("authorization")??"";
+    const token=bearer.match(/^Bearer\s+(.+)$/i)?.[1]??"";
+    if(!token)return fail("unauthenticated","La sesión no es válida.",401);
+    const identity=await sbJson(env,"/auth/v1/user",{},token).catch(()=>null);
+    if(!identity?.id)return fail("unauthenticated","La sesión no es válida.",401);
+    const payload=await request.json() as any;
+    const password=String(payload.new_password??"");
+    if(password.length<8||password.length>128)return fail("invalid_request","La contraseña debe tener entre 8 y 128 caracteres.",400);
+    if(identity.app_metadata?.force_password_change!==true)return fail("invalid_request","Esta cuenta no tiene un cambio obligatorio pendiente.",409);
+    const adminUser=await sbJson(env,"/auth/v1/admin/users/"+encodeURIComponent(identity.id),{},undefined,true);
+    await sbJson(env,"/auth/v1/admin/users/"+encodeURIComponent(identity.id),{
+      method:"PUT",
+      body:JSON.stringify({password,app_metadata:{...(adminUser.app_metadata??{}),force_password_change:false}})
+    },undefined,true);
+    return json({ok:true});
+  }
   const auth=await current(request,env);
   if(!auth) return json({error:"unauthenticated",message:"Inicia sesión para continuar."},401,{"set-cookie":clearCookie});
   const {session,user}=auth;
