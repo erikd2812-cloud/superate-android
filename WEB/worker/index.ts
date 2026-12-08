@@ -149,7 +149,20 @@ async function login(request:Request,env:Env):Promise<Response>{
 async function handle(request:Request,env:Env):Promise<Response>{
   const url=new URL(request.url); const path=url.pathname;
   if(path==="/api/health"&&request.method==="GET"){
-    const h:ApiHealthResponse={service:"superate-web-api",status:env.SUPABASE_URL&&env.SUPABASE_ANON_KEY&&env.SUPABASE_SERVICE_ROLE_KEY&&env.SESSION_ENCRYPTION_KEY?"ready":"needs_configuration",phase:"2-B"}; return json(h);
+    const configured=Boolean(env.SUPABASE_URL&&env.SUPABASE_ANON_KEY&&env.SUPABASE_SERVICE_ROLE_KEY&&env.SESSION_ENCRYPTION_KEY);
+    if(!configured){
+      const h:ApiHealthResponse={service:"superate-web-api",status:"needs_configuration",phase:"2-B",checks:{auth:"not_checked",database:"not_checked"}};
+      return json(h);
+    }
+    const probe=async(promise:Promise<Response>):Promise<boolean>=>{
+      try{const response=await promise;await response.body?.cancel();return response.ok;}catch{return false;}
+    };
+    const [authOk,databaseOk]=await Promise.all([
+      probe(sb(env,"/auth/v1/settings",{signal:AbortSignal.timeout(4000)})),
+      probe(sb(env,"/rest/v1/user_access?select=user_id&limit=0",{signal:AbortSignal.timeout(4000)},undefined,true))
+    ]);
+    const h:ApiHealthResponse={service:"superate-web-api",status:authOk&&databaseOk?"ready":"degraded",phase:"2-B",checks:{auth:authOk?"available":"unavailable",database:databaseOk?"available":"unavailable"}};
+    return json(h);
   }
   if(!path.startsWith("/api/")){const asset=await env.ASSETS.fetch(request);const assetHeaders=new Headers(asset.headers);assetHeaders.set("x-content-type-options","nosniff");assetHeaders.set("referrer-policy","strict-origin-when-cross-origin");return new Response(asset.body,{status:asset.status,statusText:asset.statusText,headers:assetHeaders});}
   if(!requireSameOrigin(request)) return fail("unauthenticated","Origen no permitido.",403);
