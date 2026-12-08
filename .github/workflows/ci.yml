@@ -48,8 +48,8 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  debug-build:
-    name: Validate Android debug and release builds
+  release-build:
+    name: Validate Android release build
     runs-on: ubuntu-latest
     env:
       FIREBASE_API_KEY: ${{ vars.FIREBASE_API_KEY }}
@@ -141,8 +141,8 @@ jobs:
             echo "FIREBASE_API_KEY has an unexpected format."
             exit 1
           fi
-      - name: Run unit tests and build debug APK
-        run: gradle --no-daemon testDebugUnitTest assembleDebug assembleRelease
+      - name: Run unit tests and build release APK
+        run: gradle --no-daemon testDebugUnitTest assembleRelease
 
       - name: Verify signed release APK
         if: steps.signing.outputs.configured == 'true'
@@ -160,14 +160,6 @@ jobs:
             exit 1
           fi
           "$APKSIGNER" verify --verbose --print-certs "$APK"
-
-      - name: Upload debug APK artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: superate-debug-apk
-          path: app/build/outputs/apk/debug/*.apk
-          if-no-files-found: error
-          retention-days: 7
 
       - name: Upload release APK artifact
         uses: actions/upload-artifact@v4

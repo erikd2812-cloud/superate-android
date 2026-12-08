@@ -31,12 +31,10 @@ import kotlinx.coroutines.launch
 @Composable
 internal fun AuthenticatedHomeScreen(
     application: SuperateApplication, accountLabel: String, unreadChat: Long, unreadNotifications: Int,
-    isOfflineSession: Boolean, canOpenAdmin: Boolean,
+    isOfflineSession: Boolean,
     onOpenDrawer: () -> Unit, onOpenCompleted: () -> Unit, onOpenChat: () -> Unit, onOpenAccount: () -> Unit,
-    onOpenRequests: () -> Unit, onOpenNotifications: () -> Unit,
-    onOpenAdmin: () -> Unit, onOpenSettings: () -> Unit, onLogout: () -> Unit
+    onLogout: () -> Unit
 ) {
-    var menuExpanded by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     var query by rememberSaveable { mutableStateOf("") }
     var selectedCategory by rememberSaveable { mutableStateOf<String?>(null) }
@@ -60,21 +58,12 @@ internal fun AuthenticatedHomeScreen(
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         bottomBar = {
-            Box(Modifier.fillMaxWidth()) {
-                NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
-                    NavigationBarItem(true, { scope.launch { listState.animateScrollToItem(0) } }, icon = { Text("⌂", style = MaterialTheme.typography.titleLarge) }, label = { Text("Inicio") }, alwaysShowLabel = false)
-                    NavigationBarItem(false, onOpenCompleted, icon = { Text("✦", style = MaterialTheme.typography.titleLarge) }, label = { Text("Completadas") }, alwaysShowLabel = false)
-                    NavigationBarItem(menuExpanded, { menuExpanded = true }, icon = { Text("▦", style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.primary) }, label = { Text("Más") }, alwaysShowLabel = false)
-                    NavigationBarItem(false, onOpenChat, icon = { Text("▤", style = MaterialTheme.typography.titleLarge) }, label = { Text(if (unreadChat > 0) "Chat · " + unreadChat.coerceAtMost(99) else "Chat") }, alwaysShowLabel = false)
-                    NavigationBarItem(false, onOpenAccount, icon = { Text("◉", style = MaterialTheme.typography.titleLarge) }, label = { Text("Mi cuenta") }, alwaysShowLabel = false)
-                }
-                DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
-                    DropdownMenuItem(text = { Text("Especialidades") }, onClick = { menuExpanded = false; scope.launch { listState.animateScrollToItem(2) } })
-                    DropdownMenuItem(text = { Text("Solicitudes") }, onClick = { menuExpanded = false; onOpenRequests() })
-                    DropdownMenuItem(text = { Text(if (unreadNotifications > 0) "Notificaciones · " + unreadNotifications.coerceAtMost(99) else "Notificaciones") }, onClick = { menuExpanded = false; onOpenNotifications() })
-                    if (canOpenAdmin) DropdownMenuItem(text = { Text("Panel administrativo") }, onClick = { menuExpanded = false; onOpenAdmin() })
-                    DropdownMenuItem(text = { Text("Configuración") }, onClick = { menuExpanded = false; onOpenSettings() })
-                }
+            NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
+                NavigationBarItem(true, { scope.launch { listState.animateScrollToItem(0) } }, icon = { Text("⌂", style = MaterialTheme.typography.titleLarge) }, label = { Text("Inicio") }, alwaysShowLabel = false)
+                NavigationBarItem(false, onOpenCompleted, icon = { Text("✦", style = MaterialTheme.typography.titleLarge) }, label = { Text("Completadas") }, alwaysShowLabel = false)
+                NavigationBarItem(false, onOpenDrawer, icon = { Text("☰", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary) }, label = { Text("Menú") }, alwaysShowLabel = false)
+                NavigationBarItem(false, onOpenChat, icon = { Text("▤", style = MaterialTheme.typography.titleLarge) }, label = { Text(if (unreadChat > 0) "Chat · " + unreadChat.coerceAtMost(99) else "Chat") }, alwaysShowLabel = false)
+                NavigationBarItem(false, onOpenAccount, icon = { Text("◉", style = MaterialTheme.typography.titleLarge) }, label = { Text("Mi cuenta") }, alwaysShowLabel = false)
             }
         }
     ) { padding ->
@@ -86,6 +75,7 @@ internal fun AuthenticatedHomeScreen(
             item {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                     FilledTonalIconButton(onClick = onOpenDrawer) { Text("☰", style = MaterialTheme.typography.titleLarge) }
+                    FilledTonalIconButton(onClick = onLogout) { Text("⇥", style = MaterialTheme.typography.titleLarge) }
                     FilledTonalIconButton(onClick = onOpenChat) { Text("▤", style = MaterialTheme.typography.titleLarge) }
                     Spacer(Modifier.weight(1f))
                     if (isOfflineSession) AssistChip(onClick = {}, label = { Text("Sin conexión") })
@@ -136,7 +126,6 @@ internal fun AuthenticatedHomeScreen(
                 if (seedError == null) LinearProgressIndicator(Modifier.fillMaxWidth())
                 else Text(seedError!!, color = MaterialTheme.colorScheme.error)
             } else items(specialties, key = { it.code }) { specialty -> SpecialtyHomeCard(application, specialty) }
-            item { OutlinedButton(onClick = onLogout, Modifier.fillMaxWidth()) { Text("Cerrar sesión") } }
         }
     }
 }

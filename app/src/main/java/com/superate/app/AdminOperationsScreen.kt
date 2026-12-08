@@ -29,6 +29,7 @@ private data class AdminModule(
 internal fun AdminOperationsScreen(
     authService: SupabaseAuthService,
     permissionLevels: Map<String, Int>,
+    initialModule: String? = null,
     onBack: () -> Unit,
     onOpenSpecialtyReview: () -> Unit,
     onOpenGroupChat: () -> Unit
@@ -77,6 +78,12 @@ internal fun AdminOperationsScreen(
             } catch (t: Throwable) {
                 error = t.message ?: "No se pudo cargar el módulo."
             } finally { busy = false }
+        }
+    }
+
+    LaunchedEffect(initialModule) {
+        if (!initialModule.isNullOrBlank()) {
+            modules.firstOrNull { it.title == initialModule && (permissionLevels[it.area] ?: 0) > 0 }?.let { load(it) }
         }
     }
 
