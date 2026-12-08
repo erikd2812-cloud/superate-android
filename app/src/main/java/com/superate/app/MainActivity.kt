@@ -156,6 +156,7 @@ private fun AuthenticationFlow(
             AuthScreen.LOGIN, AuthScreen.REGISTER, AuthScreen.CATALOG, AuthScreen.AUTHENTICATED ->
                 AuthScreen.WELCOME
             AuthScreen.RECOVERY, AuthScreen.PASSWORD_RESET, AuthScreen.EMAIL_CONFIRMATION -> AuthScreen.LOGIN
+            AuthScreen.FORCED_PASSWORD_CHANGE -> AuthScreen.FORCED_PASSWORD_CHANGE
             AuthScreen.WELCOME -> AuthScreen.WELCOME
         }
     }
