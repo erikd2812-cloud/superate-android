@@ -170,11 +170,11 @@ function AdminAccreditForm({users,specialties,onSubmit}:{users:any[];specialties
   <label>Buscar usuario por username o nombre
    <input value={userQuery} onChange={e=>{setUserQuery(e.target.value);setUserId("");}} placeholder="Escribe un username o nombre…" autoComplete="off"/>
   </label>
-  {userQuery.trim()&&<div className="autocomplete-results">{matchingUsers.length?matchingUsers.map(u=><button type="button" className={"autocomplete-option"+(userId===u.user_id?" selected":"")} key={u.user_id} onClick={()=>{setUserId(u.user_id);setUserQuery("@"+u.username+" · "+(u.public_name||u.display_name||""));}}><strong>@{u.username}</strong><span>{u.public_name||u.display_name||"Sin nombre público"}</span></button>):<div className="autocomplete-empty">No se encontraron usuarios.</div>}</div>}
+  {userQuery.trim()&&!userId&&<div className="autocomplete-results">{matchingUsers.length?matchingUsers.map(u=><button type="button" className={"autocomplete-option"+(userId===u.user_id?" selected":"")} key={u.user_id} onClick={()=>{setUserId(u.user_id);setUserQuery("@"+u.username+" · "+(u.public_name||u.display_name||""));}}><strong>@{u.username}</strong><span>{u.public_name||u.display_name||"Sin nombre público"}</span></button>):<div className="autocomplete-empty">No se encontraron usuarios.</div>}</div>}
   <label>Buscar especialidad por nombre
    <input value={specialtyQuery} onChange={e=>{setSpecialtyQuery(e.target.value);setSpecialtyId("");}} placeholder="Escribe el nombre de la especialidad…" autoComplete="off"/>
   </label>
-  {specialtyQuery.trim()&&<div className="autocomplete-results">{matchingSpecialties.length?matchingSpecialties.map(s=><button type="button" className={"autocomplete-option"+(specialtyId===String(s.id)?" selected":"")} key={s.id} onClick={()=>{setSpecialtyId(String(s.id));setSpecialtyQuery(s.name);}}><strong>{s.name}</strong><span>{s.code??("ID "+s.id)}</span></button>):<div className="autocomplete-empty">No se encontraron especialidades.</div>}</div>}
+  {specialtyQuery.trim()&&!specialtyId&&<div className="autocomplete-results">{matchingSpecialties.length?matchingSpecialties.map(s=><button type="button" className={"autocomplete-option"+(specialtyId===String(s.id)?" selected":"")} key={s.id} onClick={()=>{setSpecialtyId(String(s.id));setSpecialtyQuery(s.name);}}><strong>{s.name}</strong><span>{s.code??("ID "+s.id)}</span></button>):<div className="autocomplete-empty">No se encontraron especialidades.</div>}</div>}
   <button className="secondary-button" disabled={!userId||!specialtyId} onClick={()=>onSubmit(userId,specialtyId)}>Acreditar manualmente</button>
  </div>;
 }
