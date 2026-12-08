@@ -39,3 +39,25 @@ jobs:
         run: npm run check
       - name: Build
         run: npm run build
+      - name: Smoke test deployed Web V2
+        if: github.event_name == 'push'
+        run: |
+          node --input-type=module <<'NODE'
+          const base = "https://superate-web-v2.edavid021129.workers.dev";
+          const healthResponse = await fetch(base + "/api/health");
+          const health = await healthResponse.json();
+          if (!healthResponse.ok || health.status !== "ready") {
+            throw new Error("Web V2 health check failed: " + JSON.stringify(health));
+          }
+          for (const path of ["/api/mobile/admin-reset-user-password", "/api/mobile/complete-forced-password-change"]) {
+            const response = await fetch(base + path, {
+              method: "POST",
+              headers: { "content-type": "application/json" },
+              body: "{}"
+            });
+            if (response.status !== 401) {
+              throw new Error(path + " should reject unauthenticated calls with HTTP 401; received " + response.status);
+            }
+          }
+          console.log("Web V2 health and unauthenticated mobile security endpoints passed.");
+          NODE
