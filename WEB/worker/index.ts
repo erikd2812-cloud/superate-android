@@ -378,23 +378,41 @@ async function handle(request:Request,env:Env):Promise<Response>{
     if(!user.isAdmin)return fail("not_found","Recurso no disponible.",404);
     const p=await request.json() as any;
     const targetId=String(p.user_id??"");
-    const username=String(p.username??"").trim().toLowerCase();
-    const email=String(p.email??"").trim().toLowerCase();
-    const fullName=String(p.full_name??"").trim();
-    const publicName=String(p.public_name??"").trim();
-    const birthDate=p.birth_date?String(p.birth_date):null;
-    const countryCode=p.country_code?String(p.country_code):null;
-    const phoneNumber=p.phone_number?String(p.phone_number):null;
     if(!/^[0-9a-f-]{36}$/i.test(targetId))return fail("invalid_request","Usuario no válido.",400);
-    if(!/^[a-z0-9_]{3,20}$/.test(username)||!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)||fullName.length<2||fullName.length>120||publicName.length<2||publicName.length>80){
-      return fail("invalid_request","Revisa usuario, correo, nombre completo y nombre público.",400);
-    }
-    const existing=await sbJson(env,`/auth/v1/admin/users/${encodeURIComponent(targetId)}`,{},undefined,true);
+    const [existing,profileRows]=await Promise.all([
+      sbJson(env,`/auth/v1/admin/users/${encodeURIComponent(targetId)}`,{},undefined,true),
+      sbJson(env,`/rest/v1/user_access?select=username,email,display_name,public_name,birth_date,country_code,phone_number&user_id=eq.${encodeURIComponent(targetId)}&limit=1`,{},undefined,true)
+    ]);
+    const current=Array.isArray(profileRows)?profileRows[0]:null;
+    if(!current)return fail("not_found","No se encontró el usuario.",404);
+    const has=(key:string)=>Object.prototype.hasOwnProperty.call(p,key);
+    const raw=(key:string,fallback:any)=>has(key)?p[key]:fallback;
+    const username=String(raw("username",current.username??"")).trim().toLowerCase();
+    const email=String(raw("email",current.email??existing.email??"")).trim().toLowerCase();
+    const fullNameValue=raw("full_name",current.display_name??existing.user_metadata?.full_name??existing.user_metadata?.name??null);
+    const publicNameValue=raw("public_name",current.public_name??null);
+    const fullName=fullNameValue==null||String(fullNameValue).trim()===""?null:String(fullNameValue).trim();
+    const publicName=publicNameValue==null||String(publicNameValue).trim()===""?null:String(publicNameValue).trim();
+    const birthDate=raw("birth_date",current.birth_date??null)||null;
+    const countryCode=raw("country_code",current.country_code??null)||null;
+    const phoneNumber=raw("phone_number",current.phone_number??null)||null;
+    if(!/^[a-z0-9_]{3,20}$/.test(username))return fail("invalid_request","El nombre de usuario debe tener entre 3 y 20 caracteres y solo admite letras, números y guion bajo.",400);
+    if(!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email))return fail("invalid_request","El correo electrónico no es válido.",400);
+    if(fullName!==null&&(fullName.length<2||fullName.length>120))return fail("invalid_request","El nombre completo debe tener entre 2 y 120 caracteres, o dejarse vacío.",400);
+    if(publicName!==null&&(publicName.length<2||publicName.length>80))return fail("invalid_request","El nombre público debe tener entre 2 y 80 caracteres, o dejarse vacío.",400);
     const oldMetadata=existing.user_metadata??{};
-    const authUpdate=await sb(env,`/auth/v1/admin/users/${encodeURIComponent(targetId)}`,{
-      method:"PUT",body:JSON.stringify({email,user_metadata:{...oldMetadata,name:fullName,full_name:fullName,username}})
-    },undefined,true);
-    if(!authUpdate.ok)return json(await authUpdate.json().catch(()=>({error:"No se pudo actualizar el correo o nombre de Auth."})),authUpdate.status);
+    const authChanged=email!==String(existing.email??"").toLowerCase()
+      ||username!==String(current.username??"").toLowerCase()
+      ||(fullName??"")!==String(oldMetadata.full_name??oldMetadata.name??"");
+    if(authChanged){
+      const metadata={...oldMetadata,username};
+      if(fullName===null){delete metadata.name;delete metadata.full_name;}
+      else{metadata.name=fullName;metadata.full_name=fullName;}
+      const authUpdate=await sb(env,`/auth/v1/admin/users/${encodeURIComponent(targetId)}`,{
+        method:"PUT",body:JSON.stringify({email,user_metadata:metadata})
+      },undefined,true);
+      if(!authUpdate.ok)return json(await authUpdate.json().catch(()=>({error:"No se pudo actualizar la cuenta de autenticación."})),authUpdate.status);
+    }
     try{
       await sbJson(env,"/rest/v1/rpc/admin_update_user_profile_complete",{
         method:"POST",body:JSON.stringify({
@@ -404,7 +422,7 @@ async function handle(request:Request,env:Env):Promise<Response>{
         })
       },undefined,true);
     }catch(error){
-      await sb(env,`/auth/v1/admin/users/${encodeURIComponent(targetId)}`,{
+      if(authChanged)await sb(env,`/auth/v1/admin/users/${encodeURIComponent(targetId)}`,{
         method:"PUT",body:JSON.stringify({email:existing.email,user_metadata:oldMetadata})
       },undefined,true).catch(()=>undefined);
       throw error;
