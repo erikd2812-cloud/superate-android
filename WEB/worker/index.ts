@@ -106,16 +106,29 @@ async function current(request:Request,env:Env):Promise<{session:WebSession;user
   session=await refresh(session,env);
   const identity=await sb(env,"/auth/v1/user",{},session.accessToken);
   if(!identity.ok) return null;
-  const user=await identity.json() as any;
-  if(user.id!==session.userId) return null;
-  try{await rpc(env,"touch_device_session",{p_session_id:session.sessionId},session);}
-  catch(error){const detail=error instanceof Error?error.message:"";if(/DEVICE_SESSION_REVOKED|revoked|no está aprobada|no está autorizado/i.test(detail))return null;throw error;}
-  const accessRows=await sbJson(env,`/rest/v1/user_access?select=status,admin_role,authorization_version,username,display_name,public_name,email&user_id=eq.${encodeURIComponent(user.id)}&limit=1`,{},session.accessToken);
-  const access=accessRows?.[0]; if(!access||access.status!=="approved") return null;
-  const sessions=await rpc(env,"list_device_sessions",{},session);
-  const active=Array.isArray(sessions)&&sessions.some((row:any)=>row.session_id===session!.sessionId&&row.device_id===session!.deviceId&&!row.revoked_at&&Number(row.authorization_version)===Number(access.authorization_version));
-  if(!active) return null;
-  return {session,user:{id:user.id,username:access.username??"",displayName:access.public_name??access.display_name??"",isAdmin:access.admin_role==="PRIMARY_ADMIN",email:access.email??""}};
+  const authUser=await identity.json() as any;
+  if(authUser.id!==session.userId) return null;
+  const forcePasswordChange=authUser.app_metadata?.force_password_change===true;
+  let access:any;
+  if(forcePasswordChange){
+    const [accessRows,deviceRows]=await Promise.all([
+      sbJson(env,`/rest/v1/user_access?select=status,admin_role,authorization_version,username,display_name,public_name,email&user_id=eq.${encodeURIComponent(authUser.id)}&limit=1`,{},undefined,true),
+      sbJson(env,`/rest/v1/app_device_sessions?select=session_id,device_id,revoked_at,authorization_version&user_id=eq.${encodeURIComponent(authUser.id)}&session_id=eq.${encodeURIComponent(session.sessionId)}&limit=1`,{},undefined,true)
+    ]);
+    access=accessRows?.[0];
+    const device=deviceRows?.[0];
+    if(!access||access.status!=="approved"||!device||device.device_id!==session.deviceId||device.revoked_at||
+      Number(device.authorization_version)!==Number(access.authorization_version)) return null;
+  }else{
+    try{await rpc(env,"touch_device_session",{p_session_id:session.sessionId},session);}
+    catch(error){const detail=error instanceof Error?error.message:"";if(/DEVICE_SESSION_REVOKED|revoked|no está aprobada|no está autorizado/i.test(detail))return null;throw error;}
+    const accessRows=await sbJson(env,`/rest/v1/user_access?select=status,admin_role,authorization_version,username,display_name,public_name,email&user_id=eq.${encodeURIComponent(authUser.id)}&limit=1`,{},session.accessToken);
+    access=accessRows?.[0]; if(!access||access.status!=="approved") return null;
+    const sessions=await rpc(env,"list_device_sessions",{},session);
+    const active=Array.isArray(sessions)&&sessions.some((row:any)=>row.session_id===session!.sessionId&&row.device_id===session!.deviceId&&!row.revoked_at&&Number(row.authorization_version)===Number(access.authorization_version));
+    if(!active) return null;
+  }
+  return {session,user:{id:authUser.id,username:access.username??"",displayName:access.public_name??access.display_name??"",isAdmin:access.admin_role==="PRIMARY_ADMIN",email:access.email??"",forcePasswordChange}};
 }
 function requireSameOrigin(request:Request):boolean {
   const origin=request.headers.get("origin");
@@ -213,8 +226,27 @@ async function handle(request:Request,env:Env):Promise<Response>{
     return json({confirmed:true});
   }
   if(path==="/api/auth/password"&&request.method==="POST"){
-    const p=await request.json() as any;const token=String(p.access_token??""),password=String(p.password??"");
-    if(!token||password.length<8)return fail("invalid_request","El enlace o la nueva contraseña no son válidos.",400);
+    const p=await request.json() as any;const password=String(p.password??"");
+    if(password.length<8)return fail("invalid_request","La nueva contraseña debe tener al menos 8 caracteres.",400);
+    const raw=cookieValue(request);
+    const stored=raw?await unseal(raw,env):null;
+    if(stored){
+      const active=await refresh(stored,env);
+      const identity=await sb(env,"/auth/v1/user",{},active.accessToken);
+      if(identity.ok){
+        const account=await identity.json() as any;
+        if(account.id===active.userId&&account.app_metadata?.force_password_change===true){
+          const changed=await sb(env,"/auth/v1/user",{method:"PUT",body:JSON.stringify({password})},active.accessToken);
+          if(!changed.ok)return json(await changed.json().catch(()=>({error:"No se pudo actualizar la contraseña."})),changed.status);
+          const adminUser=await sbJson(env,`/auth/v1/admin/users/${encodeURIComponent(account.id)}`,{},undefined,true);
+          const metadata={...(adminUser.app_metadata??{}),force_password_change:false};
+          await sbJson(env,`/auth/v1/admin/users/${encodeURIComponent(account.id)}`,{method:"PUT",body:JSON.stringify({app_metadata:metadata})},undefined,true);
+          return json({ok:true,reauthenticate:true},200,{"set-cookie":clearCookie});
+        }
+      }
+    }
+    const token=String(p.access_token??"");
+    if(!token)return fail("unauthenticated","La sesión o el enlace de recuperación no son válidos.",401);
     const result=await sb(env,"/auth/v1/user",{method:"PUT",body:JSON.stringify({password})},token);
     return json(result.ok?{ok:true}:await result.json().catch(()=>({error:"No se pudo actualizar la contraseña."})),result.status);
   }
@@ -230,6 +262,9 @@ async function handle(request:Request,env:Env):Promise<Response>{
   const auth=await current(request,env);
   if(!auth) return json({error:"unauthenticated",message:"Inicia sesión para continuar."},401,{"set-cookie":clearCookie});
   const {session,user}=auth;
+  if(user.forcePasswordChange && !["/api/auth/password","/api/auth/logout","/api/auth/session"].includes(path)){
+    return fail("unauthenticated","Debes cambiar tu contraseña antes de continuar.",403);
+  }
   if(path==="/api/realtime"&&request.headers.get("upgrade")?.toLowerCase()==="websocket"){
     const upstreamUrl=new URL(env.SUPABASE_URL);
     upstreamUrl.protocol=upstreamUrl.protocol==="https:"?"wss:":"ws:";
@@ -293,6 +328,74 @@ async function handle(request:Request,env:Env):Promise<Response>{
     const photoResult=await response.json().catch(()=>({})) as any;
     if(!response.ok)return await withSession(json(photoResult,response.status),session,env);
     return await withSession(json({updated:true,deleted:request.method==="DELETE",updated_at:photoResult.updated_at??null},response.status),session,env);
+  }
+  if(path==="/api/admin/users/profile"&&request.method==="POST"){
+    if(!user.isAdmin)return fail("not_found","Recurso no disponible.",404);
+    const p=await request.json() as any;
+    const targetId=String(p.user_id??"");
+    const username=String(p.username??"").trim().toLowerCase();
+    const email=String(p.email??"").trim().toLowerCase();
+    const fullName=String(p.full_name??"").trim();
+    const publicName=String(p.public_name??"").trim();
+    const birthDate=p.birth_date?String(p.birth_date):null;
+    const countryCode=p.country_code?String(p.country_code):null;
+    const phoneNumber=p.phone_number?String(p.phone_number):null;
+    if(!/^[0-9a-f-]{36}$/i.test(targetId))return fail("invalid_request","Usuario no válido.",400);
+    if(!/^[a-z0-9_]{3,20}$/.test(username)||!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)||fullName.length<2||fullName.length>120||publicName.length<2||publicName.length>80){
+      return fail("invalid_request","Revisa usuario, correo, nombre completo y nombre público.",400);
+    }
+    const existing=await sbJson(env,`/auth/v1/admin/users/${encodeURIComponent(targetId)}`,{},undefined,true);
+    const oldMetadata=existing.user_metadata??{};
+    const authUpdate=await sb(env,`/auth/v1/admin/users/${encodeURIComponent(targetId)}`,{
+      method:"PUT",body:JSON.stringify({email,user_metadata:{...oldMetadata,name:fullName,full_name:fullName,username}})
+    },undefined,true);
+    if(!authUpdate.ok)return json(await authUpdate.json().catch(()=>({error:"No se pudo actualizar el correo o nombre de Auth."})),authUpdate.status);
+    try{
+      await sbJson(env,"/rest/v1/rpc/admin_update_user_profile_complete",{
+        method:"POST",body:JSON.stringify({
+          p_actor_user_id:user.id,p_target_user_id:targetId,p_username:username,p_email:email,
+          p_full_name:fullName,p_public_name:publicName,p_birth_date:birthDate,
+          p_country_code:countryCode,p_phone_number:phoneNumber
+        })
+      },undefined,true);
+    }catch(error){
+      await sb(env,`/auth/v1/admin/users/${encodeURIComponent(targetId)}`,{
+        method:"PUT",body:JSON.stringify({email:existing.email,user_metadata:oldMetadata})
+      },undefined,true).catch(()=>undefined);
+      throw error;
+    }
+    return await withSession(json({ok:true}),session,env);
+  }
+  if(path==="/api/admin/users/password"&&request.method==="POST"){
+    if(!user.isAdmin)return fail("not_found","Recurso no disponible.",404);
+    const p=await request.json() as any;const targetId=String(p.user_id??"");
+    if(!/^[0-9a-f-]{36}$/i.test(targetId))return fail("invalid_request","Usuario no válido.",400);
+    const target=await sbJson(env,`/auth/v1/admin/users/${encodeURIComponent(targetId)}`,{},undefined,true);
+    const bytes=crypto.getRandomValues(new Uint8Array(24));
+    const temporaryPassword="Sa!"+Array.from(bytes,b=>b.toString(16).padStart(2,"0")).join("");
+    const appMetadata={...(target.app_metadata??{}),force_password_change:true};
+    await sbJson(env,`/auth/v1/admin/users/${encodeURIComponent(targetId)}`,{
+      method:"PUT",body:JSON.stringify({password:temporaryPassword,app_metadata:appMetadata})
+    },undefined,true);
+    let auditWarning=false;
+    try{await sbJson(env,"/rest/v1/rpc/admin_record_password_reset",{method:"POST",body:JSON.stringify({p_actor_user_id:user.id,p_target_user_id:targetId})},undefined,true);}
+    catch{auditWarning=true;}
+    return await withSession(json({temporary_password:temporaryPassword,audit_warning:auditWarning}),session,env);
+  }
+  if(path==="/api/admin/users/photo"&&["GET","POST","DELETE"].includes(request.method)){
+    if(!user.isAdmin)return fail("not_found","Recurso no disponible.",404);
+    const targetId=url.searchParams.get("user_id")??"";
+    if(!/^[0-9a-f-]{36}$/i.test(targetId))return fail("invalid_request","Usuario no válido.",400);
+    const headers=new Headers({authorization:`Bearer ${session.accessToken}`,"x-target-user-id":targetId});
+    const mime=request.headers.get("content-type");if(mime)headers.set("content-type",mime);
+    const response=await fetch(env.SUPABASE_URL.replace(/\\/$/,"")+"/functions/v1/profile-photo",{
+      method:request.method,headers,body:request.method==="GET"?undefined:request.body
+    });
+    if(request.method==="GET")return await withSession(new Response(response.body,{status:response.status,headers:{
+      "content-type":response.headers.get("content-type")??"application/octet-stream","cache-control":"private, no-store"
+    }}),session,env);
+    const data=await response.json().catch(()=>({}));
+    return await withSession(json(data,response.status),session,env);
   }
   if(path==="/api/admin/notifications"&&request.method==="GET"){
     if(!user.isAdmin)return fail("not_found","Recurso no disponible.",404);
