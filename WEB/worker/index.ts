@@ -397,7 +397,8 @@ async function handle(request:Request,env:Env):Promise<Response>{
     const countryCode=raw("country_code",current.country_code??null)||null;
     const phoneNumber=raw("phone_number",current.phone_number??null)||null;
     if(!/^[a-z0-9_]{3,20}$/.test(username))return fail("invalid_request","El nombre de usuario debe tener entre 3 y 20 caracteres y solo admite letras, números y guion bajo.",400);
-    if(!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email))return fail("invalid_request","El correo electrónico no es válido.",400);
+    const emailParts=email.split("@");
+    if(emailParts.length!==2||!emailParts[0]||!emailParts[1].includes(".")||[...email].some(ch=>ch.charCodeAt(0)<=32))return fail("invalid_request","El correo electrónico no es válido.",400);
     if(fullName!==null&&(fullName.length<2||fullName.length>120))return fail("invalid_request","El nombre completo debe tener entre 2 y 120 caracteres, o dejarse vacío.",400);
     if(publicName!==null&&(publicName.length<2||publicName.length>80))return fail("invalid_request","El nombre público debe tener entre 2 y 80 caracteres, o dejarse vacío.",400);
     const oldMetadata=existing.user_metadata??{};
