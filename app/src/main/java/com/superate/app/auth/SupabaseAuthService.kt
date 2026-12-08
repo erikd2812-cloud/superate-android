@@ -65,6 +65,7 @@ data class AdminRegistrationRecord(
 
 class SupabaseAuthService(private val store: SecureAuthStore) {
     private val baseUrl = BuildConfig.SUPABASE_URL.trimEnd('/')
+    private val workerApiUrl = "https://superate-web-v2.edavid021129.workers.dev"
     private val anonKey = BuildConfig.SUPABASE_ANON_KEY
 
     suspend fun register(fullName: String, username: String, email: String, password: String): String =
@@ -371,8 +372,8 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
     suspend fun completeForcedPasswordChange(newPassword: String): String = withContext(Dispatchers.IO) {
         require(newPassword.length >= 8) { "La contraseña debe tener al menos 8 caracteres." }
         val session = store.read() ?: throw IllegalStateException("La sesión ya no está disponible.")
-        val result = request(
-            "/functions/v1/complete-forced-password-change",
+        val result = requestWorker(
+            "/api/mobile/complete-forced-password-change",
             "POST",
             JSONObject().put("new_password", newPassword),
             session.accessToken
@@ -389,8 +390,8 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
     suspend fun resetManagedUserPassword(userId: String): String = withContext(Dispatchers.IO) {
         val session = store.read() ?: throw IllegalStateException("La sesión ya no está disponible.")
         check(!store.isOfflineMode()) { "El restablecimiento requiere conexión." }
-        val result = request(
-            "/functions/v1/admin-reset-user-password",
+        val result = requestWorker(
+            "/api/mobile/admin-reset-user-password",
             "POST",
             JSONObject().put("user_id", userId),
             session.accessToken
@@ -1180,6 +1181,30 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
         if (result.code !in 200..299) throw IllegalStateException(result.body.optString("message").ifBlank {
             result.body.optString("details").ifBlank { "No se pudo completar la operación." }
         })
+    }
+
+    private fun requestWorker(path: String, method: String, body: JSONObject, bearer: String): HttpResult {
+        val connection = (URL(workerApiUrl + path).openConnection() as HttpURLConnection).apply {
+            requestMethod = method
+            connectTimeout = 15_000
+            readTimeout = 20_000
+            doInput = true
+            setRequestProperty("Content-Type", "application/json")
+            setRequestProperty("Accept", "application/json")
+            setRequestProperty("Authorization", "Bearer $bearer")
+            if (method != "GET") doOutput = true
+        }
+        return try {
+            if (connection.doOutput) {
+                connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
+            }
+            val code = connection.responseCode
+            val stream = if (code in 200..299) connection.inputStream else connection.errorStream
+            val raw = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+            HttpResult(code, runCatching { JSONObject(raw) }.getOrDefault(JSONObject()), raw)
+        } finally {
+            connection.disconnect()
+        }
     }
 
     private data class HttpResult(val code: Int, val body: JSONObject, val raw: String)
