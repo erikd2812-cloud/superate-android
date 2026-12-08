@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Award, Bell, BookOpen, ChevronDown, CircleHelp, ClipboardList, ClipboardCheck, Home, LogOut, Menu, Moon, Search, Settings, ShieldCheck, Sun, Users, X, MessageCircle, BarChart3, ScrollText, UserCheck, Send, RefreshCw, TrendingUp, UserRoundCog } from "lucide-react";
+import { Award, Bell, BookOpen, ChevronDown, CircleHelp, ClipboardList, ClipboardCheck, Home, LogOut, Menu, Moon, Search, ShieldCheck, Sun, Users, X, MessageCircle, BarChart3, ScrollText, UserCheck, Send, RefreshCw, TrendingUp, UserRoundCog } from "lucide-react";
 import { callRpc, confirmEmail, completeForcedPasswordChange, deleteAdminUserPhoto, deleteProfilePhoto, getAccount, getAdminCommunityBadges, getAdminNotifications, getAdminUsers, getApiHealth, getMyCommunityBadges, getCatalog, getCurrentSession, getMyAccreditations, getMyRequests, login, logout, recover, register, resetAdminUserPassword, updateAdminUserProfile, updatePassword, uploadAdminUserPhoto, uploadProfilePhoto } from "./api";
 import type { CatalogResponse, SessionUser } from "../shared/contracts";
 
