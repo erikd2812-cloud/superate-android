@@ -1,7 +1,8 @@
 export interface ApiHealthResponse {
   service: "superate-web-api";
-  status: "ready" | "needs_configuration";
+  status: "ready" | "degraded" | "needs_configuration";
   phase: "2-B";
+  checks: { auth: "available" | "unavailable" | "not_checked"; database: "available" | "unavailable" | "not_checked" };
 }
 export interface SessionUser {
   id: string;
