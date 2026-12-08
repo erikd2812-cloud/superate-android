@@ -54,10 +54,10 @@ export function getMyCommunityBadges():Promise<any[]>{return request("/api/commu
 export function completeForcedPasswordChange(password:string):Promise<{ok:true;reauthenticate:true}>{
   return request("/api/auth/password",json("POST",{password}));
 }
-export function updateAdminUserProfile(userId:string,profile:{
-  username:string;email:string;full_name:string;public_name:string;birth_date:string|null;
-  country_code:string|null;phone_number:string|null;
-}):Promise<{ok:true}>{
+export function updateAdminUserProfile(userId:string,profile:Partial<{
+  username:string;email:string;full_name:string;public_name:string;birth_date:string;
+  country_code:string;phone_number:string;
+}>):Promise<{ok:true}>{
   return request("/api/admin/users/profile",json("POST",{user_id:userId,...profile}));
 }
 export function resetAdminUserPassword(userId:string):Promise<{temporary_password:string;audit_warning:boolean}>{
