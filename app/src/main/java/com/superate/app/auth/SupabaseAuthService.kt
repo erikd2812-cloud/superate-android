@@ -1123,6 +1123,26 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
         org.json.JSONArray(result.raw)
     }
 
+    suspend fun fetchAdminCommunityBadges(): JSONObject = withContext(Dispatchers.IO) {
+        val session = store.read() ?: throw IllegalStateException("La sesión ya no está disponible.")
+        check(!store.isOfflineMode()) { "Las distinciones requieren conexión." }
+        val badges = request("/rest/v1/community_badges?select=id,name,color&order=name.asc", "GET", JSONObject(), session.accessToken)
+        if (badges.code !in 200..299) throw IllegalStateException(badges.body.optString("message").ifBlank { "No se pudieron cargar las distinciones." })
+        val assignments = request("/rest/v1/community_user_badges?select=user_id,badge_id,assigned_by,assigned_at&order=assigned_at.desc", "GET", JSONObject(), session.accessToken)
+        if (assignments.code !in 200..299) throw IllegalStateException(assignments.body.optString("message").ifBlank { "No se pudieron cargar las asignaciones." })
+        JSONObject().put("badges", JSONArray(badges.raw)).put("assignments", JSONArray(assignments.raw))
+    }
+
+    suspend fun assignAdminCommunityBadge(userId: String, badgeId: Long) = withContext(Dispatchers.IO) {
+        require(userId.isNotBlank() && badgeId > 0) { "Selecciona un usuario y una distinción válidos." }
+        adminMutation("admin_assign_community_badge", JSONObject().put("p_user_id", userId).put("p_badge_id", badgeId))
+    }
+
+    suspend fun revokeAdminCommunityBadge(userId: String, badgeId: Long) = withContext(Dispatchers.IO) {
+        require(userId.isNotBlank() && badgeId > 0) { "La asignación no es válida." }
+        adminMutation("admin_revoke_community_badge", JSONObject().put("p_user_id", userId).put("p_badge_id", badgeId))
+    }
+
     suspend fun fetchAdminReportSummary(): JSONObject = withContext(Dispatchers.IO) {
         val session = store.read() ?: throw IllegalStateException("La sesión ya no está disponible.")
         check(!store.isOfflineMode()) { "Los informes requieren conexión." }
@@ -1173,7 +1193,7 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
     }
 
     private suspend fun adminMutation(name: String, body: JSONObject) {
-        val allowed = setOf("admin_revoke_accreditation", "admin_revoke_device_session", "admin_update_feedback")
+        val allowed = setOf("admin_revoke_accreditation", "admin_revoke_device_session", "admin_update_feedback", "admin_assign_community_badge", "admin_revoke_community_badge")
         require(name in allowed) { "Operación administrativa no válida." }
         val session = store.read() ?: throw IllegalStateException("La sesión ya no está disponible.")
         check(!store.isOfflineMode()) { "Esta operación requiere conexión." }
