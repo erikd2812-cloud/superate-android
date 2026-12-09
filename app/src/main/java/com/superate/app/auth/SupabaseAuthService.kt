@@ -1126,6 +1126,7 @@ class SupabaseAuthService(private val store: SecureAuthStore) {
     suspend fun fetchAdminCommunityBadges(): JSONObject = withContext(Dispatchers.IO) {
         val session = store.read() ?: throw IllegalStateException("La sesión ya no está disponible.")
         check(!store.isOfflineMode()) { "Las distinciones requieren conexión." }
+        check(fetchMyProfile().adminRole == "PRIMARY_ADMIN") { "Solo el administrador principal puede gestionar distinciones." }
         val badges = request("/rest/v1/community_badges?select=id,name,color&order=name.asc", "GET", JSONObject(), session.accessToken)
         if (badges.code !in 200..299) throw IllegalStateException(badges.body.optString("message").ifBlank { "No se pudieron cargar las distinciones." })
         val assignments = request("/rest/v1/community_user_badges?select=user_id,badge_id,assigned_by,assigned_at&order=assigned_at.desc", "GET", JSONObject(), session.accessToken)
