@@ -588,6 +588,7 @@ private fun AuthenticatedScreen(
     var message by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     var showSpecialtyRequests by rememberSaveable { mutableStateOf(false) }
+    var showAuthenticatedCatalog by rememberSaveable { mutableStateOf(false) }
     var showSpecialtyReview by rememberSaveable { mutableStateOf(false) }
     var showAccreditationProgress by rememberSaveable { mutableStateOf(false) }
     var showMyAccount by rememberSaveable { mutableStateOf(false) }
@@ -667,6 +668,11 @@ private fun AuthenticatedScreen(
 
     if (showSpecialtyReview) {
         SpecialtyReviewScreen(authService = authService, onBack = { showSpecialtyReview = false })
+        return
+    }
+
+    if (showAuthenticatedCatalog) {
+        CatalogScreen(application = application, onBack = { showAuthenticatedCatalog = false })
         return
     }
 
@@ -782,7 +788,7 @@ private fun AuthenticatedScreen(
                     NavigationDrawerItem(
                         icon = { Icon(Icons.Outlined.MenuBook, contentDescription = null) },
                         label = { Text("Catálogo") }, selected = false,
-                        onClick = { scope.launch { drawerState.close() } }
+                        onClick = { scope.launch { drawerState.close(); showAuthenticatedCatalog = true } }
                     )
                     NavigationDrawerItem(
                         icon = { Icon(Icons.Outlined.Assignment, contentDescription = null) },
