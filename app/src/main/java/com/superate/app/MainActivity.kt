@@ -23,6 +23,27 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Assignment
+import androidx.compose.material.icons.outlined.BarChart
+import androidx.compose.material.icons.outlined.FactCheck
+import androidx.compose.material.icons.outlined.Forum
+import androidx.compose.material.icons.outlined.Groups
+import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.HowToReg
+import androidx.compose.material.icons.outlined.ManageAccounts
+import androidx.compose.material.icons.outlined.MenuBook
+import androidx.compose.material.icons.outlined.MilitaryTech
+import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.material.icons.outlined.Palette
+import androidx.compose.material.icons.outlined.Send
+import androidx.compose.material.icons.outlined.Shield
+import androidx.compose.material.icons.outlined.TrendingUp
+import androidx.compose.material.icons.outlined.VerifiedUser
+import androidx.compose.material.icons.outlined.WorkspacePremium
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Button
@@ -575,6 +596,7 @@ private fun AuthenticatedScreen(
     var showAdminAccountStatus by rememberSaveable { mutableStateOf(false) }
     var showAdminPermissions by rememberSaveable { mutableStateOf(false) }
     var showAdminOperations by rememberSaveable { mutableStateOf(false) }
+    var showAdminCommunityDistinctions by rememberSaveable { mutableStateOf(false) }
     var showGroupChat by rememberSaveable { mutableStateOf(false) }
     var showNotifications by rememberSaveable { mutableStateOf(false) }
     var showAppFeedback by rememberSaveable { mutableStateOf(false) }
@@ -584,18 +606,16 @@ private fun AuthenticatedScreen(
             onConsumeNotificationIntent()
         }
     }
-    var canManageUsers by remember { mutableStateOf(false) }
-    var canReviewRegistrations by remember { mutableStateOf(false) }
-    var canManageAccountStates by remember { mutableStateOf(false) }
-    var canManagePermissions by remember { mutableStateOf(false) }
-    var canOpenSpecialtyReview by remember { mutableStateOf(false) }
+    var isPrimaryAdmin by remember { mutableStateOf(false) }
     var adminOperationPermissions by remember { mutableStateOf<Map<String, Int>>(emptyMap()) }
     var chatUnreadCount by remember { mutableStateOf(0L) }
     var notificationUnreadCount by remember { mutableStateOf(0) }
     var accountLabel by remember { mutableStateOf("Tu cuenta") }
 
     LaunchedEffect(authService) {
-        accountLabel = runCatching { authService.fetchMyProfile().username }.getOrDefault("Tu cuenta").ifBlank { "Tu cuenta" }
+        val profile = runCatching { authService.fetchMyProfile() }.getOrNull()
+        accountLabel = profile?.username?.ifBlank { "Tu cuenta" } ?: "Tu cuenta"
+        isPrimaryAdmin = profile?.adminRole == "PRIMARY_ADMIN"
     }
 
     val pushConfigured = remember(application) { FirebaseApp.getApps(application).isNotEmpty() }
@@ -638,16 +658,6 @@ private fun AuthenticatedScreen(
     }
 
     LaunchedEffect(isOfflineSession) {
-        canOpenSpecialtyReview = if (isOfflineSession) false else
-            runCatching { authService.fetchAccreditationPermissionLevel() > 0 }.getOrDefault(false)
-        canManageUsers = if (isOfflineSession) false else
-            runCatching { authService.fetchPermissionLevel("USERS") > 0 }.getOrDefault(false)
-        canReviewRegistrations = if (isOfflineSession) false else
-            runCatching { authService.fetchPermissionLevel("REGISTRATIONS") > 0 }.getOrDefault(false)
-        canManageAccountStates = if (isOfflineSession) false else
-            runCatching { authService.fetchPermissionLevel("USERS") >= 2 }.getOrDefault(false)
-        canManagePermissions = if (isOfflineSession) false else
-            runCatching { authService.fetchPermissionLevel("USERS") >= 3 }.getOrDefault(false)
         val areas = listOf("SPECIALTIES","ACCREDITATIONS","REGISTRATIONS","CHAT","COMMUNICATIONS","SESSIONS","REPORTS","RESOURCES","AUDIT","FEEDBACK")
         adminOperationPermissions = if (isOfflineSession) emptyMap() else areas.associateWith { area ->
             runCatching { authService.fetchPermissionLevel(area) }.getOrDefault(0)
@@ -702,6 +712,11 @@ private fun AuthenticatedScreen(
         return
     }
 
+    if (showAdminCommunityDistinctions) {
+        AdminCommunityDistinctionsScreen(authService = authService, onBack = { showAdminCommunityDistinctions = false })
+        return
+    }
+
     if (showAdminOperations) {
         AdminOperationsScreen(
             authService = authService,
@@ -752,75 +767,114 @@ private fun AuthenticatedScreen(
                 // The CI release build runs from a clean Gradle state.
                 Column(Modifier.fillMaxHeight().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     HomeProfilePhoto(authService)
-                    Text("Supérate", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                    NavigationDrawerItem(label = { Text("Inicio") }, selected = false, onClick = { scope.launch { drawerState.close() } })
-                    NavigationDrawerItem(label = { Text("Catálogo") }, selected = false, onClick = { scope.launch { drawerState.close() } })
-                    NavigationDrawerItem(label = { Text("Mis solicitudes") }, selected = false,
-                        onClick = { scope.launch { drawerState.close(); showSpecialtyRequests = true } })
-                    NavigationDrawerItem(label = { Text("Mi progreso") }, selected = false,
-                        onClick = { scope.launch { drawerState.close(); showAccreditationProgress = true } })
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text("Supérate", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                        IconButton(onClick = { showThemeDialog = true }) {
+                            Icon(Icons.Outlined.Palette, contentDescription = "Apariencia")
+                        }
+                    }
                     NavigationDrawerItem(
+                        icon = { Icon(Icons.Outlined.Home, contentDescription = null) },
+                        label = { Text("Inicio") }, selected = false,
+                        onClick = { scope.launch { drawerState.close() } }
+                    )
+                    NavigationDrawerItem(
+                        icon = { Icon(Icons.Outlined.MenuBook, contentDescription = null) },
+                        label = { Text("Catálogo") }, selected = false,
+                        onClick = { scope.launch { drawerState.close() } }
+                    )
+                    NavigationDrawerItem(
+                        icon = { Icon(Icons.Outlined.Assignment, contentDescription = null) },
+                        label = { Text("Mis solicitudes") }, selected = false,
+                        onClick = { scope.launch { drawerState.close(); showSpecialtyRequests = true } }
+                    )
+                    NavigationDrawerItem(
+                        icon = { Icon(Icons.Outlined.TrendingUp, contentDescription = null) },
+                        label = { Text("Mi progreso") }, selected = false,
+                        onClick = { scope.launch { drawerState.close(); showAccreditationProgress = true } }
+                    )
+                    NavigationDrawerItem(
+                        icon = { Icon(if (isPrimaryAdmin) Icons.Outlined.Forum else Icons.Outlined.Groups, contentDescription = null) },
                         label = { Text(if (chatUnreadCount > 0) "Comunidad · ${chatUnreadCount.coerceAtMost(99)}" else "Comunidad") },
                         selected = false, onClick = { scope.launch { drawerState.close(); showGroupChat = true } }
                     )
                     NavigationDrawerItem(
+                        icon = { Icon(Icons.Outlined.Notifications, contentDescription = null) },
                         label = { Text(if (notificationUnreadCount > 0) "Notificaciones · ${notificationUnreadCount.coerceAtMost(99)}" else "Notificaciones") },
                         selected = false, onClick = { scope.launch { drawerState.close(); showNotifications = true } }
                     )
-                    NavigationDrawerItem(label = { Text("Enviar reporte") }, selected = false,
-                        onClick = { scope.launch { drawerState.close(); showAppFeedback = true } })
-                    NavigationDrawerItem(label = { Text("Mi cuenta") }, selected = false,
-                        onClick = { scope.launch { drawerState.close(); showMyAccount = true } })
-                    NavigationDrawerItem(label = { Text("Apariencia · ${themeDisplayName(selectedTheme)}") },
-                        selected = false, onClick = { showThemeDialog = true })
-                    if (canReviewRegistrations) {
-                        NavigationDrawerItem(label = { Text("Registros") }, selected = false,
-                            onClick = { scope.launch { drawerState.close(); showAdminRegistrations = true } })
-                    }
-                    if (canOpenSpecialtyReview) {
-                        NavigationDrawerItem(label = { Text("Solicitudes") }, selected = false,
-                            onClick = { scope.launch { drawerState.close(); showSpecialtyReview = true } })
-                    }
-                    if ((adminOperationPermissions["ACCREDITATIONS"] ?: 0) > 0) {
-                        NavigationDrawerItem(label = { Text("Acreditaciones") }, selected = false,
-                            onClick = { scope.launch { drawerState.close(); adminInitialModule = "Acreditaciones"; showAdminOperations = true } })
-                    }
-                    if (canManageUsers) {
-                        NavigationDrawerItem(label = { Text("Usuarios") }, selected = false,
-                            onClick = { scope.launch { drawerState.close(); showAdminUsers = true } })
-                    }
-                    if (canManageAccountStates) {
-                        NavigationDrawerItem(label = { Text("Estados de cuenta") }, selected = false,
-                            onClick = { scope.launch { drawerState.close(); showAdminAccountStatus = true } })
-                    }
-                    if (canManagePermissions) {
-                        NavigationDrawerItem(label = { Text("Permisos") }, selected = false,
-                            onClick = { scope.launch { drawerState.close(); showAdminPermissions = true } })
-                    }
-                    val adminMenuModules = listOf(
-                        "Sesiones" to "Sesiones y dispositivos",
-                        "Comunicados" to "Comunicaciones",
-                        "Insignias" to "Insignias y recursos",
-                        "Informes" to "Estadísticas e informes",
-                        "Auditoría" to "Auditoría",
-                        "Reportes" to "Errores y sugerencias"
+                    NavigationDrawerItem(
+                        icon = { Icon(Icons.Outlined.Assignment, contentDescription = null) },
+                        label = { Text("Enviar reporte") }, selected = false,
+                        onClick = { scope.launch { drawerState.close(); showAppFeedback = true } }
                     )
-                    adminMenuModules.forEach { (label, moduleTitle) ->
-                        val area = when (moduleTitle) {
-                            "Sesiones y dispositivos" -> "SESSIONS"
-                            "Comunicaciones" -> "COMMUNICATIONS"
-                            "Insignias y recursos" -> "RESOURCES"
-                            "Estadísticas e informes" -> "REPORTS"
-                            "Auditoría" -> "AUDIT"
-                            else -> "FEEDBACK"
-                        }
-                        if ((adminOperationPermissions[area] ?: 0) > 0) {
-                            NavigationDrawerItem(label = { Text(label) }, selected = false,
-                                onClick = { scope.launch { drawerState.close(); adminInitialModule = moduleTitle; showAdminOperations = true } })
-                        }
+                    NavigationDrawerItem(
+                        icon = { Icon(Icons.Outlined.ManageAccounts, contentDescription = null) },
+                        label = { Text("Mi cuenta") }, selected = false,
+                        onClick = { scope.launch { drawerState.close(); showMyAccount = true } }
+                    )
+                    if (isPrimaryAdmin) {
+                        androidx.compose.material3.HorizontalDivider()
+                        NavigationDrawerItem(
+                            icon = { Icon(Icons.Outlined.HowToReg, contentDescription = null) },
+                            label = { Text("Registros") }, selected = false,
+                            onClick = { scope.launch { drawerState.close(); showAdminRegistrations = true } }
+                        )
+                        NavigationDrawerItem(
+                            icon = { Icon(Icons.Outlined.FactCheck, contentDescription = null) },
+                            label = { Text("Solicitudes") }, selected = false,
+                            onClick = { scope.launch { drawerState.close(); showSpecialtyReview = true } }
+                        )
+                        NavigationDrawerItem(
+                            icon = { Icon(Icons.Outlined.WorkspacePremium, contentDescription = null) },
+                            label = { Text("Acreditaciones") }, selected = false,
+                            onClick = { scope.launch { drawerState.close(); adminInitialModule = "Acreditaciones"; showAdminOperations = true } }
+                        )
+                        NavigationDrawerItem(
+                            icon = { Icon(Icons.Outlined.Groups, contentDescription = null) },
+                            label = { Text("Usuarios") }, selected = false,
+                            onClick = { scope.launch { drawerState.close(); showAdminUsers = true } }
+                        )
+                        NavigationDrawerItem(
+                            icon = { Icon(Icons.Outlined.VerifiedUser, contentDescription = null) },
+                            label = { Text("Sesiones") }, selected = false,
+                            onClick = { scope.launch { drawerState.close(); adminInitialModule = "Sesiones y dispositivos"; showAdminOperations = true } }
+                        )
+                        NavigationDrawerItem(
+                            icon = { Icon(Icons.Outlined.Send, contentDescription = null) },
+                            label = { Text("Comunicados") }, selected = false,
+                            onClick = { scope.launch { drawerState.close(); adminInitialModule = "Comunicaciones"; showAdminOperations = true } }
+                        )
+                        NavigationDrawerItem(
+                            icon = { Icon(Icons.Outlined.MilitaryTech, contentDescription = null) },
+                            label = { Text("Insignias") }, selected = false,
+                            onClick = { scope.launch { drawerState.close(); adminInitialModule = "Insignias y recursos"; showAdminOperations = true } }
+                        )
+                        NavigationDrawerItem(
+                            icon = { Icon(Icons.Outlined.Shield, contentDescription = null) },
+                            label = { Text("Distinciones") }, selected = false,
+                            onClick = { scope.launch { drawerState.close(); showAdminCommunityDistinctions = true } }
+                        )
+                        NavigationDrawerItem(
+                            icon = { Icon(Icons.Outlined.BarChart, contentDescription = null) },
+                            label = { Text("Informes") }, selected = false,
+                            onClick = { scope.launch { drawerState.close(); adminInitialModule = "Estadísticas e informes"; showAdminOperations = true } }
+                        )
+                        NavigationDrawerItem(
+                            icon = { Icon(Icons.Outlined.History, contentDescription = null) },
+                            label = { Text("Auditoría") }, selected = false,
+                            onClick = { scope.launch { drawerState.close(); adminInitialModule = "Auditoría"; showAdminOperations = true } }
+                        )
+                        NavigationDrawerItem(
+                            icon = { Icon(Icons.Outlined.Assignment, contentDescription = null) },
+                            label = { Text("Reportes") }, selected = false,
+                            onClick = { scope.launch { drawerState.close(); adminInitialModule = "Errores y sugerencias"; showAdminOperations = true } }
+                        )
                     }
                     androidx.compose.material3.HorizontalDivider()
-                    NavigationDrawerItem(label = { Text("Cerrar sesión") }, selected = false,
+                    NavigationDrawerItem(
+                        icon = { Icon(Icons.Outlined.Logout, contentDescription = null) },
+                        label = { Text("Cerrar sesión") }, selected = false,
                         onClick = {
                             scope.launch {
                                 drawerState.close()
@@ -836,7 +890,8 @@ private fun AuthenticatedScreen(
                                     }
                                 }
                             }
-                        })
+                        }
+                    )
                 }
             }
             if (showThemeDialog) {
