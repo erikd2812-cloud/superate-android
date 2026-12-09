@@ -142,7 +142,7 @@ jobs:
             exit 1
           fi
       - name: Run unit tests and build release APK
-        run: gradle --no-daemon testDebugUnitTest assembleRelease
+        run: gradle --no-daemon clean testDebugUnitTest assembleRelease
 
       - name: Verify signed release APK
         if: steps.signing.outputs.configured == 'true'
