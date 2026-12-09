@@ -748,6 +748,7 @@ private fun AuthenticatedScreen(
         drawerState = drawerState,
         drawerContent = {
             ModalDrawerSheet {
+                // Keep every navigation option reachable on short screens.
                 Column(Modifier.fillMaxHeight().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     HomeProfilePhoto(authService)
                     Text("Supérate", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
