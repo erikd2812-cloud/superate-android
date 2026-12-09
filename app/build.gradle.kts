@@ -27,8 +27,8 @@ android {
         targetSdk = 36
         // Android requires an integer versionCode; this encodes 2.0.0.700.01 as 200070001.
         // Only the final two-digit revision increments for ordinary updates.
-        versionCode = 200070005
-        versionName = "2.0.0.700.05"
+        versionCode = 200070006
+        versionName = "2.0.0.700.06"
 
         buildConfigField("String", "SUPABASE_URL", "\"https://fhmnovnowavuzcieulkq.supabase.co\"")
         buildConfigField("String", "SUPABASE_ANON_KEY", "\"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZobW5vdm5vd2F2dXpjaWV1bGtxIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU5OTc2MjgsImV4cCI6MjExMTU3MzYyOH0.49dS3lOdD_GoVR7KiKDhKdORSMVMfoQ12goOZk0AxAI\"")
