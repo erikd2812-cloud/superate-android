@@ -2,6 +2,8 @@ package com.superate.app
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
@@ -87,7 +89,12 @@ internal fun AdminOperationsScreen(
         }
     }
 
-    Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(
+        Modifier.fillMaxSize()
+            .then(if (selected?.announcement == true) Modifier.verticalScroll(rememberScrollState()) else Modifier)
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text(selected?.title ?: "Operaciones administrativas", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
             TextButton(onClick = {
@@ -114,8 +121,8 @@ internal fun AdminOperationsScreen(
             if (selected!!.announcement) {
                 OutlinedTextField(
                     value = announcementText, onValueChange = { announcementText = it },
-                    label = { Text("Contenido del comunicado") }, modifier = Modifier.fillMaxWidth(), minLines = 4,
-                    enabled = !busy
+                    label = { Text("Contenido del comunicado") }, modifier = Modifier.fillMaxWidth().height(180.dp),
+                    minLines = 4, maxLines = 6, enabled = !busy
                 )
                 Button(
                     enabled = !busy && announcementText.isNotBlank() &&
