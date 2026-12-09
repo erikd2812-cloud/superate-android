@@ -12,6 +12,9 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Menu
+import androidx.compose.material.icons.outlined.Logout
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
@@ -74,8 +77,8 @@ internal fun AuthenticatedHomeScreen(
         ) {
             item {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    FilledTonalIconButton(onClick = onOpenDrawer) { Text("☰", style = MaterialTheme.typography.titleLarge) }
-                    FilledTonalIconButton(onClick = onLogout) { Text("⇥", style = MaterialTheme.typography.titleLarge) }
+                    FilledTonalIconButton(onClick = onOpenDrawer) { Icon(Icons.Outlined.Menu, contentDescription = "Abrir menú") }
+                    FilledTonalIconButton(onClick = onLogout) { Icon(Icons.Outlined.Logout, contentDescription = "Cerrar sesión") }
                     FilledTonalIconButton(onClick = onOpenChat) { Text("▤", style = MaterialTheme.typography.titleLarge) }
                     Spacer(Modifier.weight(1f))
                     if (isOfflineSession) AssistChip(onClick = {}, label = { Text("Sin conexión") })
