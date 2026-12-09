@@ -173,7 +173,7 @@ private fun AuthenticationFlow(
         }
     }
 
-    BackHandler(enabled = screen != AuthScreen.WELCOME && screen != AuthScreen.FORCED_PASSWORD_CHANGE) {
+    BackHandler(enabled = screen != AuthScreen.WELCOME && screen != AuthScreen.FORCED_PASSWORD_CHANGE && screen != AuthScreen.AUTHENTICATED) {
         if (screen == AuthScreen.AUTHENTICATED) return@BackHandler
         screen = when (screen) {
             AuthScreen.LOGIN, AuthScreen.REGISTER, AuthScreen.CATALOG, AuthScreen.AUTHENTICATED ->
@@ -602,6 +602,36 @@ private fun AuthenticatedScreen(
     var showGroupChat by rememberSaveable { mutableStateOf(false) }
     var showNotifications by rememberSaveable { mutableStateOf(false) }
     var showAppFeedback by rememberSaveable { mutableStateOf(false) }
+    val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
+    var showThemeDialog by remember { mutableStateOf(false) }
+
+    // Android system Back mirrors each screen's visible "Volver" action.
+    BackHandler(
+        enabled = drawerState.isOpen || showSpecialtyReview || showAuthenticatedCatalog ||
+            showSpecialtyRequests || showAccreditationProgress || showMyAccount ||
+            showAdminUsers || showAdminPermissions || showAdminAccountStatus ||
+            showAdminRegistrations || showAdminCommunityDistinctions || showAdminOperations ||
+            showAppFeedback || showNotifications || showGroupChat
+    ) {
+        if (drawerState.isOpen) {
+            scope.launch { drawerState.close() }
+        } else when {
+            showSpecialtyReview -> showSpecialtyReview = false
+            showAuthenticatedCatalog -> showAuthenticatedCatalog = false
+            showSpecialtyRequests -> showSpecialtyRequests = false
+            showAccreditationProgress -> showAccreditationProgress = false
+            showMyAccount -> showMyAccount = false
+            showAdminUsers -> showAdminUsers = false
+            showAdminPermissions -> showAdminPermissions = false
+            showAdminAccountStatus -> showAdminAccountStatus = false
+            showAdminRegistrations -> showAdminRegistrations = false
+            showAdminCommunityDistinctions -> showAdminCommunityDistinctions = false
+            showAdminOperations -> { showAdminOperations = false; adminInitialModule = null }
+            showAppFeedback -> showAppFeedback = false
+            showNotifications -> showNotifications = false
+            showGroupChat -> showGroupChat = false
+        }
+    }
     LaunchedEffect(openNotifications) {
         if (openNotifications) {
             showNotifications = true
@@ -764,8 +794,6 @@ private fun AuthenticatedScreen(
         return
     }
 
-    val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
-    var showThemeDialog by remember { mutableStateOf(false) }
     ModalNavigationDrawer(
         drawerState = drawerState,
         drawerContent = {
