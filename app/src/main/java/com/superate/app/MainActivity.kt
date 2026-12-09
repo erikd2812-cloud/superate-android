@@ -749,6 +749,7 @@ private fun AuthenticatedScreen(
         drawerContent = {
             ModalDrawerSheet {
                 // Keep every navigation option reachable on short screens.
+                // The CI release build runs from a clean Gradle state.
                 Column(Modifier.fillMaxHeight().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     HomeProfilePhoto(authService)
                     Text("Supérate", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
