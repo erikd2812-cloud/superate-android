@@ -83,7 +83,7 @@ internal fun AdminOperationsScreen(
 
     LaunchedEffect(initialModule) {
         if (!initialModule.isNullOrBlank()) {
-            modules.firstOrNull { it.title == initialModule && (permissionLevels[it.area] ?: 0) > 0 }?.let { load(it) }
+            modules.firstOrNull { it.title == initialModule }?.let { load(it) }
         }
     }
 
