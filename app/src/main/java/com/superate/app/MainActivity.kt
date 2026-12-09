@@ -605,33 +605,6 @@ private fun AuthenticatedScreen(
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     var showThemeDialog by remember { mutableStateOf(false) }
 
-    // Android system Back mirrors each screen's visible "Volver" action.
-    BackHandler(
-        enabled = drawerState.isOpen || showSpecialtyReview || showAuthenticatedCatalog ||
-            showSpecialtyRequests || showAccreditationProgress || showMyAccount ||
-            showAdminUsers || showAdminPermissions || showAdminAccountStatus ||
-            showAdminRegistrations || showAdminCommunityDistinctions || showAdminOperations ||
-            showAppFeedback || showNotifications || showGroupChat
-    ) {
-        if (drawerState.isOpen) {
-            scope.launch { drawerState.close() }
-        } else when {
-            showSpecialtyReview -> showSpecialtyReview = false
-            showAuthenticatedCatalog -> showAuthenticatedCatalog = false
-            showSpecialtyRequests -> showSpecialtyRequests = false
-            showAccreditationProgress -> showAccreditationProgress = false
-            showMyAccount -> showMyAccount = false
-            showAdminUsers -> showAdminUsers = false
-            showAdminPermissions -> showAdminPermissions = false
-            showAdminAccountStatus -> showAdminAccountStatus = false
-            showAdminRegistrations -> showAdminRegistrations = false
-            showAdminCommunityDistinctions -> showAdminCommunityDistinctions = false
-            showAdminOperations -> { showAdminOperations = false; adminInitialModule = null }
-            showAppFeedback -> showAppFeedback = false
-            showNotifications -> showNotifications = false
-            showGroupChat -> showGroupChat = false
-        }
-    }
     LaunchedEffect(openNotifications) {
         if (openNotifications) {
             showNotifications = true
@@ -697,16 +670,19 @@ private fun AuthenticatedScreen(
     }
 
     if (showSpecialtyReview) {
+        BackHandler(enabled = true) { showSpecialtyReview = false }
         SpecialtyReviewScreen(authService = authService, onBack = { showSpecialtyReview = false })
         return
     }
 
     if (showAuthenticatedCatalog) {
+        BackHandler(enabled = true) { showAuthenticatedCatalog = false }
         CatalogScreen(application = application, onBack = { showAuthenticatedCatalog = false })
         return
     }
 
     if (showSpecialtyRequests) {
+        BackHandler(enabled = true) { showSpecialtyRequests = false }
         SpecialtyRequestsScreen(
             application = application,
             authService = authService,
@@ -716,6 +692,7 @@ private fun AuthenticatedScreen(
     }
 
     if (showAccreditationProgress) {
+        BackHandler(enabled = true) { showAccreditationProgress = false }
         AccreditationProgressScreen(
             application = application,
             authService = authService,
@@ -725,36 +702,43 @@ private fun AuthenticatedScreen(
     }
 
     if (showMyAccount) {
+        BackHandler(enabled = true) { showMyAccount = false }
         MyAccountScreen(authService = authService, onBack = { showMyAccount = false })
         return
     }
 
     if (showAdminUsers) {
+        BackHandler(enabled = true) { showAdminUsers = false }
         AdminUserProfilesScreen(authService = authService, onBack = { showAdminUsers = false })
         return
     }
 
     if (showAdminPermissions) {
+        BackHandler(enabled = true) { showAdminPermissions = false }
         AdminPermissionsScreen(authService = authService, onBack = { showAdminPermissions = false })
         return
     }
 
     if (showAdminAccountStatus) {
+        BackHandler(enabled = true) { showAdminAccountStatus = false }
         AdminAccountStatusScreen(authService = authService, onBack = { showAdminAccountStatus = false })
         return
     }
 
     if (showAdminRegistrations) {
+        BackHandler(enabled = true) { showAdminRegistrations = false }
         AdminRegistrationReviewScreen(authService = authService, onBack = { showAdminRegistrations = false })
         return
     }
 
     if (showAdminCommunityDistinctions) {
+        BackHandler(enabled = true) { showAdminCommunityDistinctions = false }
         AdminCommunityDistinctionsScreen(authService = authService, onBack = { showAdminCommunityDistinctions = false })
         return
     }
 
     if (showAdminOperations) {
+        BackHandler(enabled = true) { showAdminOperations = false; adminInitialModule = null }
         AdminOperationsScreen(
             authService = authService,
             permissionLevels = adminOperationPermissions,
@@ -767,11 +751,13 @@ private fun AuthenticatedScreen(
     }
 
     if (showAppFeedback) {
+        BackHandler(enabled = true) { showAppFeedback = false }
         AppFeedbackScreen(authService = authService, onBack = { showAppFeedback = false })
         return
     }
 
     if (showNotifications) {
+        BackHandler(enabled = true) { showNotifications = false }
         NotificationsScreen(
             authService = authService,
             isOfflineSession = isOfflineSession,
@@ -785,6 +771,7 @@ private fun AuthenticatedScreen(
     }
 
     if (showGroupChat) {
+        BackHandler(enabled = true) { showGroupChat = false }
         GroupChatScreen(
             application = application,
             authService = authService,
