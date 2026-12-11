@@ -166,7 +166,17 @@ private fun AuthenticationFlow(
     LaunchedEffect(authService, recoveryLink) {
         if (incomingFlow == null) {
             val restored = runCatching { authService.restoreSession() }.getOrDefault(false)
-            if (restored) screen = if (authService.isPasswordChangeRequired()) AuthScreen.FORCED_PASSWORD_CHANGE else AuthScreen.AUTHENTICATED
+            if (restored) {
+                // Offline restoration already validated the signed local lease. Do not make
+                // another mandatory network request during startup: it can throw when the
+                // device is offline and crash the authentication coroutine.
+                val mustChangePassword = if (authService.isOfflineSession()) {
+                    false
+                } else {
+                    runCatching { authService.isPasswordChangeRequired() }.getOrDefault(false)
+                }
+                screen = if (mustChangePassword) AuthScreen.FORCED_PASSWORD_CHANGE else AuthScreen.AUTHENTICATED
+            }
             restoringSession = false
         } else {
             restoringSession = false
