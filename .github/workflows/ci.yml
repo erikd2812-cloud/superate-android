@@ -36,7 +36,6 @@ on:
       - fix/unlimited-sessions-launcher-icon
     paths-ignore:
       - 'WEB/**'
-      - '.github/workflows/ci.yml'
   workflow_dispatch:
 
 permissions:
