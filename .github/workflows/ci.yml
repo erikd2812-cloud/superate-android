@@ -18,7 +18,6 @@ on:
       - fix/phase-4-5-authenticated-home-navigation
     paths-ignore:
       - 'WEB/**'
-      - '.github/workflows/ci.yml'
   pull_request:
     branches:
       - main
@@ -37,7 +36,6 @@ on:
       - fix/unlimited-sessions-launcher-icon
     paths-ignore:
       - 'WEB/**'
-      - '.github/workflows/ci.yml'
   workflow_dispatch:
 
 permissions:
@@ -142,7 +140,12 @@ jobs:
             exit 1
           fi
       - name: Run unit tests and build release APK
-        run: gradle --no-daemon clean testDebugUnitTest assembleRelease
+        run: |
+          # Run Room/KSP debug and release compilations sequentially. Both variants
+          # export the same Room schema path; running them in one parallel task graph
+          # can race and leave the schema JSON truncated.
+          gradle --no-daemon clean testDebugUnitTest
+          gradle --no-daemon assembleRelease
 
       - name: Verify signed release APK
         if: steps.signing.outputs.configured == 'true'
